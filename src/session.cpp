@@ -306,6 +306,7 @@ QJsonObject Session::recordingSettings() const
 		// as the dashboard has it (VocalStack's own default is off).
 		{"summary", true},
 		{"title", true},
+		{"summaryTranslations", true},
 	};
 	if (settings->maxDurationS > 0)
 		s.insert("maxDurationS", settings->maxDurationS);
