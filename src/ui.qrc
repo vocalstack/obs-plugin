@@ -1,0 +1,9 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+	<qresource prefix="/vocalstack">
+		<file alias="chevron-dark.svg">res/chevron-dark.svg</file>
+		<file alias="chevron-light.svg">res/chevron-light.svg</file>
+		<file alias="chevron-dark-off.svg">res/chevron-dark-off.svg</file>
+		<file alias="chevron-light-off.svg">res/chevron-light-off.svg</file>
+	</qresource>
+</RCC>

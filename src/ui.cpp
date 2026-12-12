@@ -1,0 +1,1479 @@
+#include "ui.hpp"
+
+#include "balance.hpp"
+
+#include <QLocale>
+
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QWheelEvent>
+
+#include <QEnterEvent>
+
+#include <QAbstractButton>
+#include <QAccessible>
+#include <QAccessibleWidget>
+#include <QButtonGroup>
+#include <QVariantAnimation>
+#include <QHBoxLayout>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPointer>
+#include <QPushButton>
+#include <QStyle>
+#include <QStyledItemDelegate>
+#include <QAbstractItemView>
+#include <QComboBox>
+#include <QLabel>
+#include <QFrame>
+#include <QIcon>
+#include <QScrollBar>
+#include <QTimer>
+#include <QToolButton>
+#include <QVBoxLayout>
+
+namespace ui {
+
+const QStringList SPINNER{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"};
+
+Theme Theme::of(const QWidget *w)
+{
+	Theme t;
+	t.dark = w->palette().window().color().lightness() < 128;
+	if (t.dark) {
+		t.brand = "#55abe5";
+		t.brandRgb = "85,171,229";
+		t.muted = "#848eae";
+		t.warn = "#f0b429";
+		t.warnRgb = "240,180,41";
+		t.error = "#e8695e";
+		t.errorRgb = "232,105,94";
+		t.live = "#f78472";
+		t.liveRgb = "247,132,114";
+		t.ok = "#34d399";
+		t.fgRgb = "255,255,255";
+	} else {
+		t.brand = "#2968a3";
+		t.brandRgb = "41,104,163";
+		t.muted = "#65729a";
+		t.warn = "#8a5a00";
+		t.warnRgb = "138,90,0";
+		t.error = "#b92913";
+		t.errorRgb = "185,41,19";
+		t.live = "#b92913";
+		t.liveRgb = "185,41,19";
+		t.ok = "#047857";
+		t.fgRgb = "0,0,0";
+	}
+	// One "selected" blue for Start and the chosen pill: white on it is
+	// about 6:1.
+	t.primary = "#2968a3";
+	t.primaryHover = "#2f75b5";
+	t.primaryText = "#ffffff";
+	// rgba(FGRGB,13) over the window, as one colour: a popup has nothing
+	// under it to show through.
+	const QColor win = w->palette().window().color();
+	const float ink = t.dark ? 1.0f : 0.0f, a = 13 / 255.0f;
+	t.popup = QColor::fromRgbF(win.redF() * (1 - a) + ink * a, win.greenF() * (1 - a) + ink * a,
+				   win.blueF() * (1 - a) + ink * a)
+			  .name();
+	return t;
+}
+
+QString Theme::stylesheet() const
+{
+	// Alphas are 0–255: 10 ≈ 4 %, 18 ≈ 7 %, 26 ≈ 10 %, 31 ≈ 12 %, 56 ≈ 22 %.
+	QString s = R"(
+QLabel[role="eyebrow"] { color: rgba(FGRGB,150); }
+QLabel[role="eyebrow"][level="live"] { color: LIVE; }
+QLabel[role="eyebrow"][level="warn"] { color: WARN; }
+QLabel[role="eyebrow"][level="error"] { color: ERROR; }
+QLabel[role="muted"] { color: MUTED; }
+QLabel[level="warn"] { color: WARN; }
+QLabel[level="error"] { color: ERROR; }
+QLabel[role="dot"][level="live"] { color: LIVE; }
+QLabel[role="dot"][level="warn"] { color: WARN; }
+QLabel[role="dot"][level="error"] { color: ERROR; }
+QLabel[role="dot"][level="dim"] { color: rgba(LIVERGB,110); }
+
+QPushButton[role="primary"] {
+	background: PRIMARY; color: PRIMARYTEXT; border: 2px solid PRIMARY; border-radius: CTRL_Rpx; margin: 0;
+	font-weight: 600; height: CTRL_B2px; min-height: CTRL_B2px; max-height: CTRL_B2px; padding: 0 14px;
+}
+QPushButton[role="primary"]:hover { background: PRIMARYHOVER; border-color: PRIMARYHOVER; }
+QPushButton[role="primary"]:pressed { background: #1f5280; border-color: #1f5280; }
+QPushButton[role="primary"]:focus { border-color: rgba(BRANDRGB,210); }
+QPushButton[role="primary"]:disabled { background: rgba(FGRGB,18); border-color: transparent; color: MUTED; }
+QPushButton[role="danger"] {
+	background: rgba(LIVERGB,56); color: LIVE; border: 2px solid rgba(LIVERGB,140);
+	border-radius: CTRL_Rpx; font-weight: 600; margin: 0;
+	height: CTRL_B2px; min-height: CTRL_B2px; max-height: CTRL_B2px; padding: 0 14px;
+}
+QPushButton[role="danger"]:hover { background: rgba(LIVERGB,82); }
+QPushButton[role="danger"]:pressed { background: rgba(LIVERGB,110); }
+QPushButton[role="danger"]:focus { border-color: LIVE; }
+QPushButton[role="danger"]:disabled { color: MUTED; border-color: rgba(FGRGB,26); background: rgba(FGRGB,10); }
+QPushButton[role="danger"][busy="true"]:disabled { background: rgba(LIVERGB,40); color: LIVE; border-color: rgba(LIVERGB,100); }
+QPushButton[role="secondary"], QPushButton[role="edit"] {
+	background: rgba(FGRGB,13); border: 1px solid rgba(FGRGB,26); padding: 0 12px; margin: 0;
+	height: CTRL_B1px; min-height: CTRL_B1px; max-height: CTRL_B1px; border-radius: CTRL_Rpx;
+}
+QPushButton[role="secondary"]:hover, QPushButton[role="edit"]:hover { background: rgba(FGRGB,26); border-color: rgba(FGRGB,40); }
+QPushButton[role="secondary"]:pressed, QPushButton[role="edit"]:pressed { background: rgba(FGRGB,36); }
+QPushButton[role="secondary"]:focus, QPushButton[role="edit"]:focus { border-color: rgba(BRANDRGB,210); }
+QPushButton[role="secondary"]:disabled, QPushButton[role="edit"]:disabled {
+	color: MUTED; background: rgba(FGRGB,10); border-color: rgba(FGRGB,18);
+}
+QPushButton[role="edit"] { padding: 0; min-width: CTRL_B1px; max-width: CTRL_B1px; }
+
+QToolButton[role="link"] {
+	color: BRAND; background: transparent; border: 1px solid transparent; border-radius: 4px;
+	padding: 2px 4px; margin: 0; height: 18px; min-height: 18px; max-height: 18px;
+}
+QToolButton[role="link"]:hover { color: PRIMARYHOVERTEXT; background: rgba(FGRGB,13); }
+QToolButton[role="link"]:pressed { background: rgba(FGRGB,20); }
+QToolButton[role="link"]:focus { border-color: rgba(BRANDRGB,160); }
+QToolButton[role="link"]:disabled { color: MUTED; }
+QToolButton[role="link"][tone="muted"] { color: MUTED; }
+QToolButton[role="link"][tone="muted"]:hover { color: BRAND; }
+QToolButton[role="close"] { color: MUTED; background: transparent; border: none; border-radius: 4px; }
+QToolButton[role="close"]:hover { color: palette(text); background: rgba(FGRGB,20); }
+QToolButton[role="toggle"] {
+	color: MUTED; background: transparent; border: 1px solid rgba(FGRGB,40); border-radius: 4px;
+	padding: 1px 6px; font-weight: 600;
+}
+QToolButton[role="toggle"]:checked { background: PRIMARY; border-color: PRIMARY; color: #ffffff; }
+QToolButton[role="toggle"]:focus { border-color: rgba(BRANDRGB,210); }
+
+QFrame[role="scriptrow"] { background: rgba(FGRGB,8); border: 2px solid rgba(FGRGB,18); border-radius: 10px; }
+QFrame[role="scriptrow"]:hover { background: rgba(FGRGB,14); }
+QFrame[role="scriptrow"][selected="true"] { border-color: BRAND; background: rgba(BRANDRGB,22); }
+QFrame[role="scriptrow"]:focus { border-color: rgba(BRANDRGB,210); }
+QLabel[role="badge"] { border: 2px solid BRAND; border-radius: 8px; color: palette(text); background: transparent; }
+QLabel[role="scripttag"] { color: BRAND; }
+QLabel[role="chip"] { color: BRAND; background: rgba(BRANDRGB,31); border-radius: 8px; padding: 1px 7px; font-size: 10px; font-weight: 600; }
+QLabel[role="chip"][tone="mute"] { color: MUTED; background: rgba(FGRGB,18); }
+QLabel[role="chip"][tone="warn"] { color: WARN; background: rgba(WARNRGB,36); }
+/* A state in place of a button (✓ In scene): the button's pill, quiet. */
+QLabel[role="pill"] {
+	color: MUTED; background: rgba(FGRGB,13); border: 1px solid transparent; border-radius: CTRL_Rpx; padding: 0 12px;
+	min-height: CTRL_B1px; max-height: CTRL_B1px;
+}
+QFrame[role="ticketrow"] { border: 1px solid transparent; border-radius: 8px; }
+QFrame[role="ticketrow"]:hover { background: rgba(FGRGB,13); }
+QFrame[role="ticketrow"]:focus { border-color: rgba(BRANDRGB,210); }
+QFrame[role="message"] { background: rgba(FGRGB,10); border: 1px solid rgba(FGRGB,18); border-radius: 10px; }
+QFrame[role="message"][staff="true"] { background: rgba(BRANDRGB,28); border-color: rgba(BRANDRGB,60); }
+QFrame[role="card"] { background: rgba(FGRGB,10); border: 1px solid rgba(FGRGB,18); border-radius: 10px; }
+QFrame[role="rule"] { background: rgba(FGRGB,18); border: none; min-height: 1px; max-height: 1px; }
+QFrame[role="callout"] { border: none; border-radius: 6px; background: rgba(BRANDRGB,31); }
+QFrame[role="callout"][tone="warn"] { background: rgba(WARNRGB,31); }
+QFrame[role="callout"][tone="error"] { background: rgba(ERRORRGB,31); }
+
+/* The start panel (start-panel.cpp): the words in its well, and Stop. Waiting is said
+   calmly (regular weight); running, in its tone. */
+QLabel[role="pilltitle"] { color: palette(text); font-weight: 600; }
+QLabel[role="pilltitle"][tone="brand"] { font-weight: 400; }
+QLabel[role="pilltitle"][tone="live"] { color: LIVE; font-weight: 700; letter-spacing: 1px; }
+QLabel[role="pilltitle"][tone="warn"] { color: WARN; }
+QLabel[role="pilltitle"][tone="error"] { color: ERROR; font-weight: 700; letter-spacing: 1px; }
+QLabel[role="pilltitle"][tone="neutral"] { color: MUTED; font-weight: 400; }
+QLabel[role="pillclock"] { color: palette(text); font-weight: 600; }
+QPushButton[role="pillstop"] {
+	border-radius: PILLBTN_Rpx; padding: 0 12px; margin: 0; font-weight: 600;
+	height: PILLBTN_Hpx; min-height: PILLBTN_Hpx; max-height: PILLBTN_Hpx;
+}
+QPushButton[role="pillstop"] { color: STOPTEXT; background: LIVE; border: 1px solid LIVE; }
+QPushButton[role="pillstop"]:hover { background: STOPHOVER; border-color: STOPHOVER; }
+QPushButton[role="pillstop"]:pressed { background: rgba(LIVERGB,190); }
+QPushButton[role="pillstop"]:focus { border: 2px solid palette(text); }
+QPushButton[role="pillstop"]:disabled { color: MUTED; background: rgba(FGRGB,13); border-color: rgba(FGRGB,26); }
+
+QFrame[role="segmented"] { background: rgba(FGRGB,13); border: 1px solid rgba(FGRGB,26); border-radius: 16px; }
+QFrame[role="segmented"] QPushButton {
+	border: 2px solid transparent; border-radius: 13px; padding: 0 12px; background: transparent;
+}
+QFrame[role="segmented"] QPushButton:hover { background: rgba(FGRGB,13); }
+QFrame[role="segmented"] QPushButton:pressed { background: rgba(FGRGB,20); }
+QFrame[role="segmented"] QPushButton:focus { border-color: rgba(BRANDRGB,210); }
+QFrame[role="segmented"] QPushButton:checked { background: SEGON; color: SEGONTEXT; font-weight: 600; }
+QFrame[role="segmented"] QPushButton:disabled { color: MUTED; }
+QFrame[role="segmented"] QPushButton:checked:disabled { background: rgba(BRANDRGB,70); color: rgba(255,255,255,200); }
+
+QComboBox, QLineEdit, QPlainTextEdit {
+	background: rgba(FGRGB,13); border: 1px solid rgba(FGRGB,26);
+}
+QComboBox, QLineEdit { border-radius: CTRL_Rpx; margin: 0; }
+QLineEdit { height: CTRL_B1px; min-height: CTRL_B1px; max-height: CTRL_B1px; padding: 0 12px; }
+QPlainTextEdit { border-radius: 10px; padding: 4px 8px; }
+/* CONTROL_H high, as Segmented. Qt also insets the open list by the 2 px
+   above and below, so they keep its height right. */
+QComboBox { height: CTRL_COMBOpx; min-height: CTRL_COMBOpx; max-height: CTRL_COMBOpx; padding: 2px 0 2px 12px; }
+/* The chips size themselves (LanguageChip::sizeHint, or as tall as the
+   switch beside them). Qt sets a widget's minimum and maximum height from
+   the larger and smaller of height and min-/max-height, so the list's
+   height above would pin them too: -1 is Qt's "not set". */
+ui--LanguageChip {
+	margin: 0; padding: 0; border: none; background: transparent;
+	height: -1px; min-height: 0; max-height: 16777215px;
+}
+QComboBox:hover, QLineEdit:hover, QPlainTextEdit:hover { border-color: rgba(FGRGB,40); }
+QComboBox:focus, QComboBox:on, QLineEdit:focus, QPlainTextEdit:focus { border-color: rgba(BRANDRGB,210); }
+QComboBox:on { border-radius: CTRL_Rpx; }
+QComboBox:disabled, QLineEdit:disabled, QPlainTextEdit:disabled {
+	color: MUTED; background: rgba(FGRGB,10); border-color: rgba(FGRGB,18);
+}
+QComboBox::drop-down {
+	subcontrol-origin: padding; subcontrol-position: center right; width: 32px;
+	border: none; border-radius: 0; background: transparent;
+}
+QComboBox::down-arrow {
+	subcontrol-origin: content; subcontrol-position: center; image: url(CHEVRONON); width: 12px; height: 7px;
+}
+QComboBox::down-arrow:disabled { image: url(CHEVRONOFF); }
+QComboBox QLineEdit, QComboBox QLineEdit:hover, QComboBox QLineEdit:focus, QComboBox QLineEdit:disabled {
+	background: transparent; border: none; border-radius: 0; padding: 0;
+	height: CTRL_COMBOpx; min-height: CTRL_COMBOpx; max-height: CTRL_COMBOpx;
+}
+QComboBoxPrivateContainer { background: transparent; border: none; }
+QComboBox QAbstractItemView {
+	background: POPUPBG; border: 1px solid rgba(FGRGB,26); border-radius: 16px; padding: 0; outline: 0;
+	selection-background-color: SEGON; selection-color: SEGONTEXT;
+}
+QComboBox QAbstractItemView::item {
+	background: transparent; border: none; border-radius: 13px; min-height: 26px; margin: 1px 2px; padding: 0 12px;
+}
+QComboBox QAbstractItemView::item:selected { background: SEGON; color: SEGONTEXT; }
+QComboBox QAbstractItemView::item:disabled { color: MUTED; }
+
+QLineEdit[invalid="true"], QComboBox[invalid="true"] { border: 1px solid ERROR; border-radius: CTRL_Rpx; }
+QScrollArea[role="page"], QScrollArea[role="page"] > QWidget > QWidget { background: transparent; }
+QWidget[role="subpanel"] { background: rgba(FGRGB,9); border: 1px solid rgba(FGRGB,16); border-radius: 16px; }
+)";
+	s.replace("CHEVRONON", dark ? ":/vocalstack/chevron-dark.svg" : ":/vocalstack/chevron-light.svg")
+		.replace("CHEVRONOFF", dark ? ":/vocalstack/chevron-dark-off.svg" : ":/vocalstack/chevron-light-off.svg")
+		.replace("POPUPBG", popup);
+	// CONTROL_H: as content heights inside a 1 px border, a 2 px one, and a
+	// list's (1 px border, 2 px padding); a pill's radius, half of it.
+	s.replace("CTRL_COMBO", QString::number(CONTROL_H - 6))
+		.replace("CTRL_B1", QString::number(CONTROL_H - 2))
+		.replace("CTRL_B2", QString::number(CONTROL_H - 4))
+		.replace("CTRL_R", QString::number(CONTROL_H / 2));
+	// Stop in the panel's well: CONTROL_H less 6 px above and below.
+	s.replace("PILLBTN_H", QString::number(CONTROL_H - 12 - 2)).replace("PILLBTN_R", QString::number((CONTROL_H - 12) / 2));
+	s.replace("STOPTEXT", dark ? "#2a0f0a" : "#ffffff").replace("STOPHOVER", dark ? "#f99a8b" : "#a32411");
+	s.replace("SEGONTEXT", dark ? "#13142b" : "#ffffff");
+	s.replace("SEGON", dark ? "#6aaee6" : primary);
+	s.replace("PRIMARYHOVERTEXT", dark ? "#85b4e0" : "#1f4e7a")
+		.replace("PRIMARYHOVER", primaryHover)
+		.replace("PRIMARYTEXT", primaryText)
+		.replace("PRIMARY", primary)
+		.replace("BRANDRGB", brandRgb)
+		.replace("BRAND", brand)
+		.replace("MUTED", muted)
+		.replace("WARNRGB", warnRgb)
+		.replace("WARN", warn)
+		.replace("ERRORRGB", errorRgb)
+		.replace("ERROR", error)
+		.replace("LIVERGB", liveRgb)
+		.replace("LIVE", live)
+		.replace("FGRGB", fgRgb);
+	return s;
+}
+
+void repolish(QWidget *w)
+{
+	w->style()->unpolish(w);
+	w->style()->polish(w);
+	w->update();
+}
+
+void setRole(QWidget *w, const char *role)
+{
+	w->setProperty("role", role);
+	repolish(w);
+}
+
+InfoButton::InfoButton(const QString &t, QWidget *parent) : QAbstractButton(parent)
+{
+	setCursor(Qt::PointingHandCursor);
+	setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+	setFocusPolicy(Qt::TabFocus);
+	setAttribute(Qt::WA_Hover);
+	setAccessibleName(tr("How %1 works").arg(t));
+	setToolTip(tr("How it works"));
+}
+
+QSize InfoButton::sizeHint() const
+{
+	return QSize(16, 16);
+}
+
+void InfoButton::enterEvent(QEnterEvent *event)
+{
+	hovered = true;
+	update();
+	QAbstractButton::enterEvent(event);
+}
+
+void InfoButton::leaveEvent(QEvent *event)
+{
+	hovered = false;
+	update();
+	QAbstractButton::leaveEvent(event);
+}
+
+void InfoButton::paintEvent(QPaintEvent *)
+{
+	const Theme t = Theme::of(this);
+	const QStringList rgb = t.fgRgb.split(',');
+	QColor ink(rgb.value(0).toInt(), rgb.value(1).toInt(), rgb.value(2).toInt(), hovered || hasFocus() ? 220 : 140);
+	if (hasFocus())
+		ink = QColor(t.brand);
+	QPainter p(this);
+	p.setRenderHint(QPainter::Antialiasing);
+	const QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
+	p.setPen(QPen(ink, 1.3));
+	p.setBrush(Qt::NoBrush);
+	p.drawEllipse(r);
+	// The i: a dot and a stem.
+	p.setPen(Qt::NoPen);
+	p.setBrush(ink);
+	const qreal cx = r.center().x();
+	p.drawEllipse(QPointF(cx, r.top() + r.height() * 0.28), 1.1, 1.1);
+	p.drawRoundedRect(QRectF(cx - 0.75, r.top() + r.height() * 0.42, 1.5, r.height() * 0.36), 0.75, 0.75);
+}
+
+QLabel *eyebrow(const QString &text, QWidget *parent)
+{
+	auto *l = new QLabel(text, parent);
+	l->setProperty("role", "eyebrow");
+	QFont f = l->font();
+	f.setPointSizeF(f.pointSizeF() * 0.78);
+	f.setCapitalization(QFont::AllUppercase);
+	f.setLetterSpacing(QFont::AbsoluteSpacing, 0.8);
+	f.setWeight(QFont::Medium);
+	l->setFont(f);
+	return l;
+}
+
+QLabel *muted(const QString &text, QWidget *parent)
+{
+	auto *l = new QLabel(text, parent);
+	l->setProperty("role", "muted");
+	l->setWordWrap(true);
+	return l;
+}
+
+QLabel *title(const QString &text, QWidget *parent)
+{
+	auto *l = new QLabel(text, parent);
+	QFont f = l->font();
+	f.setPointSizeF(f.pointSizeF() * 1.15);
+	f.setWeight(QFont::DemiBold);
+	l->setFont(f);
+	l->setWordWrap(true);
+	return l;
+}
+
+QWidget *field(QVBoxLayout *into, const QString &label, QWidget *control, QWidget *note)
+{
+	auto *block = new QWidget;
+	auto *v = new QVBoxLayout(block);
+	v->setContentsMargins(0, 0, 0, 0);
+	v->setSpacing(GAP_LABEL);
+	v->addWidget(eyebrow(label));
+	v->addWidget(control);
+	if (note) {
+		v->addSpacing(4); // 8 px under its control, which it belongs to
+		v->addWidget(note);
+	}
+	into->addWidget(block);
+	return block;
+}
+
+QFrame *rule(QWidget *parent)
+{
+	auto *f = new QFrame(parent);
+	f->setProperty("role", "rule");
+	f->setFixedHeight(1);
+	return f;
+}
+
+QToolButton *linkButton(const QString &text, QWidget *parent, const char *tone)
+{
+	auto *b = new QToolButton(parent);
+	b->setText(text);
+	b->setAutoRaise(true);
+	b->setCursor(Qt::PointingHandCursor);
+	b->setProperty("role", "link");
+	if (tone)
+		b->setProperty("tone", tone);
+	return b;
+}
+
+namespace {
+
+// A combo box's rows through the stylesheet's ::item rules (Qt's own
+// delegates ignore them), its separators as the page's hairline.
+class FieldItemDelegate : public QStyledItemDelegate {
+public:
+	using QStyledItemDelegate::QStyledItemDelegate;
+
+	void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+	{
+		if (index.data(SectionRole).toBool()) {
+			// A small heading: upper case, muted, on the rows' left edge.
+			const QColor ink = option.widget ? QColor(Theme::of(option.widget).muted)
+							 : option.palette.color(QPalette::PlaceholderText);
+			QFont f = option.font;
+			f.setPointSizeF(f.pointSizeF() * 0.85);
+			f.setWeight(QFont::DemiBold);
+			f.setCapitalization(QFont::AllUppercase);
+			f.setLetterSpacing(QFont::AbsoluteSpacing, 0.6);
+			painter->save();
+			painter->setFont(f);
+			painter->setPen(ink);
+			painter->drawText(option.rect.adjusted(14, 0, -14, -3), Qt::AlignLeft | Qt::AlignBottom,
+					  index.data().toString());
+			painter->restore();
+			return;
+		}
+		if (!isSeparator(index)) {
+			QStyledItemDelegate::paint(painter, option, index);
+			const QVariant checked = index.data(CheckedRole);
+			if (checked.isValid() && checked.toBool()) {
+				// A tick at the row's right end.
+				const QColor brand = option.widget ? QColor(Theme::of(option.widget).brand)
+								   : option.palette.color(QPalette::Highlight);
+				const bool on = option.state & QStyle::State_Selected;
+				painter->save();
+				painter->setRenderHint(QPainter::Antialiasing);
+				QPen pen(on ? option.palette.color(QPalette::HighlightedText) : brand, 2);
+				pen.setCapStyle(Qt::RoundCap);
+				pen.setJoinStyle(Qt::RoundJoin);
+				painter->setPen(pen);
+				const QRectF r = option.rect;
+				const qreal x = r.right() - 14 - 11, cy = r.center().y() + 0.5;
+				const QPointF pts[3] = {{x, cy}, {x + 3.5, cy + 3.5}, {x + 11, cy - 4}};
+				painter->drawPolyline(pts, 3);
+				painter->restore();
+			}
+			return;
+		}
+		QColor line = option.palette.color(QPalette::Text);
+		line.setAlpha(18);
+		const QRect r = option.rect;
+		painter->fillRect(QRect(r.left() + 12, r.top() + r.height() / 2, qMax(0, r.width() - 24), 1), line);
+	}
+
+	QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+	{
+		if (isSeparator(index))
+			return QSize(0, 2 * GAP_LABEL + 1);
+		if (index.data(SectionRole).toBool())
+			return QSize(0, option.fontMetrics.height() + 14);
+		return QStyledItemDelegate::sizeHint(option, index);
+	}
+
+private:
+	static bool isSeparator(const QModelIndex &index)
+	{
+		return index.data(Qt::AccessibleDescriptionRole).toString() == QLatin1String("separator");
+	}
+};
+
+} // namespace
+
+void polishFields(QWidget *root)
+{
+	for (QComboBox *combo : root->findChildren<QComboBox *>()) {
+		if (combo->property("fieldPolished").toBool())
+			continue;
+		combo->setProperty("fieldPolished", true);
+		combo->setItemDelegate(new FieldItemDelegate(combo));
+		// The list's window clear, so its rounded corners show.
+		QWidget *popup = combo->view()->window();
+		if (popup != combo->window()) {
+			popup->setWindowFlag(Qt::FramelessWindowHint);
+			popup->setAttribute(Qt::WA_TranslucentBackground);
+		}
+	}
+}
+
+namespace {
+
+constexpr int FLAG_PX = 18;
+
+QIcon flag_icon(const QString &emoji, qreal dpr)
+{
+	QPixmap pm(QSize(FLAG_PX, FLAG_PX) * dpr);
+	pm.setDevicePixelRatio(dpr);
+	pm.fill(Qt::transparent);
+	if (!emoji.isEmpty()) {
+		QPainter p(&pm);
+		QFont f;
+		f.setPixelSize(FLAG_PX - 3);
+		p.setFont(f);
+		p.drawText(QRect(0, 0, FLAG_PX, FLAG_PX), Qt::AlignCenter, emoji);
+	}
+	return QIcon(pm);
+}
+
+} // namespace
+
+QIcon lineIcon(const QString &kind, const QColor &ink, int px, qreal dpr)
+{
+	QPixmap pm(QSize(px, px) * dpr);
+	pm.setDevicePixelRatio(dpr);
+	pm.fill(Qt::transparent);
+	QPainter p(&pm);
+	p.setRenderHint(QPainter::Antialiasing);
+	// Drawn on a 24-unit grid, as the dashboard's line icons are.
+	p.scale(px / 24.0, px / 24.0);
+	QPen pen(ink, 1.8);
+	pen.setCapStyle(Qt::RoundCap);
+	pen.setJoinStyle(Qt::RoundJoin);
+	p.setPen(pen);
+	p.setBrush(Qt::NoBrush);
+	if (kind == QLatin1String("add")) {
+		p.drawLine(QPointF(12, 5), QPointF(12, 19));
+		p.drawLine(QPointF(5, 12), QPointF(19, 12));
+	} else {
+		// A pencil leaning right: its body, the tip, and the band under
+		// the eraser.
+		QPainterPath body;
+		body.moveTo(16.5, 3.5);
+		body.lineTo(20.5, 7.5);
+		body.lineTo(8, 20);
+		body.lineTo(3.5, 20.5);
+		body.lineTo(4, 16);
+		body.closeSubpath();
+		p.drawPath(body);
+		p.drawLine(QPointF(14, 6), QPointF(18, 10));
+	}
+	return QIcon(pm);
+}
+
+void setLanguageFlags(QComboBox *box, const QHash<QString, QString> &flags, const QHash<QString, QString> &extra)
+{
+	const qreal dpr = box->devicePixelRatioF();
+	QHash<QString, QIcon> made;
+	box->setIconSize(QSize(FLAG_PX, FLAG_PX));
+	const QFontMetrics fm(box->view()->font());
+	int widest = 0;
+	for (int i = 0; i < box->count(); i++) {
+		if (box->itemData(i, Qt::AccessibleDescriptionRole).toString() == QLatin1String("separator"))
+			continue;
+		const QString code = box->itemData(i).toString();
+		const QString emoji = flags.contains(code) ? flags.value(code) : extra.value(code);
+		if (!made.contains(emoji))
+			made.insert(emoji, flag_icon(emoji, dpr));
+		box->setItemIcon(i, made.value(emoji));
+		widest = qMax(widest, fm.horizontalAdvance(box->itemText(i)));
+	}
+	// Names in full: row padding (12 + 12), the flag and its gap, the
+	// list's margins and its scroll bar.
+	QAbstractItemView *view = box->view();
+	view->setTextElideMode(Qt::ElideNone);
+	const int scroll = view->verticalScrollBar() ? view->verticalScrollBar()->sizeHint().width() : 12;
+	const int tick = box->property("multiSelect").toBool() ? 28 : 0;
+	view->setMinimumWidth(widest + 24 + FLAG_PX + 8 + 8 + scroll + tick);
+}
+
+void tabFocusOnly(QWidget *root)
+{
+	for (QAbstractButton *b : root->findChildren<QAbstractButton *>())
+		b->setFocusPolicy(Qt::TabFocus);
+}
+
+void flash(QAbstractButton *button, const QString &text, int ms)
+{
+	if (button->property("flashing").toBool())
+		return;
+	const QString was = button->text();
+	button->setProperty("flashing", true);
+	button->setText(text);
+	QPointer<QAbstractButton> b(button);
+	QTimer::singleShot(ms, button, [b, was]() {
+		if (!b)
+			return;
+		b->setText(was);
+		b->setProperty("flashing", false);
+	});
+}
+
+Segmented::Segmented(QWidget *parent) : QFrame(parent), group(new QButtonGroup(this))
+{
+	setProperty("role", "segmented");
+	group->setExclusive(true);
+	auto *h = new QHBoxLayout(this);
+	h->setContentsMargins(2, 2, 2, 2);
+	h->setSpacing(0);
+	connect(group, &QButtonGroup::buttonClicked, this,
+		[this](QAbstractButton *b) { emit changed(b->property("value")); });
+	// As wide as the field, its options sharing it equally, so every control
+	// on a page ends at the same right edge.
+	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+void Segmented::addOption(const QString &label, const QVariant &value, const QString &tip)
+{
+	auto *b = new QPushButton(label, this);
+	b->setToolTip(tip);
+	b->setCheckable(true);
+	b->setCursor(Qt::PointingHandCursor);
+	b->setProperty("value", value);
+	b->setFixedHeight(26); // OBS's theme and the frame make it CONTROL_H (default density)
+	// As wide as its bold (selected) label, so it never clips.
+	QFont bold = b->font();
+	bold.setWeight(QFont::DemiBold);
+	b->setMinimumWidth(QFontMetrics(bold).horizontalAdvance(label) + 2 * 12 + 8);
+	group->addButton(b);
+	static_cast<QHBoxLayout *>(layout())->addWidget(b, 1);
+	if (group->buttons().size() == 1)
+		b->setChecked(true);
+}
+
+QVariant Segmented::value() const
+{
+	return group->checkedButton() ? group->checkedButton()->property("value") : QVariant();
+}
+
+void Segmented::setValue(const QVariant &value)
+{
+	for (QAbstractButton *b : group->buttons())
+		if (b->property("value") == value) {
+			b->setChecked(true);
+			return;
+		}
+}
+
+Callout::Callout(QWidget *parent) : QFrame(parent)
+{
+	setProperty("role", "callout");
+	setProperty("tone", "info");
+	auto *outer = new QVBoxLayout(this);
+	outer->setContentsMargins(10, 6, 4, 8);
+	outer->setSpacing(6);
+	auto *row = new QHBoxLayout;
+	row->setSpacing(4);
+	text = new QLabel(this);
+	text->setWordWrap(true);
+	text->setTextFormat(Qt::RichText);
+	text->setTextInteractionFlags(Qt::TextBrowserInteraction);
+	text->setContentsMargins(0, 2, 0, 0);
+	connect(text, &QLabel::linkActivated, this, &Callout::linkActivated);
+	text->installEventFilter(this);
+	close = new QToolButton(this);
+	close->setText(QStringLiteral("✕"));
+	close->setToolTip(tr("Dismiss"));
+	close->setAutoRaise(true);
+	close->setFixedSize(24, 24);
+	close->setProperty("role", "close");
+	connect(close, &QToolButton::clicked, this, &Callout::dismissed);
+	row->addWidget(text, 1);
+	row->addWidget(close, 0, Qt::AlignTop);
+	outer->addLayout(row);
+	actions = new QWidget(this);
+	auto *ah = new QHBoxLayout(actions);
+	ah->setContentsMargins(0, 0, 0, 0);
+	ah->addStretch(1);
+	actions->hide();
+	outer->addWidget(actions);
+}
+
+void Callout::setTone(const char *tone)
+{
+	if (property("tone").toString() == QLatin1String(tone))
+		return;
+	setProperty("tone", tone);
+	repolish(this);
+}
+
+void Callout::setText(const QString &html)
+{
+	balanced = false;
+	text->setText(html);
+}
+
+void Callout::setBalancedText(const QString &t, const QString &b)
+{
+	title = t;
+	body = b;
+	balanced = true;
+	rebalance();
+}
+
+bool Callout::eventFilter(QObject *watched, QEvent *event)
+{
+	if (watched == text && balanced && (event->type() == QEvent::Resize || event->type() == QEvent::FontChange))
+		rebalance();
+	return QFrame::eventFilter(watched, event);
+}
+
+void Callout::rebalance()
+{
+	// A pixel or two to spare: rich text lays out a hair wider than the
+	// font's own measure, and a line that no longer fits would wrap again.
+	const int width = text->contentsRect().width() - 2;
+	auto part = [width](const QString &s, const QFont &font) {
+		const QFontMetrics fm(font);
+		QStringList lines =
+			balance_lines(s, width, [&fm](const QString &x) { return fm.horizontalAdvance(x); });
+		for (QString &l : lines)
+			l = l.toHtmlEscaped();
+		return lines.join(QStringLiteral("<br>"));
+	};
+	QFont bold = text->font();
+	bold.setBold(true);
+	QString html;
+	if (!title.isEmpty())
+		html = QStringLiteral("<b>%1</b>").arg(part(title, bold));
+	if (!body.isEmpty())
+		html += (html.isEmpty() ? QString() : QStringLiteral("<br>")) + part(body, text->font());
+	if (html != text->text())
+		text->setText(html);
+}
+
+void Callout::setDismissible(bool on)
+{
+	close->setVisible(on);
+}
+
+void Callout::addAction(QWidget *w)
+{
+	auto *h = static_cast<QHBoxLayout *>(actions->layout());
+	h->insertWidget(h->count() - 1, w);
+	actions->show();
+}
+
+ElidedLabel::ElidedLabel(QWidget *parent) : QLabel(parent)
+{
+	setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+	setTextInteractionFlags(Qt::TextSelectableByMouse);
+}
+
+void ElidedLabel::setFullText(const QString &text)
+{
+	full = text;
+	setToolTip(text);
+	updateGeometry();
+	refit();
+}
+
+QSize ElidedLabel::sizeHint() const
+{
+	return QSize(fontMetrics().horizontalAdvance(full) + 4, QLabel::minimumSizeHint().height());
+}
+
+QSize ElidedLabel::minimumSizeHint() const
+{
+	return QSize(20, QLabel::minimumSizeHint().height());
+}
+
+void ElidedLabel::resizeEvent(QResizeEvent *event)
+{
+	QLabel::resizeEvent(event);
+	refit();
+}
+
+void ElidedLabel::refit()
+{
+	QLabel::setText(fontMetrics().elidedText(full, mode, qMax(0, width())));
+}
+
+Switch::Switch(QWidget *parent) : QAbstractButton(parent)
+{
+	setCheckable(true);
+	setCursor(Qt::PointingHandCursor);
+	setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+}
+
+QSize Switch::sizeHint() const
+{
+	// iOS's proportions (51 × 31) at about the scale of the 40 px controls.
+	return QSize(48, 28);
+}
+
+void Switch::paintEvent(QPaintEvent *)
+{
+	const Theme t = Theme::of(this);
+	QPainter p(this);
+	p.setRenderHint(QPainter::Antialiasing);
+	const QRectF track = QRectF(rect()).adjusted(1, 1, -1, -1);
+	const qreal r = track.height() / 2;
+	// On: the chosen pill's blue (Segmented, a list's chosen row).
+	QColor on(t.dark ? QStringLiteral("#6aaee6") : t.primary), off = palette().text().color();
+	off.setAlpha(t.dark ? 60 : 50);
+	if (!isEnabled()) {
+		on.setAlpha(110);
+		off.setAlpha(30);
+	}
+	p.setPen(Qt::NoPen);
+	p.setBrush(isChecked() ? on : off);
+	p.drawRoundedRect(track, r, r);
+	if (hasFocus()) {
+		QColor ring(t.brand);
+		ring.setAlpha(210);
+		p.setPen(QPen(ring, 2));
+		p.setBrush(Qt::NoBrush);
+		p.drawRoundedRect(track.adjusted(-0.5, -0.5, 0.5, 0.5), r, r);
+		p.setPen(Qt::NoPen);
+	}
+	const qreal inset = 3;
+	const qreal d = track.height() - 2 * inset;
+	const qreal x = isChecked() ? track.right() - inset - d : track.left() + inset;
+	p.setBrush(isEnabled() ? QColor(Qt::white) : QColor(255, 255, 255, 150));
+	p.drawEllipse(QRectF(x, track.top() + inset, d, d));
+}
+
+namespace {
+
+// To a screen reader a Disclosure is a button that is expanded or collapsed,
+// not one that is checked.
+class DisclosureAccessible : public QAccessibleWidget {
+public:
+	explicit DisclosureAccessible(QWidget *w) : QAccessibleWidget(w, QAccessible::Button) {}
+
+	QAccessible::State state() const override
+	{
+		QAccessible::State s = QAccessibleWidget::state();
+		const bool open = static_cast<QAbstractButton *>(widget())->isChecked();
+		s.checkable = false;
+		s.checked = false;
+		s.expandable = true;
+		s.expanded = open;
+		s.collapsed = !open;
+		return s;
+	}
+
+	QString text(QAccessible::Text t) const override
+	{
+		if (t == QAccessible::Name && widget()->accessibleName().isEmpty())
+			return static_cast<QAbstractButton *>(widget())->text();
+		return QAccessibleWidget::text(t);
+	}
+
+	QStringList actionNames() const override { return {pressAction()}; }
+
+	void doAction(const QString &action) override
+	{
+		if (action == pressAction())
+			static_cast<QAbstractButton *>(widget())->click();
+	}
+};
+
+QAccessibleInterface *disclosureAccessible(const QString &className, QObject *object)
+{
+	if (className == QLatin1String("ui::Disclosure") && object && object->isWidgetType())
+		return new DisclosureAccessible(static_cast<QWidget *>(object));
+	return nullptr;
+}
+
+// The chevron's button: the switches' height, round.
+constexpr int KNOB = 28;
+
+} // namespace
+
+Disclosure::Disclosure(const QString &text, QWidget *parent) : QAbstractButton(parent)
+{
+	static const bool registered = (QAccessible::installFactory(disclosureAccessible), true);
+	(void)registered;
+	setText(text);
+	setCheckable(true);
+	setCursor(Qt::PointingHandCursor);
+	setFocusPolicy(Qt::TabFocus);
+	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	spin = new QVariantAnimation(this);
+	spin->setDuration(160);
+	spin->setEasingCurve(QEasingCurve::OutCubic);
+	connect(spin, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+		turn = v.toReal();
+		update();
+	});
+	connect(this, &QAbstractButton::toggled, this, [this](bool open) {
+		spin->stop();
+		if (isVisible()) {
+			spin->setStartValue(turn);
+			spin->setEndValue(open ? 1.0 : 0.0);
+			spin->start();
+		} else {
+			turn = open ? 1.0 : 0.0;
+		}
+		setAccessibleDescription(open ? QString() : summary);
+		QAccessible::State changed;
+		changed.expanded = true;
+		changed.collapsed = true;
+		QAccessibleStateChangeEvent event(this, changed);
+		QAccessible::updateAccessibility(&event);
+	});
+}
+
+void Disclosure::setSummary(const QString &text)
+{
+	summary = text;
+	if (!isChecked())
+		setAccessibleDescription(summary);
+	update();
+}
+
+QSize Disclosure::sizeHint() const
+{
+	QFont bold = font();
+	bold.setWeight(QFont::DemiBold);
+	int w = QFontMetrics(bold).horizontalAdvance(text()) + 12 + KNOB;
+	if (!summary.isEmpty())
+		w += fontMetrics().horizontalAdvance(summary) + 12;
+	return QSize(w, CONTROL_H);
+}
+
+QSize Disclosure::minimumSizeHint() const
+{
+	QFont bold = font();
+	bold.setWeight(QFont::DemiBold);
+	return QSize(QFontMetrics(bold).horizontalAdvance(text()) + 12 + KNOB, CONTROL_H);
+}
+
+void Disclosure::enterEvent(QEnterEvent *event)
+{
+	hovered = true;
+	update();
+	QAbstractButton::enterEvent(event);
+}
+
+void Disclosure::leaveEvent(QEvent *event)
+{
+	hovered = false;
+	update();
+	QAbstractButton::leaveEvent(event);
+}
+
+void Disclosure::keyPressEvent(QKeyEvent *event)
+{
+	if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+		click();
+		return;
+	}
+	QAbstractButton::keyPressEvent(event);
+}
+
+void Disclosure::paintEvent(QPaintEvent *)
+{
+	const Theme t = Theme::of(this);
+	const QStringList rgb = t.fgRgb.split(',');
+	const QColor fg(rgb.value(0).toInt(), rgb.value(1).toInt(), rgb.value(2).toInt());
+	const bool lit = isEnabled() && (hovered || hasFocus() || isChecked());
+	QPainter p(this);
+	p.setRenderHint(QPainter::Antialiasing);
+
+	// The round button at the right edge, filled as the language chips are.
+	const QRectF knob(width() - KNOB, (height() - KNOB) / 2.0, KNOB, KNOB);
+	QColor bg = fg;
+	bg.setAlpha(isDown() ? 36 : hovered ? 26 : 13);
+	p.setPen(hasFocus() ? QPen(QColor(t.brand), 2) : QPen(Qt::NoPen));
+	p.setBrush(bg);
+	p.drawEllipse(knob.adjusted(1, 1, -1, -1));
+
+	QColor ink = fg;
+	ink.setAlpha(!isEnabled() ? 90 : lit ? 230 : 170);
+	QPen chevron(ink, 1.6);
+	chevron.setCapStyle(Qt::RoundCap);
+	chevron.setJoinStyle(Qt::RoundJoin);
+	p.save();
+	p.translate(knob.center());
+	p.rotate(180.0 * turn);
+	p.setPen(chevron);
+	p.setBrush(Qt::NoBrush);
+	const QPointF pts[3] = {{-5, -2.5}, {0, 2.5}, {5, -2.5}};
+	p.drawPolyline(pts, 3);
+	p.restore();
+
+	// The name where the rows' names start: muted until pointed at, focused
+	// or open.
+	QFont bold = font();
+	bold.setWeight(QFont::DemiBold);
+	p.setFont(bold);
+	const QFontMetrics bm = p.fontMetrics();
+	const int nameW = qMin(bm.horizontalAdvance(text()) + 1, int(knob.left()) - 12);
+	p.setPen(lit ? palette().text().color() : QColor(t.muted));
+	p.drawText(QRect(0, 0, nameW, height()), Qt::AlignLeft | Qt::AlignVCenter,
+		   bm.elidedText(text(), Qt::ElideRight, nameW));
+
+	// Folded: what is inside, ending beside the chevron.
+	if (!isChecked() && !summary.isEmpty()) {
+		const int right = int(knob.left()) - 10, left = nameW + 16;
+		if (right - left > 24) {
+			p.setFont(font());
+			p.setPen(QColor(t.muted));
+			p.drawText(QRect(left, 0, right - left, height()), Qt::AlignRight | Qt::AlignVCenter,
+				   p.fontMetrics().elidedText(summary, Qt::ElideRight, right - left));
+		}
+	}
+}
+
+ScriptRow::ScriptRow(const QDateTime &when, const QString &preview, const QString &detail, QWidget *parent)
+	: QFrame(parent)
+{
+	setProperty("role", "scriptrow");
+	setProperty("selected", false);
+	setCursor(Qt::PointingHandCursor);
+	setFocusPolicy(Qt::TabFocus);
+	auto *h = new QHBoxLayout(this);
+	h->setContentsMargins(10, 8, 12, 8);
+	h->setSpacing(12);
+
+	auto *badge = new QLabel;
+	badge->setProperty("role", "badge");
+	badge->setAlignment(Qt::AlignCenter);
+	badge->setFixedSize(44, 46);
+	const Theme t = Theme::of(this);
+	if (preview.isEmpty())
+		badge->setText(QStringLiteral("<span style='font-size:15pt;'>∅</span>"));
+	else if (when.isValid())
+		badge->setText(QStringLiteral("<div style='font-size:8pt; font-weight:600; letter-spacing:1px; color:%1;'>%2</div>"
+					      "<div style='font-size:14pt; font-weight:600;'>%3</div>")
+				       .arg(t.brand, QLocale::c().toString(when, "MMM").toUpper(), when.toString("dd")));
+	else
+		badge->setText(QStringLiteral("<span style='font-size:14pt;'>—</span>"));
+	h->addWidget(badge);
+
+	auto *v = new QVBoxLayout;
+	v->setSpacing(2);
+	auto *text = new ElidedLabel;
+	QFont f = text->font();
+	f.setItalic(!preview.isEmpty());
+	f.setPointSizeF(f.pointSizeF() * 1.05);
+	text->setFont(f);
+	text->setTextInteractionFlags(Qt::NoTextInteraction);
+	text->setElideMode(Qt::ElideRight);
+	text->setFullText(preview.isEmpty() ? tr("No script") : preview);
+	text->setToolTip(QString());
+	text->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+	v->addWidget(text);
+	auto *tag = eyebrow(detail);
+	if (!preview.isEmpty())
+		tag->setProperty("role", "scripttag");
+	v->addWidget(tag);
+	h->addLayout(v, 1);
+}
+
+void ScriptRow::setSelected(bool on)
+{
+	setProperty("selected", on);
+	repolish(this);
+}
+
+void ScriptRow::mousePressEvent(QMouseEvent *event)
+{
+	QFrame::mousePressEvent(event);
+	emit clicked();
+}
+
+void ScriptRow::keyPressEvent(QKeyEvent *event)
+{
+	if (event->key() == Qt::Key_Space || event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+		emit clicked();
+		return;
+	}
+	QFrame::keyPressEvent(event);
+}
+
+Card::Card(QWidget *parent) : QFrame(parent)
+{
+	setProperty("role", "card");
+	rows = new QVBoxLayout(this);
+	rows->setContentsMargins(14, 4, 14, 4);
+	rows->setSpacing(0);
+}
+
+void Card::addRow(QWidget *row)
+{
+	auto *h = new QHBoxLayout;
+	h->setContentsMargins(0, 0, 0, 0);
+	h->addWidget(row);
+	addLayoutRow(h);
+}
+
+void Card::addLayoutRow(QLayout *row)
+{
+	if (count++ > 0)
+		rows->addWidget(rule());
+	auto *pad = new QVBoxLayout;
+	pad->setContentsMargins(0, 10, 0, 10);
+	pad->addLayout(row);
+	rows->addLayout(pad);
+}
+
+WorkspaceMark::WorkspaceMark(int side_, QWidget *parent) : QWidget(parent), side(side_)
+{
+	setFixedSize(side, side);
+}
+
+void WorkspaceMark::setWorkspace(const Workspace &w, const QImage &i)
+{
+	workspace = w;
+	icon = i;
+	update();
+}
+
+void WorkspaceMark::paintEvent(QPaintEvent *)
+{
+	QPainter p(this);
+	p.setRenderHint(QPainter::Antialiasing);
+	p.setRenderHint(QPainter::SmoothPixmapTransform);
+	const QRectF box(0, 0, side, side);
+	const qreal radius = qRound(side * 0.29);
+	QPainterPath tile;
+	tile.addRoundedRect(box, radius, radius);
+	QColor ink = palette().text().color();
+	auto inked = [ink](int alpha) {
+		QColor c = ink;
+		c.setAlpha(alpha);
+		return c;
+	};
+	auto hairline = [&]() {
+		p.setClipping(false);
+		p.setPen(QPen(inked(26), 1));
+		p.setBrush(Qt::NoBrush);
+		p.drawRoundedRect(box.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+	};
+	p.setPen(Qt::NoPen);
+	if (!icon.isNull()) {
+		// The icon fills the square, cropped about its centre.
+		const int crop = qMin(icon.width(), icon.height());
+		const QRectF from((icon.width() - crop) / 2.0, (icon.height() - crop) / 2.0, crop, crop);
+		p.setClipPath(tile);
+		p.fillRect(box, inked(15));
+		p.drawImage(box, icon, from);
+		hairline();
+		return;
+	}
+	if (workspace.personal) {
+		p.fillPath(tile, inked(23));
+		// A person, as the dashboard's icon: a head over shoulders, on a
+		// 24-unit grid, drawn at 55 % of the tile.
+		const qreal unit = side * 0.55 / 24.0;
+		QPainterPath person;
+		person.moveTo(20, 21);
+		person.lineTo(20, 19);
+		person.arcTo(QRectF(12, 15, 8, 8), 0, 90);
+		person.lineTo(8, 15);
+		person.arcTo(QRectF(4, 15, 8, 8), 90, 90);
+		person.lineTo(4, 21);
+		person.addEllipse(QPointF(12, 7), 4, 4);
+		p.save();
+		p.translate((side - 24 * unit) / 2.0, (side - 24 * unit) / 2.0);
+		p.scale(unit, unit);
+		p.setPen(QPen(inked(178), qMax(1.6, 1.1 / unit), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+		p.setBrush(Qt::NoBrush);
+		p.drawPath(person);
+		p.restore();
+		hairline();
+		return;
+	}
+	// Initials in the workspace's colour on the same colour at 22 %; the
+	// colour is deeper on a light theme, to stay readable.
+	const bool dark = palette().window().color().lightness() < 128;
+	const QColor colour = QColor::fromHsvF(float(workspace.hue() / 360.0), dark ? 0.5f : 0.62f, dark ? 0.86f : 0.5f);
+	QColor wash = colour;
+	wash.setAlphaF(0.22f);
+	p.fillPath(tile, wash);
+	QFont f = font();
+	f.setPixelSize(qMax(7, qRound(side * 0.39)));
+	f.setWeight(QFont::DemiBold);
+	p.setFont(f);
+	p.setPen(colour);
+	p.drawText(box, Qt::AlignCenter, workspace.initials());
+}
+
+QWidget *settingRow(const QString &name, const QString &note, QWidget *control)
+{
+	auto *w = new QWidget;
+	auto *h = new QHBoxLayout(w);
+	h->setContentsMargins(0, 0, 0, 0);
+	h->setSpacing(12);
+	auto *texts = new QVBoxLayout;
+	texts->setSpacing(2);
+	auto *title = new QLabel(name);
+	title->setWordWrap(true);
+	texts->addWidget(title);
+	if (!note.isEmpty())
+		texts->addWidget(muted(note));
+	h->addLayout(texts, 1);
+	if (control)
+		h->addWidget(control, 0, Qt::AlignVCenter);
+	return w;
+}
+
+void ReloadingCombo::showPopup()
+{
+	emit aboutToShowPopup();
+	QComboBox::showPopup();
+	// The list inside the window the dock is in (OBS's, or its own when
+	// floating): no taller than it, and moved in where it would stick out.
+	QWidget *popup = view()->window();
+	if (popup == window())
+		return;
+	const QRect bounds = window()->geometry().adjusted(0, 8, 0, -8);
+	QRect g = popup->geometry();
+	if (g.height() > bounds.height())
+		g.setHeight(bounds.height());
+	if (g.bottom() > bounds.bottom())
+		g.moveBottom(bounds.bottom());
+	if (g.top() < bounds.top())
+		g.moveTop(bounds.top());
+	if (g != popup->geometry())
+		popup->setGeometry(g);
+}
+
+LanguageChip::LanguageChip(QWidget *parent) : ReloadingCombo(parent), mark(QStringLiteral("文A"))
+{
+	setCursor(Qt::PointingHandCursor);
+	setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+	setAttribute(Qt::WA_Hover);
+	connect(this, &QComboBox::currentIndexChanged, this, [this]() { updateGeometry(); update(); });
+}
+
+void LanguageChip::setFlags(const QHash<QString, QString> &f)
+{
+	flags = f;
+	updateGeometry();
+	update();
+}
+
+void LanguageChip::setMark(const QString &m)
+{
+	mark = m;
+	updateGeometry();
+	update();
+}
+
+void LanguageChip::setMore(int n)
+{
+	if (n == more)
+		return;
+	more = n;
+	updateGeometry();
+	update();
+}
+
+void LanguageChip::setMultiSelect(bool on)
+{
+	multi = on;
+	setProperty("multiSelect", on);
+	// After the combo box's own filters (view() makes them), so this one
+	// sees the clicks first.
+	view()->installEventFilter(this);
+	view()->viewport()->installEventFilter(this);
+}
+
+void LanguageChip::setOpener(const std::function<void()> &open)
+{
+	opener = open;
+}
+
+void LanguageChip::showPopup()
+{
+	if (opener) {
+		// Later: a modal opened from inside the mouse press would take the
+		// release from under the chip.
+		QTimer::singleShot(0, this, [this]() {
+			if (opener)
+				opener();
+		});
+		return;
+	}
+	ReloadingCombo::showPopup();
+}
+
+void LanguageChip::keyPressEvent(QKeyEvent *event)
+{
+	if (!opener)
+		return ReloadingCombo::keyPressEvent(event);
+	switch (event->key()) {
+	case Qt::Key_Space:
+	case Qt::Key_Return:
+	case Qt::Key_Enter:
+	case Qt::Key_Up:
+	case Qt::Key_Down:
+	case Qt::Key_F4:
+		showPopup();
+		return;
+	case Qt::Key_Tab:
+	case Qt::Key_Backtab:
+	case Qt::Key_Escape:
+		event->ignore();
+		return;
+	default:
+		// No type-ahead: the choice is made in the picker.
+		return;
+	}
+}
+
+void LanguageChip::wheelEvent(QWheelEvent *event)
+{
+	if (opener) {
+		event->ignore(); // the dock scrolls instead
+		return;
+	}
+	ReloadingCombo::wheelEvent(event);
+}
+
+bool LanguageChip::eventFilter(QObject *watched, QEvent *event)
+{
+	if (!multi || (watched != view() && watched != view()->viewport()))
+		return ReloadingCombo::eventFilter(watched, event);
+	auto choice = [](const QModelIndex &i) {
+		return i.isValid() && (i.flags() & Qt::ItemIsEnabled) && i.data(CheckedRole).isValid();
+	};
+	if (event->type() == QEvent::MouseButtonRelease && watched == view()->viewport()) {
+		auto *me = static_cast<QMouseEvent *>(event);
+		const QModelIndex i = view()->indexAt(me->position().toPoint());
+		if (choice(i)) {
+			emit rowToggled(i.row());
+			view()->viewport()->update();
+			return true;
+		}
+	} else if (event->type() == QEvent::MouseButtonPress && watched == view()->viewport()) {
+		// Pressed on a choice: nothing yet (it ticks on release).
+		auto *me = static_cast<QMouseEvent *>(event);
+		if (choice(view()->indexAt(me->position().toPoint())))
+			return true;
+	} else if (event->type() == QEvent::KeyPress && watched == view()) {
+		auto *ke = static_cast<QKeyEvent *>(event);
+		const QModelIndex i = view()->currentIndex();
+		if (ke->key() == Qt::Key_Space && choice(i)) {
+			emit rowToggled(i.row());
+			view()->viewport()->update();
+			return true;
+		}
+		if ((ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter) && choice(i)) {
+			hidePopup(); // done choosing
+			return true;
+		}
+	}
+	return ReloadingCombo::eventFilter(watched, event);
+}
+
+QString LanguageChip::flagText() const
+{
+	if (!currentData(TextRole).toString().isEmpty())
+		return QString();
+	const QString code = currentData().toString();
+	const QString flag = flags.value(code);
+	return code.isEmpty() || flag.isEmpty() ? QStringLiteral("🌐") : flag;
+}
+
+QString LanguageChip::codeText() const
+{
+	const QString text = currentData(TextRole).toString();
+	return text.isEmpty() ? currentData().toString().toUpper() : text;
+}
+
+static const int CHIP_H = CONTROL_H, CHIP_PAD = 14, CHIP_GAP = 8, CHEVRON_W = 10;
+
+QSize LanguageChip::sizeHint() const
+{
+	const QFontMetrics fm(font());
+	QFont big = font();
+	big.setPointSizeF(big.pointSizeF() * 1.25);
+	const QFontMetrics bm(big);
+	int w = CHIP_PAD + fm.horizontalAdvance(mark) + CHIP_GAP + bm.horizontalAdvance(flagText());
+	if (!codeText().isEmpty()) {
+		QFont bold = font();
+		bold.setWeight(QFont::DemiBold);
+		w += (flagText().isEmpty() ? 0 : 6) + QFontMetrics(bold).horizontalAdvance(codeText());
+	}
+	if (!moreText().isEmpty())
+		w += 6 + fm.horizontalAdvance(moreText());
+	w += CHIP_GAP + CHEVRON_W + CHIP_PAD;
+	return QSize(w, CHIP_H);
+}
+
+void LanguageChip::enterEvent(QEnterEvent *event)
+{
+	hovered = true;
+	update();
+	ReloadingCombo::enterEvent(event);
+}
+
+void LanguageChip::leaveEvent(QEvent *event)
+{
+	hovered = false;
+	update();
+	ReloadingCombo::leaveEvent(event);
+}
+
+void LanguageChip::paintEvent(QPaintEvent *)
+{
+	const Theme t = Theme::of(this);
+	const QStringList rgb = t.fgRgb.split(',');
+	const QColor fg(rgb.value(0).toInt(), rgb.value(1).toInt(), rgb.value(2).toInt());
+	QPainter p(this);
+	p.setRenderHint(QPainter::Antialiasing);
+	QColor bg = fg;
+	bg.setAlpha(hovered ? 26 : 13);
+	QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+	p.setPen(hasFocus() ? QPen(QColor(t.brand), 2) : QPen(Qt::NoPen));
+	p.setBrush(bg);
+	p.drawRoundedRect(r, r.height() / 2, r.height() / 2);
+
+	QColor ink = fg;
+	ink.setAlpha(isEnabled() ? 170 : 90);
+	int x = CHIP_PAD;
+	const QFontMetrics fm(font());
+	p.setFont(font());
+	p.setPen(ink);
+	const int markW = fm.horizontalAdvance(mark);
+	p.drawText(QRect(x, 0, markW, height()), Qt::AlignVCenter, mark);
+	x += markW + CHIP_GAP;
+
+	QFont big = font();
+	big.setPointSizeF(big.pointSizeF() * 1.25);
+	p.setFont(big);
+	const int flagW = QFontMetrics(big).horizontalAdvance(flagText());
+	p.drawText(QRect(x, 0, flagW, height()), Qt::AlignVCenter, flagText());
+	x += flagW;
+
+	// "+2" after the code; the code gives way first when the chip is
+	// too narrow for both (a long one such as PT-BR).
+	const QString plus = moreText();
+	const int plusW = plus.isEmpty() ? 0 : 6 + fm.horizontalAdvance(plus);
+	const int end = width() - CHIP_PAD - CHEVRON_W - CHIP_GAP;
+	if (!codeText().isEmpty()) {
+		QFont bold = font();
+		bold.setWeight(QFont::DemiBold);
+		p.setFont(bold);
+		QColor strong = fg;
+		strong.setAlpha(isEnabled() ? 230 : 110);
+		p.setPen(strong);
+		const int codeW = QFontMetrics(bold).horizontalAdvance(codeText());
+		const int gap = flagText().isEmpty() ? 0 : 6;
+		if (plus.isEmpty() || x + gap + codeW + plusW <= end) {
+			x += gap;
+			p.drawText(QRect(x, 0, codeW, height()), Qt::AlignVCenter, codeText());
+			x += codeW;
+		}
+	}
+	if (!plus.isEmpty()) {
+		p.setFont(font());
+		p.setPen(ink);
+		x += 6;
+		p.drawText(QRect(x, 0, plusW, height()), Qt::AlignVCenter, plus);
+	}
+	// At the right edge: where it ends when the chip is its own width, and
+	// still there when it is given more.
+	x = width() - CHIP_PAD - CHEVRON_W;
+
+	QPen chevron(ink, 1.6);
+	chevron.setCapStyle(Qt::RoundCap);
+	chevron.setJoinStyle(Qt::RoundJoin);
+	p.setPen(chevron);
+	p.setBrush(Qt::NoBrush);
+	const qreal cy = height() / 2.0;
+	const QPointF pts[3] = {{x + 0.0, cy - 2.5}, {x + CHEVRON_W / 2.0, cy + 2.5}, {x + qreal(CHEVRON_W), cy - 2.5}};
+	p.drawPolyline(pts, 3);
+}
+
+} // namespace ui

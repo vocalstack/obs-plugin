@@ -1,0 +1,205 @@
+#include "settings.hpp"
+
+#include "caption-plan.hpp"
+
+#include <obs-module.h>
+#include <obs.hpp>
+#include <util/platform.h>
+
+#include <QFile>
+#include <QSaveFile>
+
+static QString path()
+{
+	char *p = obs_module_config_path("settings.json");
+	QString s = QString::fromUtf8(p);
+	bfree(p);
+	return s;
+}
+
+static QString icon_path()
+{
+	char *p = obs_module_config_path("workspace-icon.png");
+	QString s = QString::fromUtf8(p);
+	bfree(p);
+	return s;
+}
+
+static QString str(obs_data_t *d, const char *name)
+{
+	return QString::fromUtf8(obs_data_get_string(d, name));
+}
+
+Settings Settings::load()
+{
+	Settings s;
+	OBSDataAutoRelease d = obs_data_create_from_json_file_safe(path().toUtf8().constData(), "bak");
+	if (!d)
+		return s;
+	obs_data_set_default_bool(d, "followObs", true);
+	obs_data_set_default_bool(d, "showCaptions", true);
+	obs_data_set_default_bool(d, "autoUpdate", true);
+	obs_data_set_default_bool(d, "viaConnect", true);
+	obs_data_set_default_string(d, "speakerLabels", "off");
+	obs_data_set_default_string(d, "latencyMode", "auto");
+	obs_data_set_default_int(d, "audioTrack", 1);
+	obs_data_set_default_string(d, "subtitles", "srt");
+	s.apiKey = str(d, "apiKey");
+	s.account = str(d, "account");
+	s.viaConnect = obs_data_get_bool(d, "viaConnect");
+	s.workspace.id = str(d, "workspaceId");
+	s.workspace.name = str(d, "workspaceName");
+	s.workspace.personal = obs_data_get_bool(d, "workspacePersonal");
+	s.workspace.iconUrl = str(d, "workspaceIconUrl");
+	s.workspaceIconVersion = str(d, "workspaceIconVersion");
+	s.streamKey = str(d, "streamKey");
+	s.streamKeyId = str(d, "streamKeyId");
+	s.serverUrl = str(d, "serverUrl");
+	s.transcriptionId = str(d, "transcriptionId");
+	s.broadcastId = str(d, "broadcastId");
+	s.attachedBroadcastId = str(d, "attachedBroadcastId");
+	s.spokenLanguage = str(d, "spokenLanguage");
+	s.lastLanguageSeen = str(d, "lastLanguageSeen");
+	s.deviceId = str(d, "deviceId");
+	s.captionLanguage = str(d, "captionLanguage");
+	s.transcriptionName = str(d, "transcriptionName");
+	s.speakerLabels = str(d, "speakerLabels");
+	s.latencyMode = str(d, "latencyMode");
+	s.locked = obs_data_get_bool(d, "locked");
+	s.maxDurationS = int(obs_data_get_int(d, "maxDurationS"));
+	s.sendVideo = obs_data_get_bool(d, "sendVideo");
+	s.audioTrack = qBound(1, int(obs_data_get_int(d, "audioTrack")), 6);
+	s.streamCaptions = obs_data_get_bool(d, "streamCaptions");
+	s.streamCaptionLanguage = str(d, "streamCaptionLanguage");
+	if (obs_data_has_user_value(d, "streamCaptionLanguages")) {
+		OBSDataArrayAutoRelease langs = obs_data_get_array(d, "streamCaptionLanguages");
+		for (size_t i = 0, n = obs_data_array_count(langs); i < n; i++) {
+			OBSDataAutoRelease item = obs_data_array_item(langs, i);
+			const QString code = str(item, "code");
+			if (!s.streamCaptionLanguages.contains(code))
+				s.streamCaptionLanguages << code;
+		}
+	} else {
+		s.streamCaptionLanguages = {s.streamCaptionLanguage};
+	}
+	// Earlier versions sent the first chosen language CC can show.
+	s.streamCaptionDefault = obs_data_has_user_value(d, "streamCaptionDefault")
+					 ? str(d, "streamCaptionDefault")
+					 : legacy_cc_default(s.streamCaptions, s.streamCaptionLanguages, s.spokenLanguage);
+	s.playerLink = obs_data_get_bool(d, "playerLink");
+	s.subtitles = str(d, "subtitles");
+	s.subtitleLanguage = str(d, "subtitleLanguage");
+	s.followObs = obs_data_get_bool(d, "followObs");
+	s.autoUpdate = obs_data_get_bool(d, "autoUpdate");
+	s.showCaptions = obs_data_get_bool(d, "showCaptions");
+	s.dockShown = obs_data_get_bool(d, "dockShown");
+	s.captionBackground = str(d, "captionBackground");
+	s.cutLine1 = str(d, "cutLine1");
+	s.cutLine2 = str(d, "cutLine2");
+	s.cutButton = str(d, "cutButton");
+	s.cutUpgradePlan = str(d, "cutUpgradePlan");
+	return s;
+}
+
+void Settings::save() const
+{
+	char *dir = obs_module_config_path("");
+	os_mkdirs(dir);
+	bfree(dir);
+	OBSDataAutoRelease d = obs_data_create();
+	auto set = [&](const char *name, const QString &v) { obs_data_set_string(d, name, v.toUtf8().constData()); };
+	set("apiKey", apiKey);
+	set("account", account);
+	obs_data_set_bool(d, "viaConnect", viaConnect);
+	set("workspaceId", workspace.id);
+	set("workspaceName", workspace.name);
+	obs_data_set_bool(d, "workspacePersonal", workspace.personal);
+	set("workspaceIconUrl", workspace.iconUrl);
+	set("workspaceIconVersion", workspaceIconVersion);
+	set("streamKey", streamKey);
+	set("streamKeyId", streamKeyId);
+	set("serverUrl", serverUrl);
+	set("transcriptionId", transcriptionId);
+	set("broadcastId", broadcastId);
+	set("attachedBroadcastId", attachedBroadcastId);
+	set("spokenLanguage", spokenLanguage);
+	set("lastLanguageSeen", lastLanguageSeen);
+	set("deviceId", deviceId);
+	set("captionLanguage", captionLanguage);
+	set("transcriptionName", transcriptionName);
+	set("speakerLabels", speakerLabels);
+	set("latencyMode", latencyMode);
+	obs_data_set_bool(d, "locked", locked);
+	obs_data_set_int(d, "maxDurationS", maxDurationS);
+	obs_data_set_bool(d, "sendVideo", sendVideo);
+	obs_data_set_int(d, "audioTrack", audioTrack);
+	obs_data_set_bool(d, "streamCaptions", streamCaptions);
+	set("streamCaptionLanguage", streamCaptionLanguage);
+	// Set even when empty (As spoken): a file without it is from before.
+	obs_data_set_string(d, "streamCaptionDefault", streamCaptionDefault.toUtf8().constData());
+	{
+		OBSDataArrayAutoRelease langs = obs_data_array_create();
+		for (const QString &code : streamCaptionLanguages) {
+			OBSDataAutoRelease item = obs_data_create();
+			obs_data_set_string(item, "code", code.toUtf8().constData());
+			obs_data_array_push_back(langs, item);
+		}
+		obs_data_set_array(d, "streamCaptionLanguages", langs);
+	}
+	obs_data_set_bool(d, "playerLink", playerLink);
+	set("subtitles", subtitles);
+	set("subtitleLanguage", subtitleLanguage);
+	obs_data_set_bool(d, "followObs", followObs);
+	obs_data_set_bool(d, "autoUpdate", autoUpdate);
+	obs_data_set_bool(d, "showCaptions", showCaptions);
+	obs_data_set_bool(d, "dockShown", dockShown);
+	set("captionBackground", captionBackground);
+	set("cutLine1", cutLine1);
+	set("cutLine2", cutLine2);
+	set("cutButton", cutButton);
+	set("cutUpgradePlan", cutUpgradePlan);
+	obs_data_save_json_safe(d, path().toUtf8().constData(), "tmp", "bak");
+}
+
+Settings Settings::signedOut() const
+{
+	Settings s;
+	s.deviceId = deviceId;
+	s.sendVideo = sendVideo;
+	s.followObs = followObs;
+	s.speakerLabels = speakerLabels;
+	s.latencyMode = latencyMode;
+	s.autoUpdate = autoUpdate;
+	s.transcriptionName = transcriptionName;
+	s.audioTrack = audioTrack;
+	s.streamCaptions = streamCaptions;
+	s.streamCaptionLanguage = streamCaptionLanguage;
+	s.streamCaptionLanguages = streamCaptionLanguages;
+	s.streamCaptionDefault = streamCaptionDefault;
+	s.playerLink = playerLink;
+	s.subtitles = subtitles;
+	s.subtitleLanguage = subtitleLanguage;
+	s.captionBackground = captionBackground;
+	s.showCaptions = showCaptions;
+	return s;
+}
+
+QByteArray Settings::loadWorkspaceIcon()
+{
+	QFile f(icon_path());
+	return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+}
+
+void Settings::saveWorkspaceIcon(const QByteArray &png)
+{
+	if (png.isEmpty()) {
+		QFile::remove(icon_path());
+		return;
+	}
+	char *dir = obs_module_config_path("");
+	os_mkdirs(dir);
+	bfree(dir);
+	QSaveFile f(icon_path());
+	if (f.open(QIODevice::WriteOnly) && f.write(png) == png.size())
+		f.commit();
+}

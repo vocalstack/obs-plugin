@@ -1,0 +1,191 @@
+#pragma once
+
+#include "cutoff.hpp"
+#include "silence.hpp"
+#include "caption-feeds.hpp"
+#include "caption-track.hpp"
+#include "settings.hpp"
+#include "vocalstack-output.hpp"
+#include "websocket.hpp"
+
+#include <QHash>
+#include <QSet>
+#include <QJsonDocument>
+#include <QObject>
+#include <QTimer>
+
+#include <functional>
+
+class Api;
+
+// One VocalStack session: the stream to VocalStack, the plugin's live
+// transcription, its event feed and the caption feed. Start runs: stream
+// key (made once, kept) → output → the plan's limits → transcription (a
+// new one once the last was stopped, its settings written each time) →
+// broadcast attached → transcription started → events and captions
+// subscribed. Stop runs it back.
+class Session : public QObject {
+	Q_OBJECT
+
+public:
+	// Speaker labels changed: tell the transcript again.
+	void refreshSpeakerLabels() { emitSpeakers(); }
+	enum class State { Idle, Starting, Live, Stopping };
+	// How a status reads: as it should be, a passing warning (reconnecting,
+	// silence), or a failure.
+	enum class Level { Ok, Warn, Error };
+
+	Session(Api *api, Settings *settings, QObject *parent = nullptr);
+
+	State state() const { return st; }
+	void start();
+	void stop();
+	CutoffText cutoffText() const;
+	// The broadcast script the next Start follows (an id from
+	// GET /v1/broadcasts/{id}/scripts); empty: none. Used once.
+	void setScript(const QString &id) { scriptId = id; }
+	// The script the live transcription follows, if any.
+	QString followingScript() const { return followedScript; }
+	// The caption language changed while live: follow it without a restart.
+	void setCaptionLanguage(const QString &lang);
+	// Ask VocalStack the plan's longest live transcription (kept in the
+	// settings); on sign-in, and before each Start.
+	void refreshLimits(std::function<void()> then = {});
+	// Captions in any language while live, for the stream and the scene's
+	// caption sources.
+	CaptionFeeds *captionFeeds() { return &feeds; }
+
+signals:
+	void stateChanged(Session::State state);
+	// What the dock shows about the session. The text may carry a link
+	// (HTML).
+	void status(const QString &text, Session::Level level);
+	// The words to caption, and who said them ("Speaker 2", a name) once
+	// more than one speaker has been heard; empty words clear it.
+	void caption(const QString &speaker, const QString &text);
+	// Notes that stay until the next Start, one per item: warnings (the
+	// speech is not the spoken language set, the plan's cutoff is near)
+	// and errors (VocalStack stopped transcribing). Empty hides them.
+	void notices(const QStringList &warnings, const QStringList &errors);
+	// The running transcript, for the transcript panel: a line added or
+	// rewritten (`id` "r:<seq>" for a row, "s:<id>" for a sentence that
+	// takes its rows' place; `start` in media seconds, -1 to keep its
+	// place), lines taken back, and a new transcription starting afresh.
+	void transcriptLine(const QString &id, double start, int speaker, const QString &text);
+	void transcriptRemoved(const QStringList &ids);
+	void transcriptCleared();
+	// What each speaker is called ("Speaker 2", a name), once more than one
+	// has been heard; empty otherwise.
+	void speakerLabels(const QHash<int, QString> &labels);
+	// VocalStack refused the caption language (its limit of languages a
+	// transcription, say): captions went back to the spoken language.
+	void captionLanguageRefused(const QString &message);
+	// The spoken language was changed in VocalStack's dashboard while
+	// recording; the settings follow it.
+	void spokenLanguageChanged(const QString &lang);
+	// People on the chosen broadcast's link while live; -1 when not live
+	// or no broadcast is chosen.
+	void listeners(int count);
+	// settings->maxDurationS was read from VocalStack.
+	void limitsChanged();
+	// A transcription went live (`sinceMs`: this computer's clock then, its
+	// wall time 0), and the one that went live ended (stopped here or by
+	// VocalStack).
+	void live(const QString &transcriptionId, qint64 sinceMs);
+	void ended(const QString &transcriptionId);
+	// The cut nears, or an upgrade moved it (cutoffText()).
+	void cutoffChanged();
+	// The transcription stopped at its longest length: what the dock says
+	// about it until the next Start.
+	void cut(const CutoffText &text);
+
+private:
+	using Next = std::function<void()>;
+
+	void setState(State s);
+	void end(const QString &error, Session::Level level = Session::Level::Error);
+	// What the live card says about the cut at the plan's longest session
+	// (empty line1: nothing).
+	Cutoff cutoff;
+	// Silence: the warning's words, and why it ended.
+	Silence silence;
+	// Ended at the cut: stopped, and cut() says why.
+	void endAtCut();
+	void endByVocalStack();
+	void failStart(const QString &error);
+	void ensureStreamKey(Next next);
+	void ensureTranscription(Next next);
+	void createTranscription(Next next);
+	void applyTranscriptionSettings(Next next);
+	bool dropLimit(const QJsonDocument &doc);
+	void attachBroadcast(Next next);
+	void startTranscription(bool takeover);
+	void readTranscription();
+	void accessRevoked();
+	static bool startable(const QString &state);
+	QJsonObject recordingSettings() const;
+	void subscribe();
+	void openEvents();
+	void onFrame(const QString &text);
+	void onEvent(const QString &text);
+	void onIngest(const QJsonObject &f);
+	void setNotes(const QString &language, const QString &feed);
+	void pollIngest();
+	void pollBroadcast();
+	void resume();
+	QString speakerLabel(int speaker) const;
+
+	Api *api;
+	Settings *settings;
+	VocalStackOutput output;
+	// The caption feed (the transcription's subscribe socket) and its
+	// event feed (where the stream's audio stands, the transcription
+	// starting and ending).
+	WebSocket feed, events;
+	QTimer ingestPoll, resubscribe, reopenEvents, broadcastPoll;
+	// The caption over the preview, in the caption language.
+	CaptionTrack overlayTrack;
+	CaptionFeeds feeds;
+	// The transcription that went live this Start, and when (ms since the
+	// epoch, this computer's clock).
+	QString wentLive;
+	qint64 liveSinceMs = 0;
+	// The stream to VocalStack started again after the network dropped it.
+	QTimer outputRetry;
+	// When the network dropped the stream (ms since the epoch), 0 while
+	// it flows.
+	qint64 lostSince = 0;
+	void streamLost(const QString &error);
+	void streamBack();
+	State st = State::Idle;
+	// The transcription running now, empty while none is.
+	QString liveId;
+	// A new transcription was made this Start, the old one stopped.
+	bool remade = false;
+	QString scriptId, followedScript;
+	bool scriptRefused = false;
+	// The feed's cursor when it was (re)opened: frames at or below it
+	// were seen before, and are not captions again.
+	qint64 readyCursor = -1;
+	// Each speaker's display number and name (transcript.speakerNumbers).
+	struct Speaker {
+		int number = 0;
+		QString name;
+	};
+	QHash<int, Speaker> speakers;
+	// Rows a sentence has taken in: the panel shows the sentence, not them.
+	QSet<qint64> inSentence;
+	void emitSpeakers();
+	// The wait before a feed is opened again; it doubles while the feed
+	// keeps closing.
+	int resubscribeMs, reopenEventsMs;
+	// A resume is on its way for a transcription VocalStack paused.
+	bool resuming = false;
+	QString languageNote, feedNote;
+	// The feed note is an error (VocalStack stopped), not a warning.
+	bool feedError = false;
+	// The event feed closed since it last opened.
+	bool eventsReopened = false;
+	// A 4003 close was looked into for this transcription.
+	bool revokedChecked = false;
+};
