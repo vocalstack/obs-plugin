@@ -184,7 +184,9 @@ Dock::Dock(QWidget *parent)
 	connect(session, &Session::live, subtitles, &RecordingSubtitles::transcriptionLive);
 	connect(session, &Session::ended, subtitles, &RecordingSubtitles::transcriptionEnded);
 	// The next transcription starts in the language this one was in.
-	connect(session, &Session::ended, this, [this]() {
+	connect(session, &Session::ended, this, [this](const QString &id) {
+		justEnded = id;
+		updateLinks();
 		lastLanguage.sessionEnded();
 		QTimer::singleShot(10000, this, [this]() { lookAfterEnd(false); });
 		QTimer::singleShot(60000, this, [this]() { lookAfterEnd(true); });
@@ -683,7 +685,8 @@ QWidget *Dock::buildSignedIn()
 	// Auto detect / Custom, then the language chip.
 	spokenBox = new ui::LanguageChip;
 	spokenBox->addItem(tr("Auto detect"), QString());
-	spokenBox->setToolTip(tr("The language the speaker will use"));
+	spokenBox->setToolTip(tr("The language you speak. To show captions in another language, choose it under "
+				 "Captions, CC button."));
 	connect(spokenBox, &ui::ReloadingCombo::aboutToShowPopup, this, [this]() {
 		if (spokenLanguages.isEmpty())
 			loadLists();
@@ -806,14 +809,19 @@ QWidget *Dock::buildSignedIn()
 
 	// Closed captions in OBS's own stream: off, or in languages. Can
 	// change while live. The same pill as the spoken language, with CC for
-	// its mark, showing the Default CC and "+n" for the others; it opens
-	// the CC languages picker, where any language can be ticked (and
-	// several), one is the Default CC the CC button carries, and a link
-	// with every language is offered for the rest.
+	// its mark, saying the one language the CC button carries; it opens
+	// the languages picker. The link's languages have a row of their own
+	// under it, opening the same picker at the link's.
 	streamLangBox = new ui::LanguageChip;
 	streamLangBox->setMark(QStringLiteral("CC"));
 	streamLangBox->setToolTip(tr("Closed captions in your stream"));
-	streamLangBox->setOpener([this]() { openCcPicker(); });
+	streamLangBox->setOpener([this]() { openCcPicker(false); });
+	linkBox = new ui::LanguageChip;
+	linkBox->setMark(tr("LINK"));
+	linkBox->setAccessibleName(tr("Link languages"));
+	linkBox->setToolTip(tr("Languages viewers can choose at your link"));
+	linkBox->setOpener([this]() { openCcPicker(true); });
+	linkBox->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 	connect(streamCaptions, &StreamCaptions::droppingChanged, this, &Dock::showCcNote);
 
 	// CAPTIONS: one line per row, named by who sees them. Idle and live.
@@ -840,7 +848,7 @@ QWidget *Dock::buildSignedIn()
 	// only when it has something to say. Each CONTROL_H high (a switch's row
 	// too), 8 px apart.
 	auto captionRow = [cv](const QString &name, const QList<QWidget *> &controls, QLabel *note,
-			       QVBoxLayout *into = nullptr) {
+			       QVBoxLayout *into = nullptr, QWidget *under = nullptr) {
 		if (!into)
 			into = cv;
 		if (into->count() > (into == cv ? 2 : 0))
@@ -861,6 +869,8 @@ QWidget *Dock::buildSignedIn()
 		for (QWidget *c : controls)
 			top->addWidget(c, 0, Qt::AlignVCenter);
 		row->addWidget(topRow);
+		if (under)
+			row->addWidget(under);
 		note->setWordWrap(true);
 		note->hide();
 		row->addWidget(note);
@@ -891,23 +901,22 @@ QWidget *Dock::buildSignedIn()
 	connect(sampleTimer, &QTimer::timeout, this, [this]() { setSample(false); });
 	// CC button: CEA-608 in the stream.
 	// The rows' controls one width, so their edges line up.
-	streamLangBox->setFixedWidth(CAPTION_CONTROL_W);
+	streamLangBox->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 	addSceneButton->setFixedWidth(CAPTION_CONTROL_W);
 	inVideoPill->setFixedWidth(CAPTION_CONTROL_W);
 	inVideoPill->setAlignment(Qt::AlignCenter);
 	ccNote = ui::muted();
 	ccNote->setTextFormat(Qt::RichText);
 	// "Show them all with a link": this stream's link, made at Start.
-	connect(ccNote, &QLabel::linkActivated, this, [this]() {
-		offerAsked = true;
-		settings.playerLink = true;
-		settings.save();
-		if (session->state() == Session::State::Live && !settings.transcriptionId.isEmpty())
-			makeStreamLink(settings.transcriptionId);
-		else
-			showStreamLink();
-	});
-	captionRow(tr("CC button"), {streamLangBox}, ccNote);
+	connect(ccNote, &QLabel::linkActivated, this, &Dock::createStreamLink);
+	auto rule = [](const QString &text) {
+		auto *l = ui::muted(text);
+		l->setWordWrap(false);
+		return l;
+	};
+	// Full width under its name, to say the language in words.
+	captionRow(tr("CC button"), {rule(tr("one language"))}, ccNote, nullptr, streamLangBox);
+	captionRow(tr("Link"), {rule(tr("viewers choose"))}, ui::muted(), nullptr, linkBox);
 	// Under it, when its languages go on a link: how viewers get them, one
 	// line, where the row's note goes. In a box that carries its gap, so
 	// nothing stays behind while it is hidden.
@@ -925,14 +934,14 @@ QWidget *Dock::buildSignedIn()
 		showStreamLink();
 	});
 	connect(linkOffer, &ui::StreamLinkOffer::retry, this, [this]() { makeStreamLink(settings.transcriptionId); });
-	connect(linkOffer, &ui::StreamLinkOffer::choose, this, &Dock::openCcPicker);
+	connect(linkOffer, &ui::StreamLinkOffer::create, this, &Dock::createStreamLink);
 	connect(session, &Session::live, this, [this](const QString &id) {
 		if (id != linkFor) {
 			linkUrl.clear();
 			linkError.clear();
 		}
 		const CaptionPlan plan = captionPlan();
-		if (settings.playerLink && plan.offerPlayer && broadcastUrl().isEmpty())
+		if (settings.playerLink && linkWanted(plan) && broadcastUrl().isEmpty())
 			makeStreamLink(id);
 		else
 			showStreamLink();
@@ -1139,7 +1148,6 @@ QWidget *Dock::buildSignedIn()
 	viewersLink = new ui::LinkLine;
 	viewersLink->setContentsMargins(viewersLinkName->fontMetrics().horizontalAdvance(QStringLiteral("✓  ")), 0, 0, 0);
 	viewers->addWidget(viewersLink);
-	viewersLinkName->hide();
 	viewersLink->hide();
 	grid->addLayout(viewers, 2, 0, 1, 2);
 	// The track's level while live (Audio track is hidden then).
@@ -1182,7 +1190,23 @@ QWidget *Dock::buildSignedIn()
 	tv->setContentsMargins(0, GAP_SECTION, 0, 0);
 	tv->setSpacing(GAP_LABEL);
 	transcriptEyebrow = ui::eyebrow(tr("Last transcript"));
-	tv->addWidget(transcriptEyebrow);
+	transcriptHead = new QWidget;
+	auto *th = new QHBoxLayout(transcriptHead);
+	th->setContentsMargins(0, 0, 0, 0);
+	th->addWidget(transcriptEyebrow, 1, Qt::AlignVCenter);
+	auto *closeTranscript = new QToolButton;
+	closeTranscript->setText(QStringLiteral("✕"));
+	closeTranscript->setToolTip(tr("Dismiss"));
+	closeTranscript->setAccessibleName(tr("Dismiss"));
+	closeTranscript->setAutoRaise(true);
+	closeTranscript->setFixedSize(24, 24);
+	closeTranscript->setProperty("role", "close");
+	connect(closeTranscript, &QToolButton::clicked, this, [this]() {
+		justEnded.clear();
+		updateLinks();
+	});
+	th->addWidget(closeTranscript, 0, Qt::AlignVCenter);
+	tv->addWidget(transcriptHead);
 	transcriptButtons = new QBoxLayout(QBoxLayout::LeftToRight);
 	transcriptButtons->setSpacing(6);
 	openButton = new QPushButton(tr("Open transcript ↗"));
@@ -1725,6 +1749,7 @@ void Dock::onState(Session::State s)
 		clearEndNotice();
 		dismissedNotices.clear();
 		lastDurationS = -1;
+		justEnded.clear();
 		liveStatus->setText(tr("Connecting…"));
 		set_level(liveStatus, "warn");
 		liveLevel = Session::Level::Warn;
@@ -1804,8 +1829,14 @@ void Dock::showPreviewToggle()
 	const bool autoOff = captionsInPreview;
 	captionsToggle->setChecked(previewCaptionsShown());
 	captionsToggle->setEnabled(!autoOff);
-	previewNote->setText(autoOff ? tr("Off: your scene shows captions.") : QString());
-	previewNote->setVisible(autoOff);
+	const QString spoken = settings.spokenLanguage;
+	if (autoOff)
+		previewNote->setText(tr("Off: your scene shows captions."));
+	else if (spoken.isEmpty())
+		previewNote->setText(tr("Only you see it, in the language you speak."));
+	else
+		previewNote->setText(tr("Only you see it, in %1, as you speak it.").arg(languageName(spoken)));
+	previewNote->setVisible(autoOff || captionsToggle->isChecked());
 }
 
 void Dock::showViewersSee()
@@ -1842,7 +1873,7 @@ CaptionPlan Dock::captionPlan() const
 
 // The CC languages picker, over the OBS window, as chosen now; Done
 // applies what it says.
-void Dock::openCcPicker()
+void Dock::openCcPicker(bool forLink)
 {
 	// Not loaded yet (offline at start): asked for again, for next time.
 	if (translationLanguages.isEmpty())
@@ -1851,6 +1882,7 @@ void Dock::openCcPicker()
 	for (const auto &[name, code] : translationLanguages)
 		setup.languages << ui::CcPickerLanguage{name, code, languageFlags.value(code)};
 	setup.choice = ccChoice();
+	setup.forLink = forLink;
 	setup.spoken = settings.spokenLanguage;
 	setup.spokenName = settings.spokenLanguage.isEmpty() ? QString() : languageName(settings.spokenLanguage);
 	setup.link = link_pick_from(LinkSettings{settings.playerLink, settings.broadcastId});
@@ -1888,23 +1920,32 @@ void Dock::openCcPicker()
 			 });
 }
 
-// The pill as chosen: the Default CC's flag and code ("Off" when none)
-// and "+n" for the languages on the link.
+// The pill as chosen: the Default CC in words ("Off" when none).
 void Dock::showCcChoice()
 {
 	const QSignalBlocker quiet(streamLangBox);
 	const CcChoice choice = ccChoice();
 	const QString current = choice.off() ? QString::fromLatin1(CC_OFF) : choice.ccDefault;
 	streamLangBox->setCurrentIndex(qMax(0, streamLangBox->findData(current)));
-	streamLangBox->setMore(int(choice.extras.size()));
-	QString description = tr("Default CC: %1").arg(choice.off() ? tr("Off") : languageName(choice.ccDefault));
-	if (!choice.extras.isEmpty()) {
-		QStringList names;
-		for (const QString &c : choice.extras)
-			names << languageName(c);
-		description += QStringLiteral(". ") + tr("On a link: %1").arg(names.join(QStringLiteral(", ")));
-	}
+	QString description = tr("CC button: %1").arg(choice.off() ? tr("Off") : languageName(choice.ccDefault));
 	streamLangBox->setAccessibleDescription(description);
+
+	// "🇪🇪 Estonian": the language CC shows, only that.
+	const QString spoken = settings.spokenLanguage;
+	const CaptionPlan plan = captionPlan();
+	ui::LanguageChip::Sentence s;
+	if (!plan.cc) {
+		s.name = tr("Off"); // chosen, or CC can't show it: the note says so
+		s.lit = false;
+	} else if (plan.ccLanguage.isEmpty() && spoken.isEmpty()) {
+		s.flag = QStringLiteral("🌐");
+		s.name = tr("As spoken");
+		s.tail = tr("the language you speak");
+	} else {
+		s.flag = languageFlags.value(plan.ccLanguage.isEmpty() ? spoken : plan.ccLanguage);
+		s.name = languageName(plan.ccLanguage);
+	}
+	streamLangBox->setSentence(s);
 }
 
 // The CC languages changed (or the spoken one, for As spoken): saved, CC
@@ -1920,11 +1961,11 @@ void Dock::applyCcLanguages()
 	showCcChoice();
 	showStreamLink();
 	showViewersSee();
+	showPreviewToggle(); // it names the spoken language
 }
 
 // The CC button's one line: what's wrong, if anything; else, once set,
-// where it shows. Nothing while it is off, or while the offer under it
-// says it.
+// how viewers get it. Nothing while it is off. The language is in the chip.
 void Dock::showCcNote()
 {
 	QString text;
@@ -1934,30 +1975,23 @@ void Dock::showCcNote()
 		QStringList n;
 		for (const QString &c : codes)
 			n << languageName(c);
-		return n.join(QStringLiteral(", "));
+		return n.join(QStringLiteral(", ")).toHtmlEscaped();
 	};
-	if (settings.streamCaptions) {
-		if (streamCaptions->dropping()) {
+	if (!ccChoice().off()) {
+		if (!plan.cc) {
+			text = tr("CC can't show %1. Use the link.").arg(languageName(ccChoice().ccDefault).toHtmlEscaped());
+			level = "warn";
+		} else if (streamCaptions->dropping()) {
 			text = tr("CC is dropping letters.");
 			level = "warn";
-		} else if (linkOffer->isVisibleTo(this)) {
-			// The offer says what CC carries.
-		} else if (!plan.cc && plan.cantShow.isEmpty()) {
-			text = tr("CC is off. Your languages go on a link.");
-		} else if (!plan.cc) {
-			text = tr("Nothing goes to the CC button: it can't show %1.").arg(names(plan.cantShow).toHtmlEscaped());
-			level = "warn";
-		} else if (plan.several) {
-			text = tr("CC shows %1 only. Viewers turn it on in their player.")
-				       .arg(languageName(plan.ccLanguage).toHtmlEscaped());
 		} else if (!plan.dropsLetters.isEmpty()) {
-			text = tr("CC drops some %1 letters. %2")
-				       .arg(names(plan.dropsLetters).toHtmlEscaped(),
-					    QStringLiteral("<a href=\"link\" style=\"color:%1; text-decoration:none;\">%2</a>")
-						    .arg(ui::Theme::of(this).brand, tr("Show them all with a link")));
+			text = tr("CC drops some %1 letters.").arg(names(plan.dropsLetters));
+			if (!linkWanted(plan))
+				text += QStringLiteral(" <a href=\"link\" style=\"color:%1; text-decoration:none;\">%2</a>")
+						.arg(ui::Theme::of(this).brand, tr("Show them all with a link"));
 			level = "warn";
-		} else {
-			text = tr("Viewers turn it on in their player. Stream only.");
+		} else if (!linkWanted(plan)) {
+			text = tr("Viewers turn it on in their player.");
 		}
 	}
 	if (ccNote->text() != text)
@@ -1973,13 +2007,32 @@ QString Dock::broadcastUrl() const
 	return broadcastObjects.value(settings.broadcastId).value("shareUrl").toString();
 }
 
-// The line under CC and the link in the live card, as things stand.
+// Whether languages go on a link: some chosen for it, one CC can't show, or
+// "Show them all with a link" asked for one CC drops letters of.
+bool Dock::linkWanted(const CaptionPlan &plan) const
+{
+	return plan.offerPlayer || (offerAsked && !plan.dropsLetters.isEmpty());
+}
+
+// This stream's link: made now while live, else when transcribing starts.
+void Dock::createStreamLink()
+{
+	offerAsked = true;
+	settings.playerLink = true;
+	settings.save();
+	if (session->state() == Session::State::Live && !settings.transcriptionId.isEmpty())
+		makeStreamLink(settings.transcriptionId);
+	else
+		showStreamLink();
+}
+
+// The Link row and the link in the live card, as things stand.
 void Dock::showStreamLink()
 {
 	const CaptionPlan plan = captionPlan();
 	const bool live = session->state() != Session::State::Idle;
 	const QString broadcast = broadcastUrl();
-	const bool wanted = plan.offerPlayer || (offerAsked && !plan.dropsLetters.isEmpty());
+	const bool wanted = linkWanted(plan);
 	const LinkState state = link_state(wanted, LinkSettings{settings.playerLink, settings.broadcastId});
 	ui::StreamLinkOffer::State st;
 	st.kind = stream_link_kind(state == LinkState::Broadcast, settings.sendVideo);
@@ -1988,8 +2041,7 @@ void Dock::showStreamLink()
 		st.phase = ui::StreamLinkOffer::Phase::Ready;
 		st.url = broadcast;
 	} else if (state == LinkState::Unchosen) {
-		for (const QString &code : plan.extras.isEmpty() ? plan.cantShow : plan.extras)
-			st.languages << languageName(code);
+		// No link yet: Create.
 	} else if (made) {
 		st.phase = ui::StreamLinkOffer::Phase::Ready;
 		st.url = linkUrl;
@@ -2007,10 +2059,32 @@ void Dock::showStreamLink()
 	const bool ready = st.phase == ui::StreamLinkOffer::Phase::Ready;
 	linkOffer->parentWidget()->setVisible(state != LinkState::Nothing && !(ready && (live || st.url.isEmpty())));
 
-	const bool inCard = live && wanted && !st.url.isEmpty();
-	viewersLinkName->setText(tr("✓  %1: every language").arg(ui::StreamLinkOffer::linkName(st.kind)));
-	viewersLink->setUrl(st.url);
-	viewersLinkName->setVisible(inCard);
+	// The Link pill: the languages meant for it. A broadcast's link is
+	// there with none chosen too, for viewers to pick any.
+	QStringList codes = plan.extras;
+	for (const QString &code : plan.cantShow + (wanted ? plan.dropsLetters : QStringList()))
+		if (!codes.contains(code))
+			codes << code;
+	ui::LanguageChip::Sentence pill;
+	pill.outline = true;
+	QStringList names;
+	for (const QString &code : codes) {
+		const QString name = languageName(code);
+		pill.several << qMakePair(languageFlags.value(code.isEmpty() ? settings.spokenLanguage : code), name);
+		names << name;
+	}
+	pill.name = !names.isEmpty() ? names.first() : broadcast.isEmpty() ? tr("None") : tr("Any language");
+	pill.lit = !broadcast.isEmpty() || state == LinkState::StreamLink;
+	linkBox->setSentence(pill);
+	linkBox->setAccessibleDescription(names.isEmpty() ? pill.name : names.join(QStringLiteral(", ")));
+
+	const QString url = broadcast.isEmpty() ? (wanted ? st.url : QString()) : broadcast;
+	const bool inCard = live && !url.isEmpty();
+	viewersLinkName->setText(inCard ? tr("✓  %1: viewers choose")
+						  .arg(ui::StreamLinkOffer::linkName(
+							  broadcast.isEmpty() ? st.kind : StreamLink::Broadcast))
+					: tr("–  No link"));
+	viewersLink->setUrl(inCard ? url : QString());
 	viewersLink->setVisible(inCard);
 	showCcNote();
 }
@@ -2222,8 +2296,9 @@ void Dock::updateFollowHint()
 void Dock::updateLinks()
 {
 	const bool idle = session->state() == Session::State::Idle;
-	transcriptBlock->setVisible(!settings.transcriptionId.isEmpty());
-	transcriptEyebrow->setVisible(idle);
+	transcriptBlock->setVisible(!settings.transcriptionId.isEmpty() &&
+				    (!idle || justEnded == settings.transcriptionId));
+	transcriptHead->setVisible(idle);
 	youtubeButton->setVisible(idle);
 	transcriptEyebrow->setText(lastDurationS >= 0 ? tr("Last transcript · %1").arg(duration_text(lastDurationS))
 						      : tr("Last transcript"));

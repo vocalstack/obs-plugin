@@ -44,24 +44,23 @@ struct CcPickerCopy {
 
 public:
 	QString title, intro, defaultLabel, defaultNote, off, asSpoken, tickHint;
-	QString languages, chosen, noneChosen, search, linkOnly, someLetters, legendLetters, legendLink, legendCc, makeCc, ccTag;
+	QString languages, chosen, noneChosen, search, linkOnly, someLetters, legendLetters, legendLink, legendCc, makeCc, ccTag, linkTag, ccTarget, linkTarget;
 	QString cancel, done, close, notLoaded;
 	QString viewersGet, streamPlayer, streamCaptions, madeAtStart, aBroadcast, newBroadcast, oneLanguage;
 
 	static CcPickerCopy get()
 	{
 		CcPickerCopy c;
-		c.title = tr("CC languages");
-		c.intro = tr("Choose the languages your viewers need. The CC button carries one of them, your "
-			     "Default CC. The others go on a link, where viewers pick theirs.");
-		c.defaultLabel = tr("Default CC");
-		c.defaultNote = tr("What the CC button sends");
+		c.title = tr("Caption languages");
+		c.intro = tr("The CC button shows one language. On a link, viewers choose.");
+		c.defaultLabel = tr("CC button");
+		c.defaultNote = tr("One language");
 		c.off = tr("Off");
 		c.asSpoken = tr("As spoken");
-		c.tickHint = tr("Tick a language below to send it on CC.");
-		c.languages = tr("Languages");
-		c.chosen = tr("%1 chosen");
-		c.noneChosen = tr("None chosen");
+		c.tickHint = tr("Or pick a language below.");
+		c.languages = tr("Pick for");
+		c.chosen = tr("%1 on the link");
+		c.noneChosen = tr("None on the link");
 		c.search = tr("Search languages");
 		c.linkOnly = tr("link only");
 		c.someLetters = tr("CC drops some of its letters.");
@@ -70,11 +69,14 @@ public:
 		c.legendLink = tr("Can't go on CC");
 		c.makeCc = tr("Use for CC");
 		c.ccTag = tr("CC");
+		c.linkTag = tr("LINK");
+		c.ccTarget = tr("CC button");
+		c.linkTarget = tr("Link");
 		c.cancel = tr("Cancel");
 		c.done = tr("Done");
 		c.close = tr("Close");
 		c.notLoaded = tr("The languages haven't loaded yet. Close this and try again in a moment.");
-		c.viewersGet = tr("Viewers get them on");
+		c.viewersGet = tr("Link to share");
 		c.streamPlayer = tr("This stream's player link");
 		c.streamCaptions = tr("This stream's captions link");
 		c.madeAtStart = tr("made at start");
@@ -777,6 +779,7 @@ public:
 				end = tag.horizontalAdvance(t.linkOnly);
 			else
 				end = QFontMetricsF(pxFont(px * 0.74, QFont::Bold)).horizontalAdvance(t.ccTag) + 10;
+			end = qMax(end, QFontMetricsF(pxFont(px * 0.74, QFont::Bold)).horizontalAdvance(t.linkTag) + 10);
 			widest = qMax(widest, flag.horizontalAdvance(it.flag) + name.horizontalAdvance(it.name) + end);
 		}
 		return int(std::ceil(fixed + widest)) + 2;
@@ -1010,7 +1013,8 @@ private:
 		p.drawText(QRectF(x, r.top(), fw + 1, r.height()), Qt::AlignVCenter, it.flag);
 		x += fw + qRound(px * 0.45);
 
-		// The end: Make CC (hovered), CC (the default), link only, or a dot.
+		// The end: Use for CC (hovered), CC (the one it shows), LINK (on the
+		// link), or which it can go on.
 		qreal end = r.right() - pad;
 		if (showsMakeCc(i)) {
 			const QRectF b = makeCcRect(r);
@@ -1032,6 +1036,18 @@ private:
 			p.setFont(f);
 			p.setPen(c.onPrimary);
 			p.drawText(b, Qt::AlignCenter, t.ccTag);
+			end = b.left() - 6;
+		} else if (choice->extras.contains(it.code)) {
+			const QFont f = pxFont(px * 0.74, QFont::Bold);
+			const int w = QFontMetrics(f).horizontalAdvance(t.linkTag) + 10;
+			const qreal h = qRound(px * 1.15);
+			const QRectF b(r.right() - pad - w + 2, r.center().y() - h / 2, w, h);
+			p.setPen(QPen(c.brand, 1.2));
+			p.setBrush(Qt::NoBrush);
+			p.drawRoundedRect(b.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+			p.setFont(f);
+			p.setPen(c.dark ? c.brand : c.primary);
+			p.drawText(b, Qt::AlignCenter, t.linkTag);
 			end = b.left() - 6;
 		} else if (it.support == CcSupport::None) {
 			const QFont f = pxFont(px * 0.8);
@@ -1097,7 +1113,8 @@ protected:
 
 private:
 	void place();
-	void changed();
+	// `said`: what the last click couldn't do, in the footer until the next.
+	void changed(const QString &said = QString());
 	void showLinkChoice();
 	void askBroadcast(const QRect &half);
 	void finish(bool newBroadcast);
@@ -1114,6 +1131,8 @@ private:
 	QList<Item> items;
 	QWidget *panel = nullptr, *header = nullptr, *band = nullptr, *gridHead = nullptr, *footer = nullptr;
 	DefaultRow *defaults = nullptr;
+	// What the grid chooses for: the CC button (false) or the link (true).
+	Segmented *target = nullptr;
 	Grid *grid = nullptr;
 	QScrollArea *scroll = nullptr;
 	QLineEdit *search = nullptr;
@@ -1224,7 +1243,7 @@ QFrame#vsCcBand { background: %1; border: 1px solid %2; border-radius: 12px; }
 	hv->addLayout(introRow);
 	pv->addWidget(header);
 
-	// The Default CC, in a band of its own.
+	// The CC button's language, in a band of its own.
 	auto *bandWrap = new QWidget;
 	auto *bw = new QVBoxLayout(bandWrap);
 	bw->setContentsMargins(PAD, 0, PAD, 0);
@@ -1251,7 +1270,7 @@ QFrame#vsCcBand { background: %1; border: 1px solid %2; border-radius: 12px; }
 	defaults->setFont(base);
 	defaults->setAccessibleName(t.defaultLabel);
 	defaults->chosen = [this](const QString &code) {
-		choice = cc_set_default(choice, code);
+		choice = cc_pick(choice, code);
 		changed();
 	};
 	bh->addWidget(defaults, 1);
@@ -1267,6 +1286,14 @@ QFrame#vsCcBand { background: %1; border: 1px solid %2; border-radius: 12px; }
 	gh->setSpacing(10);
 	auto *eb = eyebrow(t.languages);
 	gh->addWidget(eb, 0, Qt::AlignVCenter);
+	target = new Segmented;
+	target->addOption(t.ccTarget, false);
+	target->addOption(t.linkTarget, true);
+	target->setValue(setup.forLink);
+	target->setFixedWidth(200);
+	target->setAccessibleName(t.languages);
+	connect(target, &Segmented::changed, this, [this]() { changed(); });
+	gh->addWidget(target, 0, Qt::AlignVCenter);
 	count = new QLabel;
 	styled(count, 0.92, c.muted);
 	gh->addWidget(count, 0, Qt::AlignVCenter);
@@ -1300,19 +1327,33 @@ QFrame#vsCcBand { background: %1; border: 1px solid %2; border-radius: 12px; }
 	search->setObjectName("vsCcSearch");
 	search->setPlaceholderText(t.search);
 	search->setClearButtonEnabled(true);
-	search->setFixedWidth(240);
+	search->setMinimumWidth(150);
+	search->setMaximumWidth(240);
 	search->setFont(base);
 	search->installEventFilter(this);
-	gh->addWidget(search, 0, Qt::AlignVCenter);
+	gh->addWidget(search, 1, Qt::AlignVCenter);
 	pv->addWidget(gridHead);
 
 	grid = new Grid(c, t, items, &choice, nullptr);
 	grid->toggled = [this](const QString &code) {
-		choice = cc_toggle(choice, code);
-		changed();
+		// For the CC button: that one, or (clicked again) none. For the
+		// link: on or off it. What can't be done is said in the footer.
+		QString said;
+		if (target->value().toBool()) {
+			if (code == choice.ccDefault)
+				said = CcPickerCopy::tr("%1 is on the CC button. Change it above.").arg(nameOf(code));
+			choice = link_toggle(choice, code);
+		} else if (code == choice.ccDefault) {
+			choice = cc_pick(choice, QString::fromLatin1(CC_OFF));
+		} else {
+			if (!cc_can_default(code))
+				said = CcPickerCopy::tr("CC can't show %1. Pick for Link to share it there.").arg(nameOf(code));
+			choice = cc_pick(choice, code);
+		}
+		changed(said);
 	};
 	grid->madeDefault = [this](const QString &code) {
-		choice = cc_set_default(choice, code);
+		choice = cc_pick(choice, code);
 		changed();
 	};
 	connect(search, &QLineEdit::textChanged, grid, [this](const QString &text) { grid->setFilter(text); });
@@ -1392,6 +1433,7 @@ QFrame#vsCcBand { background: %1; border: 1px solid %2; border-radius: 12px; }
 	footerOuter->addLayout(fh);
 	pv->addWidget(footer);
 
+	setTabOrder(target, search);
 	setTabOrder(search, grid);
 	setTabOrder(grid, defaults);
 	setTabOrder(defaults, linkChoice);
@@ -1426,8 +1468,8 @@ QString Picker::flagOf(const QString &code) const
 	return QString();
 }
 
-// The choice changed: the Default CC's pills, the count, the footer.
-void Picker::changed()
+// The choice changed: the CC button's pills, the count, the footer.
+void Picker::changed(const QString &said)
 {
 	// Off, As spoken, then the ticked languages in the grid's order.
 	QList<DefaultRow::Pill> pills;
@@ -1458,8 +1500,8 @@ void Picker::changed()
 	for (const QString &code : cc_languages(choice))
 		if (!code.isEmpty() && std::none_of(items.begin(), items.end(), [&](const Item &it) { return it.code == code; }))
 			pills << DefaultRow::Pill{code, code, QString(), QString(), cc_can_default(code), QString()};
-	defaults->setPills(pills, choice.ccDefault, n == 0);
-	count->setText(n == 0 ? t.noneChosen : t.chosen.arg(n));
+	defaults->setPills(pills, choice.ccDefault, n == 0 && !target->value().toBool());
+	count->setText(choice.extras.isEmpty() ? t.noneChosen : t.chosen.arg(choice.extras.size()));
 
 	const CaptionPlan plan = plan_captions(choice, setup.spoken);
 	auto strong = [this](const QString &s) {
@@ -1473,7 +1515,7 @@ void Picker::changed()
 	QString line, sub;
 	if (choice.none()) {
 		line = strong(CcPickerCopy::tr("CC is off."));
-		sub = CcPickerCopy::tr("Tick a language to send it on CC, or to share it on a link.");
+		sub = CcPickerCopy::tr("Pick a language for the CC button, or for a link.");
 	} else {
 		QString cc;
 		if (plan.cc) {
@@ -1487,7 +1529,7 @@ void Picker::changed()
 		} else {
 			cc = strong(CcPickerCopy::tr("Nothing"));
 		}
-		line = label(CcPickerCopy::tr("CC")) + QStringLiteral("&nbsp;&nbsp;") + cc;
+		line = label(CcPickerCopy::tr("CC button")) + QStringLiteral("&nbsp;&nbsp;") + cc;
 		if (!plan.extras.isEmpty()) {
 			QStringList names;
 			for (const QString &code : plan.extras)
@@ -1496,7 +1538,7 @@ void Picker::changed()
 			QString list = QStringList(names.mid(0, shown)).join(QStringLiteral(", "));
 			if (names.size() > shown)
 				list = CcPickerCopy::tr("%1 and %2 more").arg(list).arg(names.size() - shown);
-			line += gap + label(QStringLiteral("·")) + gap + label(CcPickerCopy::tr("On a link")) +
+			line += gap + label(QStringLiteral("·")) + gap + label(CcPickerCopy::tr("Link")) +
 				QStringLiteral("&nbsp;&nbsp;") + strong(list);
 		}
 		if (!plan.cc && !choice.off())
@@ -1507,6 +1549,8 @@ void Picker::changed()
 		else if (!plan.offerPlayer)
 			sub = t.oneLanguage;
 	}
+	if (!said.isEmpty())
+		sub = said;
 	summary->setText(line);
 	why->setText(sub);
 	why->setStyleSheet(QStringLiteral("color: %1; font-size: %2px;")

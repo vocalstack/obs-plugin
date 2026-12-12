@@ -50,38 +50,29 @@ bool cc_can_default(const QString &code)
 	return code.isEmpty() || code == QLatin1String(CC_OFF) || cc_support(code) != CcSupport::None;
 }
 
-CcChoice cc_toggle(const CcChoice &c, const QString &code)
-{
-	CcChoice out = c;
-	if (code.isEmpty() || code == QLatin1String(CC_OFF))
-		return out;
-	if (code == c.ccDefault) {
-		out.ccDefault = QString::fromLatin1(CC_OFF);
-		for (const QString &next : c.extras)
-			if (!next.isEmpty() && cc_can_default(next)) {
-				out.ccDefault = next;
-				out.extras.removeAll(next);
-				break;
-			}
-	} else if (c.extras.contains(code)) {
-		out.extras.removeAll(code);
-	} else if (c.off() && cc_can_default(code)) {
-		out.ccDefault = code;
-	} else {
-		out.extras << code;
-	}
-	return out;
-}
-
-CcChoice cc_set_default(const CcChoice &c, const QString &code)
+CcChoice cc_pick(const CcChoice &c, const QString &code)
 {
 	if (!cc_can_default(code) || code == c.ccDefault)
 		return c;
 	CcChoice out = c;
-	out.extras.removeAll(code);
-	if (!c.off() && !c.ccDefault.isEmpty())
-		out.extras.prepend(c.ccDefault);
+	const int at = int(out.extras.indexOf(code));
+	if (at >= 0) {
+		if (c.off() || c.ccDefault.isEmpty())
+			out.extras.removeAt(at);
+		else
+			out.extras[at] = c.ccDefault;
+	}
 	out.ccDefault = code;
+	return out;
+}
+
+CcChoice link_toggle(const CcChoice &c, const QString &code)
+{
+	if (code.isEmpty() || code == QLatin1String(CC_OFF) || code == c.ccDefault)
+		return c;
+	CcChoice out = c;
+	if (!out.extras.removeAll(code))
+		out.extras << code;
 	return out;
 }
 

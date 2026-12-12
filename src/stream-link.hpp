@@ -30,18 +30,17 @@ private:
 	QString address;
 };
 
-// Under the CC button's row, when its languages go on a link: one line
-// that says how viewers get them, as chosen in the CC picker. This
+// Under the Link row, when languages go on a link: one line that says how
+// viewers get them, as chosen in the languages picker. This
 // stream's link, made at Start (Undo); being made, or failed (Try again),
 // while live; a broadcast's link (Copy, Open ↗); or, with nothing chosen
-// (settings from before it was asked), the languages without a link and
-// Choose. Always one line, the same height. Words only; the dock acts.
+// (undone, or settings from before it was asked), No link yet and Create. Always one line, the same height. Words only; the dock acts.
 class StreamLinkOffer : public QWidget {
 	Q_OBJECT
 
 public:
 	enum class Phase {
-		Unchosen, // on a link, no link chosen: Choose
+		Unchosen, // on a link, no link chosen: Create
 		Armed,    // idle: made when transcribing starts
 		Making,   // live: being made
 		Ready,    // the link is in `url`
@@ -51,8 +50,6 @@ public:
 		StreamLink kind = StreamLink::Video;
 		Phase phase = Phase::Unchosen;
 		QString url, error;
-		// Unchosen: the languages on the link, by name.
-		QStringList languages;
 	};
 
 	explicit StreamLinkOffer(QWidget *parent = nullptr);
@@ -62,15 +59,15 @@ public:
 	static QString linkName(StreamLink kind);
 
 signals:
-	// Undo: no link at Start. Try again: make it again. Choose: the CC
-	// picker, where the link is chosen.
+	// Undo: no link at Start. Try again: make it again. Create: this
+	// stream's link, at Start, or now while live.
 	void undo();
 	void retry();
-	void choose();
+	void create();
 
 private:
 	ElidedLabel *status;
-	QToolButton *undoButton, *retryButton, *chooseButton;
+	QToolButton *undoButton, *retryButton, *createButton;
 	LinkLine *link;
 };
 

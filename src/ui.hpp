@@ -303,6 +303,18 @@ public:
 	static constexpr int TextRole = Qt::UserRole + 1;
 	// Several chosen: the current item is the first, and "+n" the others.
 	void setMore(int n);
+	// Said in full in place of a flag and code, over the chip's whole
+	// width: "🇪🇪 Estonian", then a quiet `tail` when there is room.
+	struct Sentence {
+		QString flag, name, tail;
+		// Several languages (flag, name) in place of `name`: as many as
+		// fit, then "+n".
+		QList<QPair<QString, QString>> several;
+		// The badge: in colour while something goes there, else grey;
+		// solid, or an outline.
+		bool lit = true, outline = false;
+	};
+	void setSentence(const Sentence &s);
 	// Rows with CheckedRole are ticked and unticked in place (click, Space)
 	// and the list stays open; rowToggled says which. Other rows choose
 	// and close, as usual.
@@ -313,7 +325,7 @@ public:
 	void setOpener(const std::function<void()> &open);
 	void showPopup() override;
 	QSize sizeHint() const override;
-	QSize minimumSizeHint() const override { return sizeHint(); }
+	QSize minimumSizeHint() const override;
 
 signals:
 	void rowToggled(int row);
@@ -333,6 +345,9 @@ private:
 	QString moreText() const { return more > 0 ? QStringLiteral("+%1").arg(more) : QString(); }
 	QHash<QString, QString> flags;
 	QString mark;
+	Sentence sentence;
+	void paintSentence(QPainter &p, const QColor &fg, int x, int end);
+	void paintSeveral(QPainter &p, const QColor &fg, int x, int end);
 	bool hovered = false;
 	bool multi = false;
 	int more = 0;

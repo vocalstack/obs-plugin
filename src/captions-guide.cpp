@@ -73,7 +73,7 @@ public:
 		c.diagram.description =
 			tr("OBS Studio sends On video captions into your stream and your recording, and CC captions "
 			   "into your stream only. My preview stays on your screen, for you only. VocalStack also "
-			   "sends live captions to phones and browsers at your broadcast link.");
+			   "sends live captions to phones and browsers at your link.");
 
 		c.onVideo.name = tr("On video");
 		c.onVideo.headline = tr("Captions in the picture");
@@ -84,14 +84,14 @@ public:
 
 		c.cc.name = tr("CC button");
 		c.cc.headline = tr("Captions viewers switch on");
-		c.cc.body = tr("Sends closed captions inside your stream in one language, your Default CC: the "
+		c.cc.body = tr("Sends closed captions inside your stream in one language: the "
 			       "spoken one, or one you pick. Viewers turn them on with the CC button on YouTube "
 			       "or Twitch.");
 		c.cc.whoSees = tr("Viewers who turn on CC, during the live stream.");
 		c.cc.bestFor = tr("Letting each viewer decide, without covering your video.");
 		c.cc.note = tr("Live stream only. Recordings don't keep them. Languages in other alphabets, like "
 			       "Japanese or Arabic, can't be sent. Some letters, like Danish æ, drop out. For those, "
-			       "or for more than one language, the plugin offers a link with every language.");
+			       "or for more than one language, share a link: viewers choose there.");
 
 		c.preview.name = tr("My preview");
 		c.preview.headline = tr("Captions just for you");
@@ -100,10 +100,10 @@ public:
 		c.preview.whoSees = tr("Only you. They never reach your stream or recordings.");
 		c.preview.bestFor = tr("Keeping an eye on the transcription while you stream.");
 
-		c.link.name = tr("Broadcast link");
+		c.link.name = tr("Link");
 		c.link.headline = tr("Captions on any device");
-		c.link.body = tr("Your broadcast has its own link on live.vocalstack.com. Listeners open it on any "
-				 "device and read along live in their own language. It works with any caption setting.");
+		c.link.body = tr("A page viewers open on any device to read along live in the language they choose. "
+				 "Each stream can have its own link; a broadcast's on live.vocalstack.com never changes.");
 		c.link.whoSees = tr("Anyone you share the link with.");
 		c.link.bestFor = tr("In-person audiences and viewers who need another language.");
 
@@ -111,7 +111,7 @@ public:
 		c.labels.bestFor = tr("Best for");
 		c.tipLabel = tr("Which should I use?");
 		c.tip = tr("You can turn on more than one. Use On video if captions should stay in your recordings. "
-			   "Use the CC button if viewers should choose. Share the broadcast link when people need a "
+			   "Use the CC button if viewers should choose. Share a link when people need a "
 			   "translation.");
 		c.button.close = tr("Got it");
 		c.button.closeX = tr("Close");

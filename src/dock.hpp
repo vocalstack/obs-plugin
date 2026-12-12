@@ -238,9 +238,15 @@ private:
 	ui::ReloadingCombo *audioTrackBox;
 	// Captions in OBS's stream: Off, or On in a language.
 	ui::LanguageChip *streamLangBox;
+	// The languages on the link: a row of its own under the CC button.
+	ui::LanguageChip *linkBox;
 	QLabel *liveSummary;
 	QBoxLayout *transcriptButtons;
 	qint64 lastDurationS = -1;
+	// The transcription that ended since OBS started, until ✕ or the next
+	// Start: what Last transcript is shown for, never one from before.
+	QString justEnded;
+	QWidget *transcriptHead;
 	ui::ElidedLabel *broadcastLink;
 	// Pinned at the bottom: how it starts (by hand or with OBS), Start or
 	// where it is, and Stop.
@@ -265,7 +271,9 @@ private:
 	// and pill, and everything that follows from them.
 	CcChoice ccChoice() const;
 	CaptionPlan captionPlan() const;
-	void openCcPicker();
+	void openCcPicker(bool forLink);
+	bool linkWanted(const CaptionPlan &plan) const;
+	void createStreamLink();
 	void showCcChoice();
 	void applyCcLanguages();
 	QString languageName(const QString &code) const;

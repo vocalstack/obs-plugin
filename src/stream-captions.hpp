@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QPointer>
 #include <QTimer>
 
 class CaptionFeeds;
@@ -42,7 +43,8 @@ private:
 	void onCaption(const QString &lang, const QString &speaker, const QString &text);
 	void flush();
 
-	CaptionFeeds *feeds;
+	// Gone first when OBS quits: the dock's children go in the order made.
+	QPointer<CaptionFeeds> feeds;
 	bool enabled = false;
 	QString lang;
 	QTimer tick;

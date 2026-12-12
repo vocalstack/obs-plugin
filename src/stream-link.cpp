@@ -84,10 +84,10 @@ StreamLinkOffer::StreamLinkOffer(QWidget *parent) : QWidget(parent)
 	retryButton = linkButton(tr("Try again"));
 	connect(retryButton, &QToolButton::clicked, this, &StreamLinkOffer::retry);
 	h->addWidget(retryButton);
-	chooseButton = linkButton(tr("Choose"));
-	chooseButton->setToolTip(tr("Choose how viewers get these languages"));
-	connect(chooseButton, &QToolButton::clicked, this, &StreamLinkOffer::choose);
-	h->addWidget(chooseButton);
+	createButton = linkButton(tr("Create"));
+	createButton->setToolTip(tr("Create this stream's link"));
+	connect(createButton, &QToolButton::clicked, this, &StreamLinkOffer::create);
+	h->addWidget(createButton);
 	// One line, whichever it says: the height of its buttons.
 	setFixedHeight(qMax(undoButton->sizeHint().height(), link->sizeHint().height()));
 }
@@ -100,15 +100,15 @@ void StreamLinkOffer::setState(const State &s)
 	status->setVisible(!ready);
 	undoButton->setVisible(s.phase == Phase::Armed);
 	retryButton->setVisible(s.phase == Phase::Failed);
-	chooseButton->setVisible(s.phase == Phase::Unchosen);
+	createButton->setVisible(s.phase == Phase::Unchosen);
 	const char *level = "";
 	QString text;
 	switch (s.phase) {
 	case Phase::Unchosen:
-		text = tr("%1: no link").arg(s.languages.join(QStringLiteral(", ")));
+		text = tr("No link yet");
 		break;
 	case Phase::Armed:
-		text = tr("✓ %1 · made when you start").arg(linkName(s.kind));
+		text = tr("%1 · made when you start").arg(linkName(s.kind));
 		break;
 	case Phase::Making:
 		text = tr("Making the link…");
@@ -121,7 +121,7 @@ void StreamLinkOffer::setState(const State &s)
 		break;
 	}
 	status->setFullText(text);
-	status->setToolTip(s.phase == Phase::Failed || s.phase == Phase::Unchosen ? text : QString());
+	status->setToolTip(s.phase == Phase::Failed ? text : QString());
 	if (status->property("level").toString() != QLatin1String(level)) {
 		status->setProperty("level", level);
 		repolish(status);

@@ -88,36 +88,22 @@ int main()
 	      cc_can_default(off) && cc_can_default("") && cc_can_default("de") && cc_can_default("pl"));
 	check("can't default: Japanese, Arabic", !cc_can_default("ja") && !cc_can_default("ar"));
 
-	// Clicking in the grid.
-	CcChoice c;
-	c = cc_toggle(c, "de");
-	check("first language CC shows, while off: the default", c == choice("de"));
-	c = cc_toggle(c, "ja");
-	c = cc_toggle(c, "fr");
-	check("then others: for the link, in order", c == choice("de", {"ja", "fr"}));
-	check("chosen: default and extras, not As spoken",
+	const CcChoice c = choice("de", {"ja", "fr"});
+	check("chosen: CC's and the link's, not As spoken",
 	      c.chosen("de") && c.chosen("ja") && !c.chosen("es") && !c.chosen("") && !c.chosen(off));
-	c = cc_toggle(c, "de");
-	check("default taken off: the next CC can show takes its place", c == choice("fr", {"ja"}));
-	c = cc_toggle(c, "fr");
-	check("none CC can show left: off, Japanese stays for the link", c == choice(off, {"ja"}));
-	c = cc_toggle(c, "es");
-	check("off, Spanish added: the default", c == choice("es", {"ja"}));
-	c = cc_toggle(c, "ja");
-	check("an extra taken off", c == choice("es"));
-	check("Japanese clicked while off: for the link only", cc_toggle(CcChoice(), "ja") == choice(off, {"ja"}));
-	check("As spoken default: a language added goes to the link", cc_toggle(choice(""), "de") == choice("", {"de"}));
-	check("As spoken can't be toggled", cc_toggle(choice("de"), "") == choice("de"));
 
-	// Choosing the default.
-	check("an extra made default: the old default stays, first",
-	      cc_set_default(choice("de", {"ja", "fr"}), "fr") == choice("fr", {"de", "ja"}));
-	check("an unchosen language made default: chosen",
-	      cc_set_default(choice("de", {"ja"}), "es") == choice("es", {"de", "ja"}));
-	check("Japanese refused", cc_set_default(choice("de", {"ja"}), "ja") == choice("de", {"ja"}));
-	check("off: the language stays for the link", cc_set_default(choice("de"), off) == choice(off, {"de"}));
-	check("As spoken: the language stays for the link", cc_set_default(choice("de"), "") == choice("", {"de"}));
-	check("As spoken to off: nothing left over", cc_set_default(choice(""), off) == choice(off));
+	// CC and the link chosen apart.
+	check("CC picked: the old one isn't put on the link", cc_pick(choice("de", {"ja"}), "es") == choice("es", {"ja"}));
+	check("CC picked from the link: they swap", cc_pick(choice("de", {"ja", "fr"}), "fr") == choice("fr", {"ja", "de"}));
+	check("CC off: the link stays as it is", cc_pick(choice("de", {"fr"}), off) == choice(off, {"fr"}));
+	check("CC on from off, from the link", cc_pick(choice(off, {"fr", "ja"}), "fr") == choice("fr", {"ja"}));
+	check("CC can't show Japanese: refused", cc_pick(choice("de"), "ja") == choice("de"));
+	check("link language while CC is off: CC stays off", link_toggle(choice(off), "fr") == choice(off, {"fr"}));
+	check("link language taken off", link_toggle(choice("de", {"fr", "ja"}), "fr") == choice("de", {"ja"}));
+	check("link: CC's language is left alone", link_toggle(choice("de", {"fr"}), "de") == choice("de", {"fr"}));
+
+	check("As spoken can't go on the link", link_toggle(choice("de"), "") == choice("de"));
+	check("As spoken on CC: a link language leaves it", link_toggle(choice(""), "de") == choice("", {"de"}));
 
 	// Which link: a broadcast's whenever one is chosen; else by Send.
 	check("broadcast chosen: its link, whatever Send is",

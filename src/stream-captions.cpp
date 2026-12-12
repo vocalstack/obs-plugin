@@ -25,7 +25,7 @@ StreamCaptions::StreamCaptions(CaptionFeeds *feeds_, QObject *parent) : QObject(
 
 StreamCaptions::~StreamCaptions()
 {
-	if (enabled)
+	if (enabled && feeds)
 		feeds->release(lang);
 }
 

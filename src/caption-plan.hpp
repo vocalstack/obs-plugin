@@ -46,14 +46,13 @@ QString legacy_cc_default(bool on, const QStringList &chosen, const QString &spo
 // language when CC can show it, some letters dropped or not.
 bool cc_can_default(const QString &code);
 
-// A language clicked in the grid. Chosen: taken off (the default's place
-// goes to the first other language CC can show, else CC is off). Not
-// chosen: added; it becomes the default while there is none and CC can
-// show it, else it goes on the link.
-CcChoice cc_toggle(const CcChoice &c, const QString &code);
-// `code` made the Default CC (refused, unchanged, when it can't be). The
-// default it replaces stays chosen, first among the extras.
-CcChoice cc_set_default(const CcChoice &c, const QString &code);
+// The CC button's language picked: CC and the link are chosen apart, so
+// the one it replaces isn't put on the link, unless the two swap (the new
+// one was on the link). Refused, unchanged, when CC can't show it.
+CcChoice cc_pick(const CcChoice &c, const QString &code);
+// A language put on the link or taken off it. Never touches CC: the
+// language CC carries is left where it is.
+CcChoice link_toggle(const CcChoice &c, const QString &code);
 
 struct CaptionPlan {
 	// Whether CC is sent, and in which language (the default).

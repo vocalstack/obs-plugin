@@ -1258,6 +1258,13 @@ void LanguageChip::setMore(int n)
 	update();
 }
 
+void LanguageChip::setSentence(const Sentence &s)
+{
+	sentence = s;
+	updateGeometry();
+	update();
+}
+
 void LanguageChip::setMultiSelect(bool on)
 {
 	multi = on;
@@ -1391,6 +1398,93 @@ QSize LanguageChip::sizeHint() const
 	return QSize(w, CHIP_H);
 }
 
+QSize LanguageChip::minimumSizeHint() const
+{
+	// Said in full, it takes the width it is given.
+	return sentence.name.isEmpty() ? sizeHint() : QSize(120, CHIP_H);
+}
+
+// The tail gives way when it doesn't all fit, then the end of the name.
+void LanguageChip::paintSentence(QPainter &p, const QColor &fg, int x, int end)
+{
+	QFont strong = font(), big = font();
+	strong.setWeight(QFont::Bold);
+	strong.setPointSizeF(strong.pointSizeF() * 1.1);
+	big.setPointSizeF(big.pointSizeF() * 1.25);
+	const QFontMetrics fm(font()), sm(strong), bm(big);
+	QColor ink = fg, full = fg;
+	ink.setAlpha(isEnabled() ? 170 : 90);
+	full.setAlpha(isEnabled() ? 255 : 110);
+	auto put = [&](const QString &text, const QFont &f, const QColor &c, int w) {
+		p.setFont(f);
+		p.setPen(c);
+		p.drawText(QRect(x, 0, w + 2, height()), Qt::AlignVCenter, text);
+		x += w;
+	};
+	if (!sentence.flag.isEmpty()) {
+		put(sentence.flag, big, full, bm.horizontalAdvance(sentence.flag));
+		x += 6;
+	}
+	const QString name = sm.elidedText(sentence.name, Qt::ElideRight, qMax(0, end - x));
+	put(name, strong, full, sm.horizontalAdvance(name));
+	const int tailW = fm.horizontalAdvance(sentence.tail);
+	if (!sentence.tail.isEmpty() && x + 8 + tailW <= end) {
+		x += 8;
+		put(sentence.tail, font(), ink, tailW);
+	}
+}
+
+void LanguageChip::paintSeveral(QPainter &p, const QColor &fg, int x, int end)
+{
+	QFont big = font();
+	big.setPointSizeF(big.pointSizeF() * 1.25);
+	const QFontMetrics fm(font()), bm(big);
+	const int total = int(sentence.several.size());
+	auto width = [&](int i) {
+		const auto &[flag, name] = sentence.several[i];
+		return (flag.isEmpty() ? 0 : bm.horizontalAdvance(flag) + 6) + fm.horizontalAdvance(name);
+	};
+	const QString comma = QStringLiteral(", ");
+	auto more = [](int n) { return n > 0 ? QStringLiteral("+%1").arg(n) : QString(); };
+	// As many as fit with the "+n" for the rest; always the first.
+	int shown = 1;
+	for (int n = total; n > 1; n--) {
+		int w = n < total ? 8 + fm.horizontalAdvance(more(total - n)) : 0;
+		for (int i = 0; i < n; i++)
+			w += width(i) + (i ? fm.horizontalAdvance(comma) : 0);
+		if (w <= end - x) {
+			shown = n;
+			break;
+		}
+	}
+	const QString rest = more(total - shown);
+	const int restW = rest.isEmpty() ? 0 : 8 + fm.horizontalAdvance(rest);
+	QColor ink = fg, full = fg;
+	ink.setAlpha(isEnabled() ? 170 : 90);
+	full.setAlpha(isEnabled() ? 240 : 110);
+	p.setPen(full);
+	for (int i = 0; i < shown; i++) {
+		const auto &[flag, name] = sentence.several[i];
+		if (!flag.isEmpty()) {
+			const int w = bm.horizontalAdvance(flag);
+			p.setFont(big);
+			p.drawText(QRect(x, 0, w + 2, height()), Qt::AlignVCenter, flag);
+			x += w + 6;
+		}
+		p.setFont(font());
+		QString text = shown == 1 ? fm.elidedText(name, Qt::ElideRight, qMax(0, end - x - restW)) : name;
+		if (i + 1 < shown)
+			text += comma;
+		const int w = fm.horizontalAdvance(text);
+		p.drawText(QRect(x, 0, w + 2, height()), Qt::AlignVCenter, text);
+		x += w;
+	}
+	if (!rest.isEmpty()) {
+		p.setPen(ink);
+		p.drawText(QRect(x + 8, 0, restW, height()), Qt::AlignVCenter, rest);
+	}
+}
+
 void LanguageChip::enterEvent(QEnterEvent *event)
 {
 	hovered = true;
@@ -1426,8 +1520,55 @@ void LanguageChip::paintEvent(QPaintEvent *)
 	p.setFont(font());
 	p.setPen(ink);
 	const int markW = fm.horizontalAdvance(mark);
-	p.drawText(QRect(x, 0, markW, height()), Qt::AlignVCenter, mark);
-	x += markW + CHIP_GAP;
+	if (!sentence.name.isEmpty()) {
+		// The mark as a badge.
+		QFont bold = font();
+		bold.setWeight(QFont::Bold);
+		const int badgeW = QFontMetrics(bold).horizontalAdvance(mark) + 14, badgeH = fm.height() + 4;
+		const QRectF badge(8, (height() - badgeH) / 2.0, badgeW, badgeH);
+		const bool lit = isEnabled() && sentence.lit;
+		QColor quiet = fg;
+		quiet.setAlpha(40);
+		const QColor edge = lit ? QColor(t.brand) : quiet;
+		if (sentence.outline) {
+			p.setPen(QPen(edge, 1.5));
+			p.setBrush(Qt::NoBrush);
+			p.drawRoundedRect(badge.adjusted(0.75, 0.75, -0.75, -0.75), 5.5, 5.5);
+		} else {
+			p.setPen(Qt::NoPen);
+			p.setBrush(edge);
+			p.drawRoundedRect(badge, 6, 6);
+		}
+		p.setFont(bold);
+		p.setPen(!lit ? ink : sentence.outline ? QColor(t.brand)
+			  : QColor(t.brand).lightnessF() > 0.5 ? QColor(0x13, 0x14, 0x2b) : QColor(Qt::white));
+		p.drawText(badge, Qt::AlignCenter, mark);
+		x = int(badge.right()) + 10;
+	} else {
+		p.drawText(QRect(x, 0, markW, height()), Qt::AlignVCenter, mark);
+		x += markW + CHIP_GAP;
+	}
+
+	auto drawChevron = [&]() {
+		const int cx = width() - CHIP_PAD - CHEVRON_W;
+		QPen chevron(ink, 1.6);
+		chevron.setCapStyle(Qt::RoundCap);
+		chevron.setJoinStyle(Qt::RoundJoin);
+		p.setPen(chevron);
+		p.setBrush(Qt::NoBrush);
+		const qreal cy = height() / 2.0;
+		const QPointF pts[3] = {{cx + 0.0, cy - 2.5}, {cx + CHEVRON_W / 2.0, cy + 2.5}, {cx + qreal(CHEVRON_W), cy - 2.5}};
+		p.drawPolyline(pts, 3);
+	};
+	if (!sentence.name.isEmpty()) {
+		const int end = width() - CHIP_PAD - CHEVRON_W - CHIP_GAP;
+		if (sentence.several.isEmpty())
+			paintSentence(p, fg, x, end);
+		else
+			paintSeveral(p, fg, x, end);
+		drawChevron();
+		return;
+	}
 
 	QFont big = font();
 	big.setPointSizeF(big.pointSizeF() * 1.25);
@@ -1464,16 +1605,7 @@ void LanguageChip::paintEvent(QPaintEvent *)
 	}
 	// At the right edge: where it ends when the chip is its own width, and
 	// still there when it is given more.
-	x = width() - CHIP_PAD - CHEVRON_W;
-
-	QPen chevron(ink, 1.6);
-	chevron.setCapStyle(Qt::RoundCap);
-	chevron.setJoinStyle(Qt::RoundJoin);
-	p.setPen(chevron);
-	p.setBrush(Qt::NoBrush);
-	const qreal cy = height() / 2.0;
-	const QPointF pts[3] = {{x + 0.0, cy - 2.5}, {x + CHEVRON_W / 2.0, cy + 2.5}, {x + qreal(CHEVRON_W), cy - 2.5}};
-	p.drawPolyline(pts, 3);
+	drawChevron();
 }
 
 } // namespace ui
