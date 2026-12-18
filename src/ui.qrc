@@ -1,0 +1,21 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+	<qresource prefix="/vocalstack">
+		<file alias="chevron-dark.svg">res/chevron-dark.svg</file>
+		<file alias="chevron-light.svg">res/chevron-light.svg</file>
+		<file alias="chevron-dark-off.svg">res/chevron-dark-off.svg</file>
+		<file alias="chevron-light-off.svg">res/chevron-light-off.svg</file>
+		<file alias="social-google.svg">res/social-google.svg</file>
+		<file alias="social-apple.svg">res/social-apple.svg</file>
+		<file alias="social-microsoft.svg">res/social-microsoft.svg</file>
+		<file alias="social-github.svg">res/social-github.svg</file>
+		<!-- Circular flags from flag-icons (MIT, res/flags/LICENSE.txt). -->
+		<file alias="flags/es.png">res/flags/es.png</file>
+		<file alias="flags/fr.png">res/flags/fr.png</file>
+		<file alias="flags/br.png">res/flags/br.png</file>
+		<file alias="flags/jp.png">res/flags/jp.png</file>
+		<file alias="flags/de.png">res/flags/de.png</file>
+		<file alias="flags/in.png">res/flags/in.png</file>
+		<file alias="flags/cn.png">res/flags/cn.png</file>
+	</qresource>
+</RCC>

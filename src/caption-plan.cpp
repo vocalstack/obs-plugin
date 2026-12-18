@@ -1,0 +1,193 @@
+#include "caption-plan.hpp"
+
+#include "cc608.hpp"
+
+#include <QJsonObject>
+
+const char *const PLAYER_LINK_LABEL = "OBS player";
+
+const char *const CC_OFF = "__off__";
+
+bool CcChoice::chosen(const QString &code) const
+{
+	return !code.isEmpty() && code != QLatin1String(CC_OFF) && (code == ccDefault || extras.contains(code));
+}
+
+CcChoice cc_choice(bool on, const QString &ccDefault, const QStringList &languages)
+{
+	CcChoice c;
+	if (!on)
+		return c;
+	c.ccDefault = ccDefault;
+	for (const QString &code : languages)
+		if (code != ccDefault && code != QLatin1String(CC_OFF) && !c.extras.contains(code))
+			c.extras << code;
+	return c;
+}
+
+QStringList cc_languages(const CcChoice &c)
+{
+	QStringList out;
+	if (!c.off())
+		out << c.ccDefault;
+	return out + c.extras;
+}
+
+QString legacy_cc_default(bool on, const QStringList &chosen, const QString &spoken)
+{
+	if (!on)
+		return QString::fromLatin1(CC_OFF);
+	for (const QString &code : chosen) {
+		const QString resolved = code.isEmpty() ? spoken : code;
+		if (resolved.isEmpty() || cc_support(resolved) != CcSupport::None)
+			return code;
+	}
+	return QString::fromLatin1(CC_OFF);
+}
+
+bool cc_can_default(const QString &code)
+{
+	return code.isEmpty() || code == QLatin1String(CC_OFF) || cc_support(code) != CcSupport::None;
+}
+
+CcChoice cc_pick(const CcChoice &c, const QString &code)
+{
+	if (!cc_can_default(code) || code == c.ccDefault)
+		return c;
+	CcChoice out = c;
+	const int at = int(out.extras.indexOf(code));
+	if (at >= 0) {
+		if (c.off() || c.ccDefault.isEmpty())
+			out.extras.removeAt(at);
+		else
+			out.extras[at] = c.ccDefault;
+	}
+	out.ccDefault = code;
+	return out;
+}
+
+CcChoice link_toggle(const CcChoice &c, const QString &code)
+{
+	if (code.isEmpty() || code == QLatin1String(CC_OFF) || code == c.ccDefault)
+		return c;
+	CcChoice out = c;
+	if (!out.extras.removeAll(code))
+		out.extras << code;
+	return out;
+}
+
+CaptionPlan plan_captions(const CcChoice &choice, const QString &spoken)
+{
+	CaptionPlan p;
+	auto resolve = [&spoken](const QString &code) { return code.isEmpty() ? spoken : code; };
+	if (!choice.off()) {
+		const QString resolved = resolve(choice.ccDefault);
+		const CcSupport support = resolved.isEmpty() ? CcSupport::Full : cc_support(resolved);
+		if (support == CcSupport::None) {
+			p.cantShow << resolved;
+		} else {
+			p.cc = true;
+			p.ccLanguage = choice.ccDefault;
+			if (support == CcSupport::Partial)
+				p.dropsLetters << resolved;
+		}
+	}
+	for (const QString &code : choice.extras) {
+		const QString resolved = resolve(code);
+		// As spoken among the extras (from earlier versions) when it is
+		// the default's language too adds nothing.
+		if (resolved.isEmpty() || (p.cc && resolved == resolve(p.ccLanguage)))
+			continue;
+		if (!p.extras.contains(code))
+			p.extras << code;
+		if (cc_support(resolved) == CcSupport::None && !p.cantShow.contains(resolved))
+			p.cantShow << resolved;
+	}
+	p.several = p.cc && !p.extras.isEmpty();
+	p.offerPlayer = !p.extras.isEmpty() || !p.cantShow.isEmpty();
+	return p;
+}
+
+StreamLink stream_link_kind(bool broadcastChosen, bool sendVideo)
+{
+	if (broadcastChosen)
+		return StreamLink::Broadcast;
+	return sendVideo ? StreamLink::Video : StreamLink::Transcript;
+}
+
+LinkPick link_pick_from(const LinkSettings &s)
+{
+	LinkPick p;
+	if (!s.broadcastId.isEmpty()) {
+		p.kind = LinkPick::Broadcast;
+		p.broadcastId = s.broadcastId;
+	}
+	return p;
+}
+
+LinkSettings apply_link_pick(const LinkSettings &now, bool onLink, const LinkPick &pick)
+{
+	if (!onLink)
+		return now;
+	LinkSettings out;
+	if (pick.kind == LinkPick::Broadcast) {
+		// A broadcast with no id is no choice.
+		if (pick.broadcastId.isEmpty())
+			return now;
+		out.broadcastId = pick.broadcastId;
+		return out;
+	}
+	out.playerLink = true;
+	return out;
+}
+
+LinkState link_state(bool onLink, const LinkSettings &s)
+{
+	if (!onLink)
+		return LinkState::Nothing;
+	if (!s.broadcastId.isEmpty())
+		return LinkState::Broadcast;
+	return s.playerLink ? LinkState::StreamLink : LinkState::Unchosen;
+}
+
+QString share_link_url(const QJsonObject &link, bool video, const QString &videoBase)
+{
+	const QString code = link.value("code").toString();
+	if (video) {
+		if (code.isEmpty())
+			return QString();
+		QString b = videoBase;
+		while (b.endsWith(QLatin1Char('/')))
+			b.chop(1);
+		return b + QLatin1Char('/') + code;
+	}
+	const QString url = link.value("url").toString();
+	if (!url.isEmpty() || code.isEmpty())
+		return url;
+	return QStringLiteral("https://share.vocalstack.com/") + code;
+}
+
+QJsonObject find_player_link(const QJsonArray &links)
+{
+	QJsonObject found;
+	for (const QJsonValue v : links) {
+		const QJsonObject o = v.toObject();
+		if (o.value("label").toString() != QLatin1String(PLAYER_LINK_LABEL) || o.value("code").toString().isEmpty())
+			continue;
+		// ISO 8601 times compare as text.
+		if (found.isEmpty() || o.value("createdAt").toString() > found.value("createdAt").toString())
+			found = o;
+	}
+	return found;
+}
+
+QJsonArray share_links_in(const QJsonDocument &doc)
+{
+	if (doc.isArray())
+		return doc.array();
+	const QJsonObject o = doc.object();
+	for (const char *key : {"links", "shareLinks", "data", "items"})
+		if (o.value(key).isArray())
+			return o.value(key).toArray();
+	return QJsonArray();
+}
