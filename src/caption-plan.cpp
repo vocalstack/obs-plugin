@@ -66,13 +66,28 @@ CcChoice cc_pick(const CcChoice &c, const QString &code)
 	return out;
 }
 
-CcChoice link_toggle(const CcChoice &c, const QString &code)
+CcChoice cc_set(const CcChoice &c, const QString &code)
 {
-	if (code.isEmpty() || code == QLatin1String(CC_OFF) || code == c.ccDefault)
+	if (!cc_can_default(code))
 		return c;
 	CcChoice out = c;
-	if (!out.extras.removeAll(code))
+	out.ccDefault = code;
+	if (!out.off())
+		out.extras.removeAll(code);
+	return out;
+}
+
+CcChoice link_set(const CcChoice &c, const QStringList &codes)
+{
+	CcChoice out = c;
+	out.extras.clear();
+	for (const QString &code : codes) {
+		if (code == QLatin1String(CC_OFF) || code == c.ccDefault || out.extras.contains(code))
+			continue;
+		if (code.isEmpty() && !c.extras.contains(code))
+			continue;
 		out.extras << code;
+	}
 	return out;
 }
 

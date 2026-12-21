@@ -61,11 +61,21 @@ static void on_frontend_event(enum obs_frontend_event event, void *)
 	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
 		overlay = CaptionOverlay::attach();
 		if (dock) {
+			dock->sceneCollectionLoaded();
 			dock->setOverlay(overlay);
 			auto *main = static_cast<QMainWindow *>(obs_frontend_get_main_window());
 			dock->watchClose(main);
 			dock->showFirstTime(main);
 		}
+		break;
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP:
+		if (dock)
+			dock->sceneCollectionLoading();
+		break;
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
+		if (dock)
+			dock->sceneCollectionLoaded();
 		break;
 	case OBS_FRONTEND_EVENT_STREAMING_STARTING:
 	case OBS_FRONTEND_EVENT_RECORDING_STARTING:

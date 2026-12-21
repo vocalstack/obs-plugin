@@ -14,7 +14,7 @@
 // language; empty: Auto detect, taken as one CC can show), or CC_OFF.
 extern const char *const CC_OFF;
 
-// The CC picker's choice: the Default CC (the one language the CC button
+// The CC button's and the link's choice: the Default CC (the one language the CC button
 // carries: a code, "" for As spoken, or CC_OFF for none) and the other
 // languages chosen, in the order chosen, for a link with every language.
 // The default is never among the extras.
@@ -50,9 +50,14 @@ bool cc_can_default(const QString &code);
 // the one it replaces isn't put on the link, unless the two swap (the new
 // one was on the link). Refused, unchanged, when CC can't show it.
 CcChoice cc_pick(const CcChoice &c, const QString &code);
-// A language put on the link or taken off it. Never touches CC: the
-// language CC carries is left where it is.
-CcChoice link_toggle(const CcChoice &c, const QString &code);
+// The CC button's picker: `code` (a language, As spoken or CC_OFF) for
+// the CC button, the link's languages left as they are, but for the one
+// now on CC (never both). Refused, unchanged, when CC can't show it.
+CcChoice cc_set(const CcChoice &c, const QString &code);
+// The link's picker: the link's languages are `codes`, in that order. The
+// CC button is left as it is; its language, Off and a code twice are left
+// out, and As spoken only stays when it was on the link already.
+CcChoice link_set(const CcChoice &c, const QStringList &codes);
 
 struct CaptionPlan {
 	// Whether CC is sent, and in which language (the default).
@@ -83,7 +88,7 @@ StreamLink stream_link_kind(bool broadcastChosen, bool sendVideo);
 // How viewers get the languages on a link: this stream's own link (the
 // player, or captions to read with audio only), made when transcribing
 // starts and new each stream; or a broadcast's, the same every stream.
-// Asked in the CC picker; Done saves it with the languages.
+// Chosen under the Link row.
 struct LinkPick {
 	enum Kind { StreamLink, Broadcast };
 	Kind kind = StreamLink;
@@ -101,11 +106,12 @@ struct LinkSettings {
 	bool operator==(const LinkSettings &o) const { return playerLink == o.playerLink && broadcastId == o.broadcastId; }
 };
 
-// What the picker opens with: the broadcast chosen in the dock, else this
-// stream's link (what Done gives when nothing was chosen before).
+// The pick as things stand: the broadcast chosen in the dock, else this
+// stream's link (what the link's languages arm when nothing was chosen
+// before).
 LinkPick link_pick_from(const LinkSettings &s);
 
-// Done: `pick` saved, when anything goes on a link (`onLink`); else the
+// `pick` saved, when anything goes on a link (`onLink`); else the
 // settings stay as they are. This stream's link: made at Start, and no
 // broadcast (a broadcast's link would be the one shared). A broadcast:
 // chosen, and no stream link of its own.

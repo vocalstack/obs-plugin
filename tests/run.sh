@@ -66,6 +66,15 @@ clang++ -std=c++17 -fPIC -F"$QT" -I"$QT/QtCore.framework/Headers" -F"$OBS" -fram
 clang++ -std=c++17 -fPIC -F"$QT" -I"$QT/QtCore.framework/Headers" -F"$OBS" -framework QtCore -Wl,-rpath,"$OBS" \
 	tests/caption-plan-test.cpp src/caption-plan.cpp src/cc608.cpp -o "$OUT/caption-plan-test"
 "$OUT/caption-plan-test"
+clang++ -std=c++17 -fPIC -Isrc -F"$QT" -I"$QT/QtCore.framework/Headers" -F"$OBS" -framework QtCore -Wl,-rpath,"$OBS" \
+	tests/captions-strip-test.cpp -o "$OUT/captions-strip-test"
+clang++ -std=c++17 -fPIC -Isrc -F"$QT" -I"$QT/QtCore.framework/Headers" -F"$OBS" -framework QtCore -Wl,-rpath,"$OBS" \
+	tests/language-search-test.cpp -o "$OUT/language-search-test"
+"$OUT/language-search-test"
+clang++ -std=c++17 -fPIC -Isrc -F"$QT" -I"$QT/QtCore.framework/Headers" -F"$OBS" -framework QtCore -Wl,-rpath,"$OBS" \
+	tests/language-choice-test.cpp -o "$OUT/language-choice-test"
+"$OUT/language-choice-test"
+"$OUT/captions-strip-test"
 clang++ -std=c++17 tests/language-grid-test.cpp src/language-grid.cpp -o "$OUT/language-grid-test"
 "$OUT/language-grid-test"
 

@@ -34,6 +34,9 @@ signals:
 	// The words to caption in `lang` and who said them (`named`: a person's
 	// name, not "Speaker 2"); empty words clear.
 	void caption(const QString &lang, const QString &speaker, const QString &text, bool named);
+	// VocalStack refused `lang` for this transcription: captioned as
+	// spoken until the next one.
+	void refused(const QString &lang);
 
 private:
 	Api *api;

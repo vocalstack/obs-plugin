@@ -5,6 +5,9 @@
 #include <QPair>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
+
+#include "captions-strip.hpp"
 
 class CaptionFeeds;
 
@@ -59,10 +62,24 @@ private:
 // studio mode the scene being prepared.
 bool captions_in_program_scene();
 bool captions_in_preview_scene();
+// A VocalStack Captions item in the program scene that viewers don't see:
+// its eye off, or a hidden group or nested scene around it.
+bool captions_hidden_in_program_scene();
+// That hidden item shown, where it is (in a group or nested scene too),
+// with the groups and nested-scene items around it. False when the program
+// scene holds none.
+bool show_captions_in_program_scene();
 // Puts "VocalStack Captions" in the program scene, bottom centre: the one
-// already in this scene collection, else a new one. False when there is no
-// scene.
-bool add_captions_to_scene();
+// already in this scene collection, else a new one in `lang` ("" as
+// spoken). In studio mode, on the program output at once. False when
+// there is no scene.
+bool add_captions_to_scene(const QString &lang = QString());
+// The language of each VocalStack Captions source in the scene collection
+// ("" as spoken) and whether anything set it; every one of them set to
+// `lang`, live too; those never set given `lang`.
+QList<CaptionsSourceLang> captions_languages();
+void set_captions_language(const QString &lang);
+void fill_captions_language(const QString &lang);
 
 // "VocalStack Captions" and "VocalStack Broadcast Link", added to OBS's
 // list of sources. Unlike the overlay on the preview, these are in the

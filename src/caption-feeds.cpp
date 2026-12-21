@@ -56,6 +56,7 @@ public:
 			if (code == CLOSE_POLICY && !track.language().isEmpty()) {
 				// The transcription has all the languages it may: as spoken.
 				track.setLanguage(QString());
+				emit refused(lang);
 				retry.start(0);
 				return;
 			}
@@ -87,6 +88,7 @@ public:
 
 signals:
 	void caption(const QString &lang, const QString &speaker, const QString &text, bool named);
+	void refused(const QString &lang);
 
 private:
 	void open()
@@ -125,6 +127,7 @@ void CaptionFeeds::acquire(const QString &lang)
 		return;
 	auto *feed = new CaptionFeed(api, lang, this);
 	connect(feed, &CaptionFeed::caption, this, &CaptionFeeds::caption);
+	connect(feed, &CaptionFeed::refused, this, &CaptionFeeds::refused);
 	feeds.insert(lang, feed);
 	if (!liveId.isEmpty())
 		feed->start(liveId);

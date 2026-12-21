@@ -55,7 +55,9 @@ int main()
 	check("captions in the scene", scene_shows_captions(mainSrc), true);
 	obs_sceneitem_set_visible(item, false);
 	check("captions hidden", scene_shows_captions(mainSrc), false);
+	check("captions hidden, still held", scene_holds_captions(mainSrc), true);
 	obs_sceneitem_remove(item);
+	check("removed: not held", scene_holds_captions(mainSrc), false);
 
 	// In a group.
 	obs_sceneitem_t *group = obs_scene_add_group(main, "Group");
@@ -64,10 +66,27 @@ int main()
 	check("captions in a group", scene_shows_captions(mainSrc), true);
 	obs_sceneitem_set_visible(group, false);
 	check("group hidden", scene_shows_captions(mainSrc), false);
+	check("group hidden, still held", scene_holds_captions(mainSrc), true);
 	obs_sceneitem_set_visible(group, true);
 	obs_sceneitem_set_visible(inGroup, false);
 	check("hidden inside a group", scene_shows_captions(mainSrc), false);
+	obs_sceneitem_set_visible(group, false);
+	check("show: the item and its group", show_captions_in_scene(mainSrc), true);
+	check("  shown", scene_shows_captions(mainSrc) && obs_sceneitem_visible(group) && obs_sceneitem_visible(inGroup),
+	      true);
+	{
+		int top = 0;
+		obs_scene_enum_items(
+			main,
+			[](obs_scene_t *, obs_sceneitem_t *, void *n) {
+				++*static_cast<int *>(n);
+				return true;
+			},
+			&top);
+		check("  no second copy added", top == 1, true);
+	}
 	obs_sceneitem_remove(group);
+	check("show, none in the scene", show_captions_in_scene(mainSrc), false);
 
 	// In a nested scene, and a scene nested in that.
 	obs_scene_t *inner = obs_scene_create("Inner");
@@ -78,13 +97,18 @@ int main()
 	check("captions two scenes deep", scene_shows_captions(mainSrc), true);
 	obs_sceneitem_set_visible(innerItem, false);
 	check("nested scene hidden", scene_shows_captions(mainSrc), false);
+	check("nested scene hidden, still held", scene_holds_captions(mainSrc), true);
 	obs_sceneitem_set_visible(innerItem, true);
 	obs_sceneitem_set_visible(innermostItem, false);
 	check("deeper scene hidden", scene_shows_captions(mainSrc), false);
 	obs_sceneitem_set_visible(innermostItem, true);
 	obs_sceneitem_set_visible(deep, false);
 	check("hidden two scenes deep", scene_shows_captions(mainSrc), false);
-	obs_sceneitem_set_visible(deep, true);
+	obs_sceneitem_set_visible(innerItem, false);
+	check("show, hidden two ways two scenes deep", show_captions_in_scene(mainSrc), true);
+	check("  shown, each eye on the way", scene_shows_captions(mainSrc) && obs_sceneitem_visible(innerItem) &&
+						   obs_sceneitem_visible(deep),
+	      true);
 	check("the nested scene itself", scene_shows_captions(obs_scene_get_source(inner)), true);
 
 	// Another source with a different id is not captions.

@@ -419,13 +419,15 @@ public:
 		// The badge: in colour while something goes there, else grey;
 		// solid, or an outline.
 		bool lit = true, outline = false;
+		// The tail in the warning colour (a problem with the choice).
+		bool warnTail = false;
 	};
 	void setSentence(const Sentence &s);
 	// Rows with CheckedRole are ticked and unticked in place (click, Space)
 	// and the list stays open; rowToggled says which. Other rows choose
 	// and close, as usual.
 	void setMultiSelect(bool on);
-	// Something else to open in place of the list (the CC picker): a
+	// Something else to open in place of the list (a language picker): a
 	// click, Space, Enter or an arrow key calls it, and the choice changes
 	// only through it (no wheel, no type-ahead).
 	void setOpener(const std::function<void()> &open);

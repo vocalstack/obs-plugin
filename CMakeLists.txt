@@ -55,8 +55,7 @@ target_sources(
     src/caption-track.hpp
     src/captions-guide.cpp
     src/captions-guide.hpp
-    src/cc-picker.cpp
-    src/cc-picker.hpp
+    src/captions-strip.hpp
     src/connect-login.cpp
     src/connect-login.hpp
     src/connect-url.cpp
@@ -103,6 +102,11 @@ target_sources(
     src/cc-languages.hpp
     src/language-grid.cpp
     src/language-grid.hpp
+    src/language-choice.hpp
+    src/language-picker.cpp
+    src/language-picker.hpp
+    src/language-search.hpp
+    src/picker-style.hpp
     src/track-meter.cpp
     src/track-meter.hpp
     src/third_party/qrcodegen/qrcodegen.c

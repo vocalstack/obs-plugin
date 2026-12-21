@@ -2,7 +2,7 @@
 
 #include <functional>
 
-// How the CC picker lays out its languages so all of them show at once:
+// How the language picker lays out its languages so all of them show at once:
 // columns of rows, read down then across, as many columns as the height
 // calls for, the text as large as fits. Pure (tests/language-grid-test.cpp).
 struct LanguageGridFit {

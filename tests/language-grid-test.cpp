@@ -1,4 +1,4 @@
-// The CC picker's grid (src/language-grid.cpp): every language at once, as
+// The language picker's grid (src/language-grid.cpp): every language at once, as
 // large as fits. Run with tests/run.sh.
 #include "../src/language-grid.hpp"
 

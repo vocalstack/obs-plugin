@@ -1,4 +1,4 @@
-// The CC picker's choice (src/caption-plan.cpp): which language goes to CC,
+// The CC button's and the link's languages (src/caption-plan.cpp): which language goes to CC,
 // when a player link is offered, and the player's address. Run with
 // tests/run.sh.
 #include "../src/caption-plan.hpp"
@@ -98,12 +98,24 @@ int main()
 	check("CC off: the link stays as it is", cc_pick(choice("de", {"fr"}), off) == choice(off, {"fr"}));
 	check("CC on from off, from the link", cc_pick(choice(off, {"fr", "ja"}), "fr") == choice("fr", {"ja"}));
 	check("CC can't show Japanese: refused", cc_pick(choice("de"), "ja") == choice("de"));
-	check("link language while CC is off: CC stays off", link_toggle(choice(off), "fr") == choice(off, {"fr"}));
-	check("link language taken off", link_toggle(choice("de", {"fr", "ja"}), "fr") == choice("de", {"ja"}));
-	check("link: CC's language is left alone", link_toggle(choice("de", {"fr"}), "de") == choice("de", {"fr"}));
+	// The CC button's picker: the link left as it is.
+	check("CC set: the link stays", cc_set(choice("de", {"ja", "fr"}), "es") == choice("es", {"ja", "fr"}));
+	check("CC set from the link: off the link, nothing swapped",
+	      cc_set(choice("de", {"ja", "fr"}), "fr") == choice("fr", {"ja"}));
+	check("CC set: Off keeps the link", cc_set(choice("de", {"fr"}), off) == choice(off, {"fr"}));
+	check("CC set: As spoken", cc_set(choice("de", {"fr"}), "") == choice("", {"fr"}));
+	check("CC set: CC can't show Japanese, refused", cc_set(choice("de", {"fr"}), "ja") == choice("de", {"fr"}));
+	check("CC set: Polish (some letters dropped) taken", cc_set(choice(off), "pl") == choice("pl"));
 
-	check("As spoken can't go on the link", link_toggle(choice("de"), "") == choice("de"));
-	check("As spoken on CC: a link language leaves it", link_toggle(choice(""), "de") == choice("", {"de"}));
+	// The link's picker: CC left as it is.
+	check("link set: in the order given", link_set(choice("de"), {"ja", "fr"}) == choice("de", {"ja", "fr"}));
+	check("link set: none", link_set(choice("de", {"ja"}), {}) == choice("de"));
+	check("link set: CC off stays off", link_set(choice(off), {"fr"}) == choice(off, {"fr"}));
+	check("link set: CC's language left out", link_set(choice("de", {"fr"}), {"de", "ja"}) == choice("de", {"ja"}));
+	check("link set: Off and twice left out", link_set(choice(off), {off, "fr", "fr"}) == choice(off, {"fr"}));
+	check("link set: As spoken can't be added", link_set(choice("de"), {""}) == choice("de"));
+	check("link set: As spoken already there stays",
+	      link_set(choice("de", {"", "ja"}), {"", "ja"}) == choice("de", {"", "ja"}));
 
 	// Which link: a broadcast's whenever one is chosen; else by Send.
 	check("broadcast chosen: its link, whatever Send is",

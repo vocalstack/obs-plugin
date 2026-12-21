@@ -627,7 +627,7 @@ QColor fg_of(const Theme &t, int alpha)
 	return QColor(rgb.value(0).toInt(), rgb.value(1).toInt(), rgb.value(2).toInt(), alpha);
 }
 
-// A menu's highlighted row, as the CC picker's lists: a lighter blue with
+// A menu's highlighted row, as the language pickers' lists: a lighter blue with
 // dark text on a dark theme, the selected blue with white on a light one.
 QColor menu_on(const Theme &t)
 {
@@ -1988,7 +1988,7 @@ void LanguageChip::paintSentence(QPainter &p, const QColor &fg, int x, int end)
 	const int tailW = fm.horizontalAdvance(sentence.tail);
 	if (!sentence.tail.isEmpty() && x + 8 + tailW <= end) {
 		x += 8;
-		put(sentence.tail, font(), ink, tailW);
+		put(sentence.tail, font(), sentence.warnTail ? QColor(Theme::of(this).warn) : ink, tailW);
 	}
 }
 

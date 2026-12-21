@@ -948,7 +948,143 @@ bool captions_in_preview_scene()
 	return captions_in_program_scene();
 }
 
-bool add_captions_to_scene()
+bool captions_hidden_in_program_scene()
+{
+	OBSSourceAutoRelease scene = obs_frontend_get_current_scene();
+	return scene && !scene_shows_captions(scene) && scene_holds_captions(scene);
+}
+
+// Studio mode with "Duplicate scene" on (OBS's default): the program
+// output shows a private copy of the program scene, made at each
+// transition, and obs_frontend_get_current_scene gives the original. An
+// item added to (or shown in) the original reaches the output only at the
+// next transition, so the copy gets the same change. Null when there is
+// no copy (studio mode off, duplication off), or while a transition runs.
+static obs_source_t *program_output_copy(obs_source_t *programScene)
+{
+	if (!programScene || !obs_frontend_preview_program_mode_active())
+		return nullptr;
+	OBSSourceAutoRelease transition = obs_get_output_source(0);
+	if (!transition || obs_source_get_type(transition) != OBS_SOURCE_TYPE_TRANSITION)
+		return nullptr;
+	const float t = obs_transition_get_time(transition);
+	if (t > 0.0f && t < 1.0f)
+		return nullptr;
+	OBSSourceAutoRelease active = obs_transition_get_active_source(transition);
+	if (!active || active.Get() == programScene || !obs_scene_from_source(active) || !obs_obj_is_private(active))
+		return nullptr;
+	// OBS names the copy after the scene.
+	if (strcmp(obs_source_get_name(active), obs_source_get_name(programScene)) != 0)
+		return nullptr;
+	return obs_source_get_ref(active);
+}
+
+bool show_captions_in_program_scene()
+{
+	OBSSourceAutoRelease scene = obs_frontend_get_current_scene();
+	if (!scene || !show_captions_in_scene(scene))
+		return false;
+	OBSSourceAutoRelease copy = program_output_copy(scene);
+	if (copy)
+		show_captions_in_scene(copy);
+	return true;
+}
+
+// Each VocalStack Captions source in the collection.
+static void each_captions_source(const std::function<void(obs_source_t *)> &f)
+{
+	obs_enum_sources(
+		[](void *param, obs_source_t *src) {
+			const char *id = obs_source_get_unversioned_id(src);
+			if (id && strcmp(id, CAPTIONS_ID) == 0)
+				(*static_cast<const std::function<void(obs_source_t *)> *>(param))(src);
+			return true;
+		},
+		const_cast<std::function<void(obs_source_t *)> *>(&f));
+}
+
+QList<CaptionsSourceLang> captions_languages()
+{
+	QList<CaptionsSourceLang> langs;
+	each_captions_source([&langs](obs_source_t *src) {
+		OBSDataAutoRelease s = obs_source_get_settings(src);
+		langs << CaptionsSourceLang{QString::fromUtf8(obs_data_get_string(s, "lang")),
+					    obs_data_has_user_value(s, "lang")};
+	});
+	return langs;
+}
+
+static void set_source_language(obs_source_t *src, const QByteArray &code)
+{
+	OBSDataAutoRelease d = obs_data_create();
+	obs_data_set_string(d, "lang", code.constData());
+	obs_source_update(src, d);
+}
+
+void set_captions_language(const QString &lang)
+{
+	const QByteArray code = lang.toUtf8();
+	each_captions_source([&code](obs_source_t *src) {
+		OBSDataAutoRelease s = obs_source_get_settings(src);
+		if (obs_data_has_user_value(s, "lang") && code == obs_data_get_string(s, "lang"))
+			return;
+		set_source_language(src, code);
+	});
+}
+
+void fill_captions_language(const QString &lang)
+{
+	const QByteArray code = lang.toUtf8();
+	each_captions_source([&code](obs_source_t *src) {
+		OBSDataAutoRelease s = obs_source_get_settings(src);
+		if (!obs_data_has_user_value(s, "lang"))
+			set_source_language(src, code);
+	});
+}
+
+// Bottom centre of the canvas, a little above its edge.
+static void place_bottom_centre(obs_sceneitem_t *item, obs_source_t *source)
+{
+	obs_video_info ovi;
+	if (!obs_get_video_info(&ovi))
+		return;
+	const float w = float(obs_source_get_width(source)), h = float(obs_source_get_height(source));
+	vec2 pos;
+	pos.x = (float(ovi.base_width) - w) / 2.0f;
+	pos.y = float(ovi.base_height) - h - float(ovi.base_height) / 20.0f;
+	obs_sceneitem_set_alignment(item, OBS_ALIGN_LEFT | OBS_ALIGN_TOP);
+	obs_sceneitem_set_pos(item, &pos);
+}
+
+// `source`'s item directly in `scene`, shown; else a new one, placed.
+static bool put_in_scene(obs_scene_t *scene, obs_source_t *source)
+{
+	struct Find {
+		obs_source_t *source;
+		obs_sceneitem_t *item = nullptr;
+	} find{source};
+	obs_scene_enum_items(
+		scene,
+		[](obs_scene_t *, obs_sceneitem_t *it, void *param) {
+			auto *f = static_cast<Find *>(param);
+			if (obs_sceneitem_get_source(it) != f->source)
+				return true;
+			f->item = it;
+			return false;
+		},
+		&find);
+	if (find.item) {
+		obs_sceneitem_set_visible(find.item, true);
+		return true;
+	}
+	obs_sceneitem_t *item = obs_scene_add(scene, source);
+	if (!item)
+		return false;
+	place_bottom_centre(item, source);
+	return true;
+}
+
+bool add_captions_to_scene(const QString &lang)
 {
 	OBSSourceAutoRelease sceneSource = obs_frontend_get_current_scene();
 	obs_scene_t *scene = obs_scene_from_source(sceneSource);
@@ -975,43 +1111,16 @@ bool add_captions_to_scene()
 				break;
 			name = QStringLiteral("%1 %2").arg(QString::fromUtf8(T("VocalStack.CaptionsSource"))).arg(n);
 		}
-		found = obs_source_create(CAPTIONS_ID, name.toUtf8().constData(), nullptr, nullptr);
+		OBSDataAutoRelease d = obs_data_create();
+		obs_data_set_string(d, "lang", lang.toUtf8().constData());
+		found = obs_source_create(CAPTIONS_ID, name.toUtf8().constData(), d, nullptr);
 	}
 	OBSSourceAutoRelease source = found;
-	if (!source)
+	if (!source || !put_in_scene(scene, source))
 		return false;
-	// Already in this scene (that source itself, not one by its name): shown.
-	struct Find {
-		obs_source_t *source;
-		obs_sceneitem_t *item = nullptr;
-	} find{source};
-	obs_scene_enum_items(
-		scene,
-		[](obs_scene_t *, obs_sceneitem_t *it, void *param) {
-			auto *f = static_cast<Find *>(param);
-			if (obs_sceneitem_get_source(it) != f->source)
-				return true;
-			f->item = it;
-			return false;
-		},
-		&find);
-	obs_sceneitem_t *item = find.item;
-	if (item) {
-		obs_sceneitem_set_visible(item, true);
-		return true;
-	}
-	item = obs_scene_add(scene, source);
-	if (!item)
-		return false;
-	// Bottom centre of the canvas, a little above its edge.
-	obs_video_info ovi;
-	if (obs_get_video_info(&ovi)) {
-		const float w = float(obs_source_get_width(source)), h = float(obs_source_get_height(source));
-		vec2 pos;
-		pos.x = (float(ovi.base_width) - w) / 2.0f;
-		pos.y = float(ovi.base_height) - h - float(ovi.base_height) / 20.0f;
-		obs_sceneitem_set_alignment(item, OBS_ALIGN_LEFT | OBS_ALIGN_TOP);
-		obs_sceneitem_set_pos(item, &pos);
-	}
+	// Studio mode: on the program output now, not at the next transition.
+	OBSSourceAutoRelease copy = program_output_copy(sceneSource);
+	if (obs_scene_t *copyScene = obs_scene_from_source(copy))
+		put_in_scene(copyScene, source);
 	return true;
 }
