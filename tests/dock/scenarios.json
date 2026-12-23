@@ -1,0 +1,312 @@
+{
+  "//": [
+    "What tests/dock/main.cpp checks of the dock, scenario by scenario. To change an expectation, change it here.",
+    "widths: the dock's widths looked at. minimumWidth: the dock must never ask for more than this, in any scenario or state of the Start/Stop row.",
+    "minimumWidthOn: the same on a system whose letters come out wider. On Linux the dock asks for 229: \"Dashboard ↗\" is a pixel wider there (FreeType, and the arrow, which Open Sans lacks, from DejaVu Sans). Widths under it are raised to it.",
+    "fontPixelSize: the size Open Sans is drawn at (the one the 228 px minimum was measured with).",
+    "cardsFitAtMinimum: once the cards fit the dock at minimumWidth, set true: nothing in the scrolling page may then be cut, shortened or past its edge at that width. Until then what is cut is only listed.",
+    "A scenario: settings (the plugin's settings.json; none: signed out; apiKey is replaced by the test's own), api (broadcasts and routes the made-up VocalStack answers with),",
+    "open (things clicked first, by their words or accessible name), says / saysNot (words a visible label, button or list shows, or a visible widget's accessible name),",
+    "startRow (start: the Start button's words; states: words the row must show in a state: idle, waiting for OBS, connecting, running, 0:07, running, 1:02:03, stopping)."
+  ],
+  "widths": [
+    228,
+    300,
+    340,
+    420
+  ],
+  "minimumWidth": 228,
+  "minimumWidthOn": {
+    "linux": 229
+  },
+  "height": 1500,
+  "fontPixelSize": 16,
+  "cardsFitAtMinimum": false,
+  "scenarios": [
+    {
+      "name": "signed-out",
+      "says": [
+        "Sign in",
+        "Create account"
+      ],
+      "saysNot": [
+        "Start captions"
+      ]
+    },
+    {
+      "name": "idle",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false
+      },
+      "says": [
+        "Start captions",
+        "Closed captions",
+        "Viewer link",
+        "On video",
+        "My preview"
+      ],
+      "saysNot": [
+        "Translate to",
+        "Add to scene"
+      ],
+      "startRow": {
+        "start": "Start captions",
+        "states": [
+          {
+            "state": "waiting for OBS",
+            "says": [
+              "Start now"
+            ]
+          },
+          {
+            "state": "connecting",
+            "says": [
+              "Connecting…",
+              "■ Stop"
+            ]
+          },
+          {
+            "state": "running, 0:07",
+            "says": [
+              "CAPTIONING",
+              "0:07",
+              "■ Stop"
+            ]
+          },
+          {
+            "state": "running, 1:02:03",
+            "says": [
+              "1:02:03",
+              "■ Stop"
+            ]
+          },
+          {
+            "state": "stopping",
+            "says": [
+              "Stopping…"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "follows-obs",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": true
+      },
+      "says": [
+        "Waiting for OBS to stream or record",
+        "Start now",
+        "Closed captions",
+        "Viewer link",
+        "On video",
+        "My preview"
+      ],
+      "saysNot": [
+        "Start captions",
+        "Translate to",
+        "Add to scene"
+      ]
+    },
+    {
+      "name": "closed-captions-on",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false,
+        "spokenLanguage": "en",
+        "streamCaptions": true,
+        "streamCaptionDefault": "en",
+        "streamCaptionLanguages": [
+          {
+            "code": "en"
+          }
+        ]
+      },
+      "says": [
+        "Start captions",
+        "English",
+        "Closed captions",
+        "Viewer link",
+        "On video",
+        "My preview",
+        "Translate: English"
+      ],
+      "saysNot": [
+        "Translate to",
+        "Add to scene"
+      ],
+      "startRow": {
+        "start": "Start captions"
+      }
+    },
+    {
+      "name": "translated-with-viewer-link",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false,
+        "spokenLanguage": "pt-BR",
+        "captionLanguage": "es",
+        "streamCaptions": true,
+        "streamCaptionDefault": "en",
+        "streamCaptionLanguages": [
+          {
+            "code": "en"
+          },
+          {
+            "code": "es"
+          },
+          {
+            "code": "fr"
+          },
+          {
+            "code": "ja"
+          }
+        ],
+        "playerLink": true,
+        "speakerLabels": "auto"
+      },
+      "says": [
+        "Start captions",
+        "Portuguese (Brazil)",
+        "English",
+        "Closed captions",
+        "Viewer link",
+        "On video",
+        "My preview",
+        "Translate: English",
+        "Translate: Spanish, French, Japanese"
+      ],
+      "saysNot": [
+        "Translate to",
+        "Add to scene"
+      ],
+      "startRow": {
+        "start": "Start captions"
+      }
+    },
+    {
+      "name": "broadcast-chosen",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false,
+        "broadcastId": "b1",
+        "streamCaptions": true,
+        "streamCaptionDefault": "pl",
+        "streamCaptionLanguages": [
+          {
+            "code": "pl"
+          }
+        ],
+        "speakerLabels": "on"
+      },
+      "api": {
+        "broadcasts": [
+          {
+            "id": "b1",
+            "name": "Sunday stream",
+            "code": "sunday-stream",
+            "access": "public",
+            "shareUrl": "https://live.vocalstack.com/sunday-stream",
+            "settings": {
+              "speakerLabels": "off"
+            }
+          }
+        ]
+      },
+      "says": [
+        "Start captions",
+        "Sunday stream",
+        "Polish",
+        "Closed captions",
+        "Viewer link",
+        "On video",
+        "My preview",
+        "Translate: Polish",
+        "Translate: Off"
+      ],
+      "saysNot": [
+        "Translate to",
+        "Add to scene"
+      ],
+      "startRow": {
+        "start": "Start captions"
+      }
+    },
+    {
+      "name": "more-options",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false
+      },
+      "open": [
+        "More options"
+      ],
+      "says": [
+        "Start captions",
+        "Detect speakers",
+        "Closed captions",
+        "Viewer link",
+        "On video",
+        "My preview"
+      ],
+      "saysNot": [
+        "Translate to",
+        "Add to scene"
+      ],
+      "startRow": {
+        "start": "Start captions"
+      }
+    },
+    {
+      "name": "settings",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false
+      },
+      "open": [
+        "Settings"
+      ],
+      "says": [
+        "Signed in as Sam Rivera",
+        "Sign out"
+      ]
+    }
+  ]
+}

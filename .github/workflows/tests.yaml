@@ -1,0 +1,205 @@
+name: Tests
+run-name: ${{ github.ref_name }} tests
+# The plugin's own tests, apart from the build and release pipeline (push.yaml):
+#   - the unit tests of its rules (tests/run.sh) and the dock drawn without OBS
+#     (tests/dock/run.sh), on macOS and Ubuntu;
+#   - the end-to-end test with a real OBS Studio (tests/e2e), on Ubuntu:
+#     captions reach the video, the stream and the stream's closed captions;
+#     a new install's first Start puts them on the video by itself; Russian
+#     never reaches the closed captions.
+# Nothing here signs, packages or releases, and nothing calls VocalStack: the
+# tests bring a stand-in for its API (tests/e2e/fake_vocalstack.py).
+on:
+  push:
+    branches:
+      - master
+      - main
+      - 'release/**'
+  pull_request:
+permissions:
+  contents: read
+# A newer push to the same branch or pull request cancels the run it replaces.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  macos:
+    name: Unit and dock tests (macOS)
+    runs-on: macos-15
+    # A cap, as the build has (macOS bills 10x Linux).
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: zsh --no-rcs --errexit --pipefail {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set Up Environment
+        run: |
+          : Set Up Environment
+          sudo xcode-select --switch /Applications/Xcode_16.1.0.app/Contents/Developer
+
+      # OBS's libraries (libobs, Qt 6, FFmpeg) as the build's configure step
+      # unpacks and builds them under .deps: kept between runs, so only a
+      # change of buildspec.json or of the CMake files builds libobs again.
+      - uses: actions/cache/restore@v4
+        id: deps-cache
+        with:
+          path: ${{ github.workspace }}/.deps
+          key: ${{ runner.os }}-tests-deps-xcode16.1-${{ hashFiles('buildspec.json', 'CMakePresets.json', 'cmake/**') }}
+
+      - name: Set Up OBS Libraries
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        env:
+          CODESIGN_IDENT: '-'
+        run: |
+          : Set Up OBS Libraries
+          brew bundle --file .github/scripts/.Brewfile
+          cmake --preset macos-ci
+
+      - uses: actions/cache/save@v4
+        if: github.event_name != 'pull_request' && steps.deps-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ github.workspace }}/.deps
+          key: ${{ runner.os }}-tests-deps-xcode16.1-${{ hashFiles('buildspec.json', 'CMakePresets.json', 'cmake/**') }}
+
+      - name: Unit Tests
+        run: |
+          : Unit Tests
+          tests/run.sh
+
+      - name: Test Tools
+        run: |
+          : Test Tools
+          python3 tests/e2e/selftest.py
+
+      - name: Dock Test
+        env:
+          TEST_OUT: ${{ runner.temp }}/dock
+        run: |
+          : Dock Test
+          tests/dock/run.sh
+
+      - name: Upload Dock Pictures
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: dock-test-macos
+          path: ${{ runner.temp }}/dock/out
+          if-no-files-found: ignore
+          retention-days: 7
+
+  ubuntu:
+    name: Unit and dock tests (Ubuntu)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # OBS Studio from its own PPA and Qt 6 from Ubuntu, as the build
+      # installs them (.github/scripts/utils.zsh/setup_ubuntu).
+      - name: Install Dependencies
+        run: |
+          : Install Dependencies
+          sudo add-apt-repository --yes ppa:obsproject/obs-studio
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config ccache \
+            libcurl4-openssl-dev libgles2-mesa-dev libsimde-dev obs-studio \
+            qt6-base-dev libqt6svg6-dev qt6-base-private-dev \
+            xvfb xauth ffmpeg python3 fonts-dejavu-core
+
+      # The dock test compiles the plugin's sources once more, for itself.
+      - uses: actions/cache/restore@v4
+        id: ccache-cache
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ${{ runner.os }}-ubuntu-24.04-ccache-tests
+
+      - name: Unit Tests
+        run: |
+          : Unit Tests
+          tests/fetch-obs-source.sh
+          tests/run.sh
+
+      - name: Test Tools
+        run: |
+          : Test Tools
+          python3 tests/e2e/selftest.py
+
+      - name: Dock Test
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          TEST_OUT: ${{ runner.temp }}/dock
+        run: |
+          : Dock Test
+          tests/dock/run.sh
+
+      - name: Upload Dock Pictures
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: dock-test-ubuntu
+          path: ${{ runner.temp }}/dock/out
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - uses: actions/cache/save@v4
+        if: github.event_name != 'pull_request' && steps.ccache-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ${{ runner.os }}-ubuntu-24.04-ccache-tests
+
+  end-to-end:
+    name: End to end with OBS Studio (Ubuntu)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      # The build's own cache, read only: the build job saves it.
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ${{ runner.os }}-ubuntu-24.04-ccache-x86_64-RelWithDebInfo
+          restore-keys: |
+            ${{ runner.os }}-ubuntu-24.04-ccache-x86_64-
+
+      - name: Build Plugin
+        uses: ./.github/actions/build-plugin
+        with:
+          target: x86_64
+          config: RelWithDebInfo
+
+      - name: Install Test Tools
+        run: |
+          : Install Test Tools
+          sudo apt-get install -y --no-install-recommends xvfb xauth ffmpeg python3 fonts-dejavu-core libgl1-mesa-dri
+
+      # A real OBS Studio with the plugin just built, a stand-in for
+      # VocalStack, and OBS's own remote control; OBS is started once for
+      # each scenario of tests/e2e/run.py, with a settings file of its own.
+      - name: End-to-End Test
+        run: |
+          : End-to-End Test
+          tests/e2e/run-linux.sh "${GITHUB_WORKSPACE}/build_x86_64" "${RUNNER_TEMP}/e2e"
+
+      # For each scenario: OBS's log, the stand-in's log, the pictures taken
+      # of the video and the streams as received.
+      - name: Upload Results
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: end-to-end-results
+          path: ${{ runner.temp }}/e2e/out
+          if-no-files-found: ignore
+          retention-days: 7
