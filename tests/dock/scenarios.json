@@ -2,7 +2,7 @@
   "//": [
     "What tests/dock/main.cpp checks of the dock, scenario by scenario. To change an expectation, change it here.",
     "widths: the dock's widths looked at. minimumWidth: the dock must never ask for more than this, in any scenario or state of the Start/Stop row.",
-    "minimumWidthOn: the same on a system whose letters come out wider. On Linux the dock asks for 229: \"Dashboard ↗\" is a pixel wider there (FreeType, and the arrow, which Open Sans lacks, from DejaVu Sans). Widths under it are raised to it.",
+    "minimumWidthOn: the same on a system whose letters come out wider. On Linux the same font is drawn a little wider (FreeType, and the arrow, which Open Sans lacks, from DejaVu Sans), by an amount that differs between machines: 229 in an arm64 container, 232 on GitHub's x86 runner. The limit there leaves room for that; the exact 228 is held on macOS, where it was measured. Widths under it are raised to it.",
     "fontPixelSize: the size Open Sans is drawn at (the one the 228 px minimum was measured with).",
     "cardsFitAtMinimum: once the cards fit the dock at minimumWidth, set true: nothing in the scrolling page may then be cut, shortened or past its edge at that width. Until then what is cut is only listed.",
     "A scenario: settings (the plugin's settings.json; none: signed out; apiKey is replaced by the test's own), api (broadcasts and routes the made-up VocalStack answers with),",
@@ -17,7 +17,7 @@
   ],
   "minimumWidth": 228,
   "minimumWidthOn": {
-    "linux": 229
+    "linux": 240
   },
   "height": 1500,
   "fontPixelSize": 16,
