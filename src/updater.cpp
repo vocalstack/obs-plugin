@@ -142,7 +142,7 @@ void Updater::install()
 	if (st != Step::Idle || latestVersion.isEmpty())
 		return;
 	if (!mayInstall()) {
-		say(Step::Idle, tr("VocalStack for OBS %1 installs once you stop transcribing.").arg(latestVersion));
+		say(Step::Idle, tr("VocalStack for OBS %1 installs once you stop captions.").arg(latestVersion));
 		return;
 	}
 	// The newest now: releases may have come out since the last check.
@@ -164,7 +164,7 @@ void Updater::install()
 void Updater::downloadLatest()
 {
 	if (!mayInstall()) {
-		say(Step::Idle, tr("VocalStack for OBS %1 installs once you stop transcribing.").arg(latestVersion));
+		say(Step::Idle, tr("VocalStack for OBS %1 installs once you stop captions.").arg(latestVersion));
 		return;
 	}
 	// Downloaded before (while transcribing): only if it is still the newest.
@@ -191,7 +191,7 @@ void Updater::downloadLatest()
 		downloadedVersion = version;
 		// A transcription started meanwhile: installed once it stops.
 		if (!mayInstall()) {
-			say(Step::Idle, tr("VocalStack for OBS %1 installs once you stop transcribing.").arg(latestVersion));
+			say(Step::Idle, tr("VocalStack for OBS %1 installs once you stop captions.").arg(latestVersion));
 			return;
 		}
 		verifyAndInstall(file);

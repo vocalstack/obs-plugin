@@ -36,11 +36,20 @@ public:
 signals:
 	// The words to caption, and who said them ("Speaker 2", a name) once
 	// more than one speaker has been heard; empty words clear it. `named`:
-	// the label is a person's name, not the bare "Speaker 2".
-	void caption(const QString &speaker, const QString &text, bool named);
+	// the label is a person's name, not the bare "Speaker 2". `silence`:
+	// cleared only because nothing was said for a while, so what keeps a
+	// caption for a time of its own (a scene source) may leave it.
+	void caption(const QString &speaker, const QString &text, bool named, bool silence);
+	// After a silence clear: the caption it cleared was written again
+	// (amended, corrected) or, with empty words, taken back. For what
+	// still shows that caption (a scene source that hides it later, or
+	// never); everything else let it go at the clear and takes no notice.
+	void rewritten(const QString &speaker, const QString &text, bool named);
 
 private:
 	void show(const QString &words, const QList<qint64> &seqs, int speaker);
+	void rewrite(const QString &words, int speaker);
+	void forget();
 	QString speakerLabel(int speaker) const;
 
 	QString lang;
@@ -49,6 +58,10 @@ private:
 	// The rows the caption on screen was made from, and who spoke them.
 	QList<qint64> shownSeqs;
 	int shownSpeaker = -1;
+	// The same for the caption the silence cleared, until the next caption
+	// or clear: `rewritten` is about it.
+	QList<qint64> leftSeqs;
+	int leftSpeaker = -1;
 	// The transcription sends sentences: the caption is made from them
 	// only, not also from the rows they are made of.
 	bool sentences = false;

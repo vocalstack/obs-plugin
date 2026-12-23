@@ -23,14 +23,14 @@ int main()
 	QStandardItemModel m;
 	const QList<QPair<QString, QString>> langs = {{"English", "en"}, {"Japanese", "ja"}, {"Polish", "pl"},
 						      {"Russian", "ru"},  {"German", "de"},   {"Klingon", "tlh"}};
-	const int head = fill_cc_languages(&m, langs, "Off", "As spoken", "Not on the CC button");
+	const int head = fill_cc_languages(&m, langs, "Off", "As spoken", "Not in closed captions");
 	check("Off first, then As spoken", m.item(0)->text() == "Off" && m.item(0)->data(Qt::UserRole).toString() == CC_OFF &&
 						   m.item(1)->text() == "As spoken" && m.item(1)->data(Qt::UserRole).toString().isEmpty());
 	QStringList order;
 	for (int r = 0; r < m.rowCount(); r++)
 		order << m.item(r)->text();
 	check("CC's languages first, in their order; a heading; the rest last",
-	      order == QStringList({"Off", "As spoken", "English", "Polish", "German", "Klingon", "Not on the CC button",
+	      order == QStringList({"Off", "As spoken", "English", "Polish", "German", "Klingon", "Not in closed captions",
 				    "Japanese", "Russian"}));
 	check("the heading's row", head == 6 && m.item(6)->data(CC_SECTION_ROLE).toBool());
 	check("the heading can't be chosen", !enabled(m, 6));

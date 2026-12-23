@@ -51,6 +51,8 @@ public:
 	CutoffText live(qint64 nowMs) const;
 	// A warning said the cut is about now (within 15 s).
 	bool cutDue(qint64 nowMs) const { return endsAtMs > 0 && nowMs >= endsAtMs - 15000; }
+	// The seconds until the cut a warning told of; -1 when none has.
+	int leftS(qint64 nowMs) const { return endsAtMs > 0 ? int(qMax<qint64>(0, (endsAtMs - nowMs) / 1000)) : -1; }
 	// After the cut at the plan's (or the chosen) length.
 	CutoffText ended(int fallbackLimitS) const;
 

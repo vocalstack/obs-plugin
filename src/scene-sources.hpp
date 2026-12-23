@@ -69,11 +69,24 @@ bool captions_hidden_in_program_scene();
 // with the groups and nested-scene items around it. False when the program
 // scene holds none.
 bool show_captions_in_program_scene();
-// Puts "VocalStack Captions" in the program scene, bottom centre: the one
-// already in this scene collection, else a new one in `lang` ("" as
-// spoken). In studio mode, on the program output at once. False when
-// there is no scene.
+// Puts "VocalStack Captions" in the program scene, bottom centre (on an
+// upright canvas, two thirds of the way down): the one already in this
+// scene collection, else a new one in `lang` ("" as spoken), as wide and
+// its letters as large as the canvas asks (src/source-logic.hpp). In
+// studio mode, on the program output at once. False when there is no
+// scene.
 bool add_captions_to_scene(const QString &lang = QString());
+// OBS's Properties window for the VocalStack Captions source in the
+// program scene (in studio mode, else the one in the scene being
+// prepared): its font, colours, width and lines. False when neither scene
+// has one.
+bool open_captions_properties();
+// Whether viewers see the "VocalStack Broadcast Link" card: a visible one
+// in the program scene. And the card put there, top right, as
+// add_captions_to_scene puts the captions: a hidden one shown, the
+// collection's own reused, else a new one. False when there is no scene.
+bool link_in_program_scene();
+bool add_link_to_scene();
 // The language of each VocalStack Captions source in the scene collection
 // ("" as spoken) and whether anything set it; every one of them set to
 // `lang`, live too; those never set given `lang`.

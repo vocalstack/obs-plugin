@@ -198,6 +198,10 @@ QLabel[role="pilltitle"][tone="warn"] { color: WARN; }
 QLabel[role="muted"][tone="error"] { color: ERROR; }
 QLabel[role="pilltitle"][tone="error"] { color: ERROR; font-weight: 700; letter-spacing: 1px; }
 QLabel[role="pilltitle"][tone="neutral"] { color: MUTED; font-weight: 400; }
+/* A warning's colour over the running row: the colour alone, after the tones, whose
+   weight and spacing stay. */
+QLabel[role="pilltitle"][tint="warn"] { color: WARN; }
+QLabel[role="pilltitle"][tint="error"] { color: ERROR; }
 QLabel[role="pillclock"] { color: palette(text); font-weight: 600; }
 QPushButton[role="pillstop"] {
 	border-radius: PILLBTN_Rpx; padding: 0 12px; margin: 0; font-weight: 600;
@@ -213,6 +217,7 @@ QFrame[role="segmented"] { background: rgba(FGRGB,13); border: 1px solid rgba(FG
 QFrame[role="segmented"] QPushButton {
 	border: 2px solid transparent; border-radius: 13px; padding: 0 12px; background: transparent;
 }
+QFrame[role="segmented"][dense="true"] QPushButton { padding: 0 6px; }
 QFrame[role="segmented"] QPushButton:hover { background: rgba(FGRGB,13); }
 QFrame[role="segmented"] QPushButton:pressed { background: rgba(FGRGB,20); }
 QFrame[role="segmented"] QPushButton:focus { border-color: rgba(BRANDRGB,210); }
@@ -315,13 +320,13 @@ void setRole(QWidget *w, const char *role)
 	repolish(w);
 }
 
-InfoButton::InfoButton(const QString &t, QWidget *parent) : QAbstractButton(parent)
+InfoButton::InfoButton(const QString &name, QWidget *parent) : QAbstractButton(parent)
 {
 	setCursor(Qt::PointingHandCursor);
 	setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 	setFocusPolicy(Qt::TabFocus);
 	setAttribute(Qt::WA_Hover);
-	setAccessibleName(tr("How %1 works").arg(t));
+	setAccessibleName(name);
 	setToolTip(tr("How it works"));
 }
 
@@ -760,6 +765,11 @@ Segmented::Segmented(QWidget *parent) : QFrame(parent), group(new QButtonGroup(t
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 }
 
+void Segmented::setDense(bool on)
+{
+	setProperty("dense", on);
+}
+
 void Segmented::addOption(const QString &label, const QVariant &value, const QString &tip)
 {
 	auto *b = new QPushButton(label, this);
@@ -768,10 +778,12 @@ void Segmented::addOption(const QString &label, const QVariant &value, const QSt
 	b->setCursor(Qt::PointingHandCursor);
 	b->setProperty("value", value);
 	b->setFixedHeight(26); // OBS's theme and the frame make it CONTROL_H (default density)
-	// As wide as its bold (selected) label, so it never clips.
+	// As wide as its bold (selected) label, so it never clips: the words,
+	// the stylesheet's padding and border, and a little to spare.
 	QFont bold = b->font();
 	bold.setWeight(QFont::DemiBold);
-	b->setMinimumWidth(QFontMetrics(bold).horizontalAdvance(label) + 2 * 12 + 8);
+	const int around = property("dense").toBool() ? 2 * 6 + 6 : 2 * 12 + 8;
+	b->setMinimumWidth(QFontMetrics(bold).horizontalAdvance(label) + around);
 	group->addButton(b);
 	static_cast<QHBoxLayout *>(layout())->addWidget(b, 1);
 	if (group->buttons().size() == 1)
@@ -1568,7 +1580,7 @@ bool WorkspaceRow::event(QEvent *e)
 		const QString tip = !current && forgetRect().contains(help->pos()) ? tr("Remove from this OBS")
 				    : current					   ? tr("In use")
 				    : switchable				   ? tr("Switch to %1").arg(label)
-										   : tr("Stop transcribing to switch the workspace.");
+										   : tr("Stop captions to switch the workspace.");
 		QToolTip::showText(help->globalPos(), tip, this);
 		return true;
 	}
@@ -2078,7 +2090,7 @@ void LanguageChip::paintEvent(QPaintEvent *)
 	p.setFont(font());
 	p.setPen(ink);
 	const int markW = fm.horizontalAdvance(mark);
-	if (!sentence.name.isEmpty()) {
+	if (!sentence.name.isEmpty() && sentence.badge) {
 		// The mark as a badge.
 		QFont bold = font();
 		bold.setWeight(QFont::Bold);

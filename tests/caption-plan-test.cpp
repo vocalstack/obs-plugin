@@ -168,6 +168,56 @@ int main()
 	check("state: the broadcast", link_state(true, bcast) == LinkState::Broadcast);
 	check("state: a broadcast wins", link_state(true, both) == LinkState::Broadcast);
 
+	// The line under Closed captions.
+	auto note = [&](const CcChoice &c, const QString &spoken, bool dropping, bool streaming) {
+		return cc_note(c, plan_captions(c, spoken), dropping, streaming);
+	};
+	check("note: off says nothing", note(CcChoice(), "en", false, true) == CcNote::None);
+	check("note: off with languages for the link says nothing", note(choice(off, {"fr"}), "en", false, true) == CcNote::None);
+	check("note: on, OBS not streaming", note(choice("de"), "en", false, false) == CcNote::NotStreaming);
+	check("note: on and streaming: how viewers turn them on", note(choice("de"), "en", false, true) == CcNote::HowViewers);
+	check("note: with languages on the link too, the same", note(choice("de", {"fr"}), "en", false, true) == CcNote::HowViewers);
+	check("note: As spoken in Russian can't show, streaming or not",
+	      note(choice(""), "ru", false, false) == CcNote::CantShow && note(choice(""), "ru", false, true) == CcNote::CantShow);
+	check("note: Polish drops letters, before streaming too",
+	      note(choice("pl"), "en", false, false) == CcNote::DropsLetters && note(choice("pl"), "en", false, true) == CcNote::DropsLetters);
+	check("note: dropping, measured, comes first", note(choice("pl"), "en", true, true) == CcNote::Dropping);
+	check("note: dropping in a language CC shows in full", note(choice("de"), "en", true, true) == CcNote::Dropping);
+
+	// Where OBS streams to, from the service's name or a custom server's address.
+	using S = StreamService;
+	check("service: YouTube - RTMPS", stream_service("YouTube - RTMPS", "rtmps://a.rtmps.youtube.com:443/live2") == S::YouTube);
+	check("service: YouTube - HLS, server auto", stream_service("YouTube - HLS", "auto") == S::YouTube);
+	check("service: Twitch, server auto", stream_service("Twitch", "auto") == S::Twitch);
+	check("service: another by name", stream_service("Facebook Live", "rtmps://live-api-s.facebook.com:443/rtmp/") == S::Other);
+	check("service: custom server at YouTube", stream_service("", "rtmp://a.rtmp.youtube.com/live2") == S::YouTube);
+	check("service: custom server at Twitch", stream_service("", "rtmp://live-fra.twitch.tv/app") == S::Twitch);
+	check("service: custom server, no scheme, capitals", stream_service("", "A.RTMP.YouTube.com/live2") == S::YouTube);
+	check("service: custom server elsewhere", stream_service("", "rtmp://live.example.com/app") == S::Other);
+	check("service: a host that only ends alike", stream_service("", "rtmp://notyoutube.com/live") == S::Other &&
+							      stream_service("", "rtmp://twitch.tv.example.com/app") == S::Other);
+	check("service: the name only in the path", stream_service("", "rtmp://example.com/youtube.com") == S::Other);
+	check("service: nothing set", stream_service("", "") == S::Other);
+
+	// How viewers turn them on, by service, once OBS streams; the other notes as before.
+	auto sent = [&](StreamService service) { return cc_note(choice("de"), plan_captions(choice("de"), "en"), false, true, service); };
+	check("note: on YouTube, its own setting", sent(S::YouTube) == CcNote::HowYouTube);
+	check("note: on Twitch, the CC button", sent(S::Twitch) == CcNote::HowTwitch);
+	check("note: elsewhere or unknown, both", sent(S::Other) == CcNote::HowViewers);
+	check("note: not streaming, whatever the service",
+	      cc_note(choice("de"), plan_captions(choice("de"), "en"), false, false, S::YouTube) == CcNote::NotStreaming &&
+		      cc_note(choice("de"), plan_captions(choice("de"), "en"), false, false, S::Twitch) == CcNote::NotStreaming);
+	check("note: what is wrong comes before the service's own",
+	      cc_note(choice("pl"), plan_captions(choice("pl"), "en"), false, true, S::YouTube) == CcNote::DropsLetters &&
+		      cc_note(choice("de"), plan_captions(choice("de"), "en"), true, true, S::Twitch) == CcNote::Dropping &&
+		      cc_note(choice(""), plan_captions(choice(""), "ru"), false, true, S::YouTube) == CcNote::CantShow);
+	check("note: off says nothing, whatever the service", cc_note(CcChoice(), plan_captions(CcChoice(), "en"), false, true, S::Twitch) == CcNote::None);
+	// The how-to for a service, which the dock says before OBS streams too.
+	check("how: YouTube, Twitch, elsewhere",
+	      cc_how(S::YouTube) == CcNote::HowYouTube && cc_how(S::Twitch) == CcNote::HowTwitch && cc_how(S::Other) == CcNote::HowViewers);
+	check("how: as the note says it while OBS streams",
+	      cc_how(S::YouTube) == sent(S::YouTube) && cc_how(S::Twitch) == sent(S::Twitch) && cc_how(S::Other) == sent(S::Other));
+
 	std::printf("%d failure(s)\n", failures);
 	return failures ? 1 : 0;
 }

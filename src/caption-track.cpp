@@ -9,7 +9,16 @@ CaptionTrack::CaptionTrack(QObject *parent) : QObject(parent)
 {
 	hold.setSingleShot(true);
 	hold.setInterval(CAPTION_HOLD_MS);
-	connect(&hold, &QTimer::timeout, this, &CaptionTrack::clear);
+	connect(&hold, &QTimer::timeout, this, [this]() {
+		// Let go here as it always was; its rows are kept apart, for what
+		// shows it longer (rewritten).
+		const QList<qint64> seqs = shownSeqs;
+		const int speaker = shownSpeaker;
+		forget();
+		leftSeqs = seqs;
+		leftSpeaker = speaker;
+		emit caption(QString(), QString(), false, true);
+	});
 }
 
 void CaptionTrack::reset()
@@ -21,12 +30,19 @@ void CaptionTrack::reset()
 	clear();
 }
 
-void CaptionTrack::clear()
+void CaptionTrack::forget()
 {
 	hold.stop();
 	shownSeqs.clear();
 	shownSpeaker = -1;
-	emit caption(QString(), QString(), false);
+	leftSeqs.clear();
+	leftSpeaker = -1;
+}
+
+void CaptionTrack::clear()
+{
+	forget();
+	emit caption(QString(), QString(), false, false);
 }
 
 // The words to show from a row: its translation in the caption language
@@ -80,9 +96,22 @@ void CaptionTrack::show(const QString &words, const QList<qint64> &seqs, int spe
 		return;
 	shownSeqs = seqs;
 	shownSpeaker = speaker;
+	leftSeqs.clear();
+	leftSpeaker = -1;
 	const QString label = speakerLabel(speaker);
-	emit caption(label, words, !label.isEmpty() && !speakers.value(speaker).name.isEmpty());
+	emit caption(label, words, !label.isEmpty() && !speakers.value(speaker).name.isEmpty(), false);
 	hold.start();
+}
+
+// The caption the silence cleared, in new words: nothing is shown again and
+// no time starts, only what still shows it is told.
+void CaptionTrack::rewrite(const QString &words, int speaker)
+{
+	if (words.isEmpty())
+		return;
+	leftSpeaker = speaker;
+	const QString label = speakerLabel(speaker);
+	emit rewritten(label, words, !label.isEmpty() && !speakers.value(speaker).name.isEmpty());
 }
 
 void CaptionTrack::onFrame(const QJsonObject &f)
@@ -118,6 +147,9 @@ void CaptionTrack::onFrame(const QJsonObject &f)
 		if (lang.isEmpty() && shownSeqs == QList<qint64>{seq})
 			show(f.value("text").toString(), {seq},
 			     f.value("speaker").isDouble() ? f.value("speaker").toInt() : shownSpeaker);
+		else if (lang.isEmpty() && leftSeqs == QList<qint64>{seq})
+			rewrite(f.value("text").toString(),
+				f.value("speaker").isDouble() ? f.value("speaker").toInt() : leftSpeaker);
 	} else if (type == "transcript.corrected") {
 		// Somebody corrected a line in the dashboard.
 		const qint64 seq = f.value("seq").toInteger(-1);
@@ -125,6 +157,10 @@ void CaptionTrack::onFrame(const QJsonObject &f)
 			const QString sentenceText = f.value("sentenceText").toString();
 			show(shownSeqs.size() > 1 && !sentenceText.isEmpty() ? sentenceText : f.value("text").toString(),
 			     shownSeqs, shownSpeaker);
+		} else if (lang.isEmpty() && leftSeqs.contains(seq)) {
+			const QString sentenceText = f.value("sentenceText").toString();
+			rewrite(leftSeqs.size() > 1 && !sentenceText.isEmpty() ? sentenceText : f.value("text").toString(),
+				leftSpeaker);
 		}
 	} else if (type == "transcript.retracted") {
 		// Rows taken back (another language than the engine read); the
@@ -132,11 +168,19 @@ void CaptionTrack::onFrame(const QJsonObject &f)
 		const QList<qint64> seqs = seqs_of(f.value("seqs"));
 		if (seqs.contains(lastSeq))
 			lastSeq = -1; // its translation, if late, is not shown either
-		for (qint64 seq : seqs)
+		for (qint64 seq : seqs) {
 			if (shownSeqs.contains(seq)) {
 				clear();
 				break;
 			}
+			// Cleared by the silence already: taken back where it still shows.
+			if (leftSeqs.contains(seq)) {
+				leftSeqs.clear();
+				leftSpeaker = -1;
+				emit rewritten(QString(), QString(), false);
+				break;
+			}
+		}
 	} else if (type == "transcript.held") {
 		// Rows from here wait until the language is known: no caption
 		// meanwhile (the last one would sit over speech it is not).

@@ -54,7 +54,7 @@ TranscriptPanel::TranscriptPanel(QWidget *parent) : QWidget(parent)
 	view->viewport()->setAutoFillBackground(false);
 	view->setStyleSheet("QTextBrowser { background: transparent; }");
 	v->addWidget(view, 1);
-	empty = ui::muted(tr("The transcript shows here while you transcribe."));
+	empty = ui::muted(tr("The transcript shows here while captions run."));
 	empty->setAlignment(Qt::AlignCenter);
 	v->addWidget(empty, 1);
 	view->hide();

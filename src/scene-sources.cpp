@@ -23,6 +23,7 @@
 #include <QTextDocument>
 #include <QTextOption>
 #include <QThread>
+#include <QTimer>
 #include <QtMath>
 
 #include <atomic>
@@ -226,6 +227,8 @@ struct CaptionOptions {
 	// never a bare "Speaker 2") or "all".
 	QString speakers = QStringLiteral("names");
 	bool left = false;
+	// How long a caption stays after the last words; 0: until the next.
+	int hideAfterMs = CAPTION_HIDE_AFTER_S * 1000;
 };
 
 static CaptionOptions caption_options(obs_data_t *s)
@@ -248,6 +251,7 @@ static CaptionOptions caption_options(obs_data_t *s)
 	o.background = obs_color(obs_data_get_int(s, "background"));
 	o.speakers = QString::fromUtf8(obs_data_get_string(s, "speaker_labels"));
 	o.left = QString::fromUtf8(obs_data_get_string(s, "align")) == QLatin1String("left");
+	o.hideAfterMs = caption_hide_after_ms(s);
 	return o;
 }
 
@@ -267,6 +271,12 @@ public:
 		if (!sampleConnected) {
 			connect(SceneHub::instance(), &SceneHub::sampleChanged, this, [this]() { paint(); });
 			sampleConnected = true;
+			hide.setSingleShot(true);
+			connect(&hide, &QTimer::timeout, this, [this]() {
+				speaker.clear();
+				text.clear();
+				paint();
+			});
 		}
 		CaptionFeeds *feeds = SceneHub::instance()->feeds();
 		if (feeds && (!subscribed || o.lang != opt.lang)) {
@@ -276,24 +286,56 @@ public:
 			subscribed = true;
 			speaker.clear();
 			text.clear();
+			hide.stop();
 			if (!connected) {
 				connect(feeds, &CaptionFeeds::caption, this,
-					[this](const QString &lang, const QString &who, const QString &words, bool isName) {
-						if (lang != opt.lang)
+					[this](const QString &lang, const QString &who, const QString &words, bool isName,
+					       bool silence) {
+						// Silence: Hide after silence is this source's own.
+						if (lang != opt.lang || silence)
 							return;
 						speaker = who;
 						named = isName;
 						text = words;
+						holdCaption();
+						paint();
+					});
+				// A caption kept past the silence (hidden later, or never)
+				// still follows what is written again or taken back; it
+				// goes when it was going to. At the default it is gone by
+				// then, and nothing brings it back.
+				connect(feeds, &CaptionFeeds::rewritten, this,
+					[this](const QString &lang, const QString &who, const QString &words, bool isName) {
+						if (lang != opt.lang || text.isEmpty() ||
+						    !caption_outlasts_silence(opt.hideAfterMs))
+							return;
+						speaker = who;
+						named = isName;
+						text = words;
+						if (text.isEmpty())
+							hide.stop();
 						paint();
 					});
 				connected = true;
 			}
 		}
+		const bool held = o.hideAfterMs != opt.hideAfterMs;
 		opt = o;
+		if (held)
+			holdCaption(); // the caption showing, timed afresh
 		paint();
 	}
 
 private:
+	// The caption showing goes after Hide after silence; never when that is 0.
+	void holdCaption()
+	{
+		if (text.isEmpty() || opt.hideAfterMs <= 0)
+			hide.stop();
+		else
+			hide.start(opt.hideAfterMs);
+	}
+
 	QString html(const QStringList &words, bool cut, const QString &who, bool isName) const
 	{
 		QString h;
@@ -370,6 +412,8 @@ private:
 	QString speaker, text;
 	bool named = false;
 	bool subscribed = false, connected = false, sampleConnected = false;
+	// A child, so it moves to the main thread with the painter.
+	QTimer hide{this};
 };
 
 static void caption_update(void *data, obs_data_t *settings)
@@ -390,22 +434,30 @@ static void *caption_create(obs_data_t *settings, obs_source_t *source)
 	d->source = source;
 	make_painter<CaptionPainter>(d);
 	// A size at once, before the first paint: the scene places it.
-	d->frame->cx = uint32_t(qBound(200, int(obs_data_get_int(settings, "width")), 7680));
-	d->frame->cy = 160;
+	const CaptionOptions o = caption_options(settings);
+	d->frame->cx = uint32_t(o.width);
+	d->frame->cy = uint32_t(captions_height_hint(o.size));
 	caption_update(d, settings);
 	return d;
+}
+
+// The captions' typeface where none was chosen: one every computer of the
+// platform has.
+static const char *caption_face()
+{
+#ifdef _WIN32
+	return "Arial";
+#elif defined(__APPLE__)
+	return "Helvetica Neue";
+#else
+	return "Sans Serif";
+#endif
 }
 
 static void caption_defaults(obs_data_t *s)
 {
 	OBSDataAutoRelease font = obs_data_create();
-#ifdef _WIN32
-	obs_data_set_default_string(font, "face", "Arial");
-#elif defined(__APPLE__)
-	obs_data_set_default_string(font, "face", "Helvetica Neue");
-#else
-	obs_data_set_default_string(font, "face", "Sans Serif");
-#endif
+	obs_data_set_default_string(font, "face", caption_face());
 	obs_data_set_default_int(font, "size", 48);
 	obs_data_set_default_int(font, "flags", OBS_FONT_BOLD);
 	obs_data_set_default_obj(s, "font", font);
@@ -416,6 +468,7 @@ static void caption_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "background", 0xBE290C0A); // VocalStack navy at 75 %
 	obs_data_set_default_string(s, "speaker_labels", "names");
 	obs_data_set_default_string(s, "align", "center");
+	obs_data_set_default_int(s, "hide_after", CAPTION_HIDE_AFTER_S);
 }
 
 static obs_properties_t *caption_properties(void *data)
@@ -454,6 +507,10 @@ static obs_properties_t *caption_properties(void *data)
 	obs_property_list_add_string(speakers, T("VocalStack.Source.SpeakersNames"), "names");
 	obs_property_list_add_string(speakers, T("VocalStack.Source.SpeakersAll"), "all");
 	obs_property_set_long_description(speakers, T("VocalStack.Source.SpeakersNote"));
+	obs_property_t *hideAfter = obs_properties_add_int(props, "hide_after", T("VocalStack.Source.HideAfter"), 0,
+							   CAPTION_HIDE_AFTER_MAX_S, 1);
+	obs_property_int_set_suffix(hideAfter, T("VocalStack.Source.Seconds"));
+	obs_property_set_long_description(hideAfter, T("VocalStack.Source.HideAfterNote"));
 	obs_properties_add_text(props, "note", T("VocalStack.Source.CaptionsNote"), OBS_TEXT_INFO);
 	return props;
 }
@@ -931,6 +988,7 @@ void register_scene_sources()
 // ---------------------------------------------------------------- in a scene
 
 static const char *CAPTIONS_ID = "vocalstack_captions";
+static const char *LINK_ID = "vocalstack_broadcast_link";
 
 bool captions_in_program_scene()
 {
@@ -1042,22 +1100,26 @@ void fill_captions_language(const QString &lang)
 	});
 }
 
-// Bottom centre of the canvas, a little above its edge.
-static void place_bottom_centre(obs_sceneitem_t *item, obs_source_t *source)
+// Where a new item of a source goes on the canvas (src/source-logic.hpp):
+// captions at the bottom centre, the link card in the top right corner.
+using Place = ScenePos (*)(uint32_t canvasW, uint32_t canvasH, uint32_t w, uint32_t h);
+
+static void place_item(obs_sceneitem_t *item, obs_source_t *source, Place where)
 {
 	obs_video_info ovi;
 	if (!obs_get_video_info(&ovi))
 		return;
-	const float w = float(obs_source_get_width(source)), h = float(obs_source_get_height(source));
+	const ScenePos at =
+		where(ovi.base_width, ovi.base_height, obs_source_get_width(source), obs_source_get_height(source));
 	vec2 pos;
-	pos.x = (float(ovi.base_width) - w) / 2.0f;
-	pos.y = float(ovi.base_height) - h - float(ovi.base_height) / 20.0f;
+	pos.x = at.x;
+	pos.y = at.y;
 	obs_sceneitem_set_alignment(item, OBS_ALIGN_LEFT | OBS_ALIGN_TOP);
 	obs_sceneitem_set_pos(item, &pos);
 }
 
 // `source`'s item directly in `scene`, shown; else a new one, placed.
-static bool put_in_scene(obs_scene_t *scene, obs_source_t *source)
+static bool put_in_scene(obs_scene_t *scene, obs_source_t *source, Place where)
 {
 	struct Find {
 		obs_source_t *source;
@@ -1080,8 +1142,44 @@ static bool put_in_scene(obs_scene_t *scene, obs_source_t *source)
 	obs_sceneitem_t *item = obs_scene_add(scene, source);
 	if (!item)
 		return false;
-	place_bottom_centre(item, source);
+	place_item(item, source, where);
 	return true;
+}
+
+// The collection's own source of a kind, if it has one (a reference the
+// caller releases); null when it has none.
+static obs_source_t *collection_source(const char *id)
+{
+	struct Find {
+		const char *id;
+		obs_source_t *source = nullptr;
+	} find{id};
+	obs_enum_sources(
+		[](void *param, obs_source_t *src) {
+			auto *f = static_cast<Find *>(param);
+			const char *id = obs_source_get_unversioned_id(src);
+			if (id && strcmp(id, f->id) == 0) {
+				f->source = obs_source_get_ref(src);
+				return false;
+			}
+			return true;
+		},
+		&find);
+	return find.source;
+}
+
+// A name no other source has: OBS finds sources by name.
+static QByteArray free_source_name(const char *textKey)
+{
+	const QString base = QString::fromUtf8(T(textKey));
+	QString name = base;
+	for (int n = 2;; n++) {
+		OBSSourceAutoRelease taken = obs_get_source_by_name(name.toUtf8().constData());
+		if (!taken)
+			break;
+		name = QStringLiteral("%1 %2").arg(base).arg(n);
+	}
+	return name.toUtf8();
 }
 
 bool add_captions_to_scene(const QString &lang)
@@ -1091,36 +1189,82 @@ bool add_captions_to_scene(const QString &lang)
 	if (!scene)
 		return false;
 	// The collection's own, if it has one: the same captions, not a second.
-	obs_source_t *found = nullptr;
-	obs_enum_sources(
-		[](void *param, obs_source_t *src) {
-			const char *id = obs_source_get_unversioned_id(src);
-			if (id && strcmp(id, CAPTIONS_ID) == 0) {
-				*static_cast<obs_source_t **>(param) = obs_source_get_ref(src);
-				return false;
-			}
-			return true;
-		},
-		&found);
+	obs_source_t *found = collection_source(CAPTIONS_ID);
 	if (!found) {
-		// A name no other source has: OBS finds sources by name.
-		QString name = QString::fromUtf8(T("VocalStack.CaptionsSource"));
-		for (int n = 2;; n++) {
-			OBSSourceAutoRelease taken = obs_get_source_by_name(name.toUtf8().constData());
-			if (!taken)
-				break;
-			name = QStringLiteral("%1 %2").arg(QString::fromUtf8(T("VocalStack.CaptionsSource"))).arg(n);
-		}
 		OBSDataAutoRelease d = obs_data_create();
 		obs_data_set_string(d, "lang", lang.toUtf8().constData());
-		found = obs_source_create(CAPTIONS_ID, name.toUtf8().constData(), d, nullptr);
+		// Sized to the canvas it goes on (src/source-logic.hpp): on
+		// 1920 × 1080, the source's own defaults.
+		obs_video_info ovi;
+		if (obs_get_video_info(&ovi)) {
+			const CaptionsFit fit = captions_fit(ovi.base_width, ovi.base_height);
+			OBSDataAutoRelease font = obs_data_create();
+			obs_data_set_string(font, "face", caption_face());
+			obs_data_set_int(font, "size", fit.fontSize);
+			obs_data_set_int(font, "flags", OBS_FONT_BOLD);
+			obs_data_set_obj(d, "font", font);
+			obs_data_set_int(d, "width", fit.width);
+		}
+		const QByteArray name = free_source_name("VocalStack.CaptionsSource");
+		found = obs_source_create(CAPTIONS_ID, name.constData(), d, nullptr);
 	}
 	OBSSourceAutoRelease source = found;
-	if (!source || !put_in_scene(scene, source))
+	if (!source || !put_in_scene(scene, source, captions_position))
 		return false;
 	// Studio mode: on the program output now, not at the next transition.
 	OBSSourceAutoRelease copy = program_output_copy(sceneSource);
 	if (obs_scene_t *copyScene = obs_scene_from_source(copy))
-		put_in_scene(copyScene, source);
+		put_in_scene(copyScene, source, captions_position);
+	return true;
+}
+
+bool open_captions_properties()
+{
+	// Held while its window opens: a reference taken as the scene was
+	// walked, not after.
+	OBSSourceAutoRelease scene = obs_frontend_get_current_scene();
+	OBSSourceAutoRelease source = scene ? captions_source_in_scene(scene) : nullptr;
+	if (!source && obs_frontend_preview_program_mode_active()) {
+		// Studio mode: the scene being prepared may be the one that has it.
+		OBSSourceAutoRelease preview = obs_frontend_get_current_preview_scene();
+		source = preview ? captions_source_in_scene(preview) : nullptr;
+	}
+	if (!source)
+		return false;
+	obs_frontend_open_source_properties(source);
+	return true;
+}
+
+bool link_in_program_scene()
+{
+	OBSSourceAutoRelease scene = obs_frontend_get_current_scene();
+	return scene && scene_shows_link(scene);
+}
+
+bool add_link_to_scene()
+{
+	OBSSourceAutoRelease sceneSource = obs_frontend_get_current_scene();
+	obs_scene_t *scene = obs_scene_from_source(sceneSource);
+	if (!scene)
+		return false;
+	OBSSourceAutoRelease copy = program_output_copy(sceneSource);
+	// Hidden where it is (in a group or a nested scene too): shown there,
+	// not a second copy on top.
+	if (show_link_in_scene(sceneSource)) {
+		if (copy)
+			show_link_in_scene(copy);
+		return true;
+	}
+	// The collection's own, if it has one: its headline and size are kept.
+	obs_source_t *found = collection_source(LINK_ID);
+	if (!found) {
+		const QByteArray name = free_source_name("VocalStack.LinkSource");
+		found = obs_source_create(LINK_ID, name.constData(), nullptr, nullptr);
+	}
+	OBSSourceAutoRelease source = found;
+	if (!source || !put_in_scene(scene, source, link_position))
+		return false;
+	if (obs_scene_t *copyScene = obs_scene_from_source(copy))
+		put_in_scene(copyScene, source, link_position);
 	return true;
 }

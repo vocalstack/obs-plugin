@@ -35,7 +35,12 @@ OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
 
 static Dock *dock = nullptr;
 static CaptionOverlay *overlay = nullptr;
+// Start/Stop, and one each for Start and Stop, for a key or a Stream Deck
+// button that must never do the other. The first keeps the name and the
+// save key it had as the only hotkey, so its bindings carry over.
 static obs_hotkey_id toggle_hotkey = OBS_INVALID_HOTKEY_ID;
+static obs_hotkey_id start_hotkey = OBS_INVALID_HOTKEY_ID;
+static obs_hotkey_id stop_hotkey = OBS_INVALID_HOTKEY_ID;
 
 static void on_toggle_hotkey(void *, obs_hotkey_id, obs_hotkey_t *, bool pressed)
 {
@@ -43,15 +48,42 @@ static void on_toggle_hotkey(void *, obs_hotkey_id, obs_hotkey_t *, bool pressed
 		QMetaObject::invokeMethod(dock, []() { dock->toggle(); }, Qt::QueuedConnection);
 }
 
-// The hotkey's binding rides in the scene collection, as OBS's own do.
+static void on_start_hotkey(void *, obs_hotkey_id, obs_hotkey_t *, bool pressed)
+{
+	if (pressed && dock)
+		QMetaObject::invokeMethod(dock, []() { dock->startCaptions(); }, Qt::QueuedConnection);
+}
+
+static void on_stop_hotkey(void *, obs_hotkey_id, obs_hotkey_t *, bool pressed)
+{
+	if (pressed && dock)
+		QMetaObject::invokeMethod(dock, []() { dock->stopCaptions(); }, Qt::QueuedConnection);
+}
+
+// Tools → VocalStack: the dock, wherever it was left.
+static void on_tools_menu(void *)
+{
+	if (dock)
+		dock->bringToFront();
+}
+
+// The hotkeys' bindings ride in the scene collection, as OBS's own do.
 static void on_save(obs_data_t *save_data, bool saving, void *)
 {
-	if (saving) {
-		OBSDataArrayAutoRelease keys = obs_hotkey_save(toggle_hotkey);
-		obs_data_set_array(save_data, "vocalstack_toggle_hotkey", keys);
-	} else {
-		OBSDataArrayAutoRelease keys = obs_data_get_array(save_data, "vocalstack_toggle_hotkey");
-		obs_hotkey_load(toggle_hotkey, keys);
+	const struct {
+		obs_hotkey_id id;
+		const char *key;
+	} hotkeys[] = {{toggle_hotkey, "vocalstack_toggle_hotkey"},
+		       {start_hotkey, "vocalstack_start_hotkey"},
+		       {stop_hotkey, "vocalstack_stop_hotkey"}};
+	for (const auto &h : hotkeys) {
+		if (saving) {
+			OBSDataArrayAutoRelease keys = obs_hotkey_save(h.id);
+			obs_data_set_array(save_data, h.key, keys);
+		} else {
+			OBSDataArrayAutoRelease keys = obs_data_get_array(save_data, h.key);
+			obs_hotkey_load(h.id, keys);
+		}
 	}
 }
 
@@ -158,7 +190,14 @@ bool obs_module_load(void)
 			delete panel;
 		}
 	}
+	// Under Tools too, where OBS's own caption tool is looked for.
+	if (dock)
+		obs_frontend_add_tools_menu_item(obs_module_text("VocalStack"), on_tools_menu, nullptr);
 	obs_frontend_add_event_callback(on_frontend_event, nullptr);
+	start_hotkey = obs_hotkey_register_frontend("vocalstack.start", obs_module_text("VocalStack.Start"),
+						    on_start_hotkey, nullptr);
+	stop_hotkey = obs_hotkey_register_frontend("vocalstack.stop", obs_module_text("VocalStack.Stop"),
+						   on_stop_hotkey, nullptr);
 	toggle_hotkey = obs_hotkey_register_frontend("vocalstack.toggle", obs_module_text("VocalStack.Toggle"),
 						     on_toggle_hotkey, nullptr);
 	obs_frontend_add_save_callback(on_save, nullptr);
@@ -171,5 +210,7 @@ void obs_module_unload(void)
 	obs_frontend_remove_event_callback(on_frontend_event, nullptr);
 	obs_frontend_remove_save_callback(on_save, nullptr);
 	obs_hotkey_unregister(toggle_hotkey);
+	obs_hotkey_unregister(start_hotkey);
+	obs_hotkey_unregister(stop_hotkey);
 	obs_log(LOG_INFO, "plugin unloaded");
 }

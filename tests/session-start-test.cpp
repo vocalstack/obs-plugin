@@ -50,6 +50,10 @@ void Api::get(const QString &path, Done done)
 	assert(!pending.contains(path));
 	pending.insert(path, done);
 }
+void Api::getWithin(const QString &path, int, Done done)
+{
+	get(path, done);
+}
 void Api::post(const QString &path, const QJsonObject &body, Done done)
 {
 	if (path.endsWith("/live"))

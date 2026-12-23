@@ -42,6 +42,9 @@ public:
 	void start();
 	void stop();
 	CutoffText cutoffText() const;
+	// The seconds until the cut at the session's longest length, once
+	// VocalStack has warned of it; -1 before.
+	int cutLeftS() const;
 	// The broadcast script the next Start follows (an id from
 	// GET /v1/broadcasts/{id}/scripts); empty: none. Used once.
 	void setScript(const QString &id) { scriptId = id; }
@@ -127,6 +130,13 @@ signals:
 	// VocalStack suspended the account: the session stopped (or never
 	// started), with the API's message (or a plain one) as its status.
 	void suspended(const Suspension &why);
+	// VocalStack stopped the captions for the workspace's credit
+	// ("out_of_credit") or the API key's usage cap ("usage_cap_reached"):
+	// the session stopped without an error, and the dock says why.
+	void creditStop(const QString &reason);
+	// VocalStack refused the start for the same ("insufficient_credit",
+	// "usage_cap_reached"): back to idle, and the dock says why.
+	void startRefused(const QString &code);
 
 private:
 	using Next = std::function<void()>;
@@ -140,8 +150,12 @@ private:
 	Silence silence;
 	// Ended at the cut: stopped, and cut() says why.
 	void endAtCut();
-	void endByVocalStack();
+	// `reason`: why, when the frame that told of the end said (empty: the
+	// transcription is asked).
+	void endByVocalStack(const QString &reason = QString());
+	void endForCredit(const QString &reason);
 	void failStart(const QString &error);
+	bool refusedForCredit(const QJsonDocument &doc);
 	void ensureStreamKey(Next next);
 	Startup startup;
 	QElapsedTimer elapsed;

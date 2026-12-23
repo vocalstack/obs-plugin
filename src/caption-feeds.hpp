@@ -32,8 +32,12 @@ public:
 
 signals:
 	// The words to caption in `lang` and who said them (`named`: a person's
-	// name, not "Speaker 2"); empty words clear.
-	void caption(const QString &lang, const QString &speaker, const QString &text, bool named);
+	// name, not "Speaker 2"); empty words clear (`silence`: only because
+	// nothing was said for a while).
+	void caption(const QString &lang, const QString &speaker, const QString &text, bool named, bool silence);
+	// The caption a silence cleared in `lang`, written again or (empty
+	// words) taken back: for what still shows it (CaptionTrack::rewritten).
+	void rewritten(const QString &lang, const QString &speaker, const QString &text, bool named);
 	// VocalStack refused `lang` for this transcription: captioned as
 	// spoken until the next one.
 	void refused(const QString &lang);

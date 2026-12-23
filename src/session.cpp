@@ -29,6 +29,9 @@ static const char *const LOST_TEXT = QT_TRANSLATE_NOOP("Session", "Lost the conn
 								   "computer's internet connection; OBS is trying again.");
 // Stop answers once the capture ended, within about 20 s.
 static const int STOP_TIMEOUT_MS = 45000;
+// Why VocalStack ended a session is waited for this long, asked once: with
+// no answer, that it ended is said without the reason.
+static const int END_REASON_TIMEOUT_MS = 5000;
 // The key or access the socket was opened with was revoked: not opened
 // again with it (the key is checked; a refused key signs the person out).
 static const int CLOSE_ACCESS = 4003;
@@ -228,6 +231,21 @@ void Session::failStart(const QString &error)
 	output.stop();
 	setState(State::Idle);
 	emit status(error, Session::Level::Error);
+}
+
+// VocalStack refused the start for the workspace's credit or the API key's
+// usage cap: back to idle, and the dock says it with what to do. True when
+// so.
+bool Session::refusedForCredit(const QJsonDocument &doc)
+{
+	const QString code = Api::errorCode(doc);
+	if (code != QLatin1String("insufficient_credit") && code != QLatin1String("usage_cap_reached"))
+		return false;
+	afterLimits = {};
+	output.stop();
+	setState(State::Idle);
+	emit startRefused(code);
+	return true;
 }
 
 // The plugin's own stream key, made once (it is shown in full only then)
@@ -431,6 +449,8 @@ void Session::createTranscription(Next next)
 			  if (!starting(attempt))
 				  return;
 			  if (!error.isEmpty()) {
+				  if (refusedForCredit(doc))
+					  return;
 				  if (dropLimit(doc)) {
 					  createTranscription(next);
 					  return;
@@ -555,7 +575,7 @@ static QString start_error(const QString &appBase, const QString &code, const QS
 	if (code == "insufficient_credit" || code == "usage_cap_reached" || code == "quota_exceeded")
 		return QStringLiteral("%1 <a href=\"%2/billing\">%3</a>")
 			.arg(message.toHtmlEscaped(), appBase, QObject::tr("Open billing"));
-	return QObject::tr("Could not start transcribing: %1").arg(message);
+	return QObject::tr("Could not start captions: %1").arg(message);
 }
 
 void Session::startTranscription(bool takeover)
@@ -606,7 +626,8 @@ void Session::startTranscription(bool takeover)
 				  return;
 			  }
 			  if (!error.isEmpty()) {
-				  failStart(start_error(api->appBase(), Api::errorCode(doc), error));
+				  if (!refusedForCredit(doc))
+					  failStart(start_error(api->appBase(), Api::errorCode(doc), error));
 				  return;
 			  }
 			  const QJsonObject t = doc.object().value("transcription").toObject();
@@ -628,10 +649,10 @@ void Session::startTranscription(bool takeover)
 			  awaitingLine = true;
 			  setState(State::Live);
 			  if (scriptRefused)
-				  emit status(tr("Transcribing without the script: it was already used or deleted."),
+				  emit status(tr("Captioning without the script: it was already used or deleted."),
 					      Session::Level::Warn);
 			  else
-				  emit status(tr("Transcribing"), Session::Level::Ok);
+				  emit status(tr("Captioning"), Session::Level::Ok);
 			  scriptRefused = false;
 			  ingestPoll.start();
 			  openEvents();
@@ -690,15 +711,61 @@ void Session::endAtCut()
 	emit cut(t);
 }
 
-// VocalStack ended it without saying why here (transcription.ended has no
-// reason): at the cut's time, it was the cut.
-void Session::endByVocalStack()
+int Session::cutLeftS() const
+{
+	return st == State::Live ? cutoff.leftS(QDateTime::currentMSecsSinceEpoch()) : -1;
+}
+
+// Why VocalStack ends a transcription over what it costs: the workspace's
+// credit, or the API key's usage cap.
+static bool credit_reason(const QString &reason)
+{
+	return reason == QLatin1String("out_of_credit") || reason == QLatin1String("usage_cap_reached");
+}
+
+// Ended for the credit or the cap: the session stops as asked for (no
+// error), and the dock is told why, with what to do.
+void Session::endForCredit(const QString &reason)
+{
+	if (st != State::Live)
+		return;
+	end(QString());
+	emit creditStop(reason);
+}
+
+// VocalStack ended it. Without a reason here (transcription.ended has
+// none, nor has a feed opened again): at the cut's time, it was the cut;
+// else the transcription says why (endReason), once the session has
+// stopped.
+void Session::endByVocalStack(const QString &reason)
 {
 	checkSuspended();
-	if (cutoff.cutDue(QDateTime::currentMSecsSinceEpoch()))
+	if (credit_reason(reason)) {
+		endForCredit(reason);
+		return;
+	}
+	if (cutoff.cutDue(QDateTime::currentMSecsSinceEpoch())) {
 		endAtCut();
-	else
-		end(tr("VocalStack ended the transcription"));
+		return;
+	}
+	const QString id = wentLive;
+	if (!reason.isEmpty() || id.isEmpty() || st != State::Live) {
+		end(tr("VocalStack ended the session"));
+		return;
+	}
+	end(QString());
+	api->getWithin(
+		"/v1/transcriptions/" + id, END_REASON_TIMEOUT_MS,
+		[this, attempt = startup.attempt, key = api->key()](int, const QJsonDocument &doc, const QString &) {
+			// Started again, signed out or suspended since: no longer said.
+			if (st != State::Idle || attempt != startup.attempt || key != api->key() || isSuspended())
+				return;
+			const QString why = doc.object().value("endReason").toString();
+			if (credit_reason(why))
+				emit creditStop(why);
+			else
+				emit status(tr("VocalStack ended the session"), Session::Level::Error);
+		});
 }
 
 void Session::end(const QString &error, Session::Level level)
@@ -1030,7 +1097,7 @@ void Session::onFrame(const QString &text)
 		if (code == "engine_lost" || !f.value("retryable").toBool()) {
 			feedError = true;
 			setNotes(languageNote,
-				 message.isEmpty() ? tr("VocalStack stopped transcribing (%1)").arg(code) : message);
+				 message.isEmpty() ? tr("VocalStack stopped the captions (%1)").arg(code) : message);
 		}
 	} else if (type == "recording.settings") {
 		// Changed in the dashboard while live: the dock follows.
@@ -1066,14 +1133,14 @@ void Session::onFrame(const QString &text)
 			else if (reason == "max_silence")
 				end(silence.endedText(), Session::Level::Warn);
 			else
-				endByVocalStack();
+				endByVocalStack(reason);
 		} else if (s == "paused") {
 			// Paused by VocalStack (silence) or in the dashboard, while OBS
 			// still streams: left paused it would end, so it goes on.
 			resume();
 		} else if (s == "live") {
 			resuming = false;
-			emit status(tr("Transcribing"), Session::Level::Ok);
+			emit status(tr("Captioning"), Session::Level::Ok);
 		}
 	}
 }
@@ -1162,7 +1229,9 @@ void Session::readTranscription()
 		if (state == "processing" || state == "ended" || state == "finalized") {
 			obs_log(LOG_WARNING, "VocalStack ended the transcription (read after the event feed reopened)");
 			liveId.clear();
-			endByVocalStack();
+			// This answer is the transcription's: it is not asked again.
+			const QString why = t.value("endReason").toString();
+			endByVocalStack(why.isEmpty() ? QStringLiteral("unknown") : why);
 			return;
 		}
 		const QJsonObject ingest = t.value("ingest").toObject();
@@ -1220,7 +1289,7 @@ void Session::onIngest(const QJsonObject &f)
 	else if (state == "failed") {
 		obs_log(LOG_WARNING, "VocalStack gave up on the stream: %s", error.toUtf8().constData());
 		checkSuspended();
-		end(tr("No audio from OBS reached VocalStack for about 10 minutes, so the transcription ended. "
+		end(tr("No audio from OBS reached VocalStack for about 10 minutes, so the session ended. "
 		       "Check this computer's internet connection, then press Start again."));
 	}
 }

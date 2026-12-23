@@ -6,6 +6,7 @@
 #include <QPointer>
 
 #include "session.hpp"
+#include "credit.hpp"
 #include "metadata-panel.hpp"
 #include "last-language.hpp"
 #include "heard-languages.hpp"
@@ -30,6 +31,7 @@ class QLabel;
 class QLineEdit;
 class QMainWindow;
 class QPushButton;
+class QScrollArea;
 class QStackedWidget;
 class QTimer;
 class QBoxLayout;
@@ -43,6 +45,7 @@ struct LinkPick;
 class StreamCaptions;
 class TranscriptPanel;
 class Updater;
+class ViewersLine;
 class WarmPing;
 
 namespace ui {
@@ -70,8 +73,8 @@ public:
 	explicit Dock(QWidget *parent = nullptr);
 	~Dock() override;
 
-	// OBS started or stopped streaming or recording: with "Start and stop
-	// with OBS" on, transcription starts with the first and stops when
+	// OBS started or stopped streaming or recording: with "Start with
+	// stream or recording" on, captions start with the first and stop when
 	// neither runs.
 	void obsOutputStarted();
 	void obsOutputStopped();
@@ -93,11 +96,19 @@ public:
 	void showFirstTime(QMainWindow *mainWindow);
 	void setOverlay(CaptionOverlay *overlay);
 	// The transcript panel's dock: fed by the session, popped out from the
-	// live card.
+	// line under Start (Transcript ↗) while captions run.
 	void setTranscriptPanel(TranscriptPanel *panel);
 	// Start when idle, else stop: the dock's button, and the
-	// "VocalStack: Start/Stop transcribing" hotkey.
+	// "VocalStack: Start/Stop captions" hotkey. No start while Start is
+	// disabled for an unsupported version.
 	void toggle();
+	// The hotkeys that only start, and only stop: nothing when captions
+	// already run, or don't; no start from an unsupported version either.
+	void startCaptions();
+	void stopCaptions();
+	// Tools → VocalStack: the dock shown, in front of the docks it shares
+	// a place with, or of OBS's window when it floats.
+	void bringToFront();
 	// OBS's recording, for the subtitles written beside it.
 	enum class Recording { Started, Stopped, Paused, Resumed };
 	void recordingChanged(Recording r);
@@ -273,11 +284,10 @@ private:
 
 	// Main page.
 	ui::ReloadingCombo *broadcastBox;
+	// The spoken language: Auto detect or a language, said in full, and its
+	// picker.
 	ui::LanguageChip *spokenBox;
-	// Auto detect or Custom, beside the chip; the language Custom goes back
-	// to.
-	ui::Segmented *spokenMode;
-	QString lastCustomLanguage;
+	void showSpoken();
 	// `byHand`: the person chose it (it then holds until the next
 	// transcription finishes), not the last language VocalStack said.
 	void chooseSpoken(const QString &lang, bool byHand = true);
@@ -289,12 +299,12 @@ private:
 	ui::Segmented *sendSwitch;
 	QPushButton *editBroadcastButton;
 	QToolButton *copyBroadcastButton, *broadcastAction;
-	QWidget *spokenBlock, *sendBlock, *audioBlock, *inputBlock, *spokenRow;
-	QBoxLayout *spokenLayout;
+	QWidget *spokenBlock, *sendBlock, *audioBlock, *inputBlock;
 	ui::ReloadingCombo *audioTrackBox;
 	// Captions in OBS's stream: Off, or On in a language.
 	ui::LanguageChip *streamLangBox;
-	// The languages on the link: a row of its own under the CC button.
+	// The languages on the viewer link: a row of its own under Closed
+	// captions. What a viewer link is, is said on hover.
 	ui::LanguageChip *linkBox;
 	// Under it, when anything goes on a link: which link viewers get, this
 	// stream's or a broadcast's (src/caption-plan.hpp LinkPick).
@@ -303,6 +313,9 @@ private:
 	void showLinkShare();
 	void applyLinkPick(const LinkPick &pick, bool onLink);
 	QLabel *liveSummary;
+	// The main page's scrolling part, and the Last transcript panel's two
+	// buttons in it (resizeEvent).
+	QScrollArea *mainPage = nullptr;
 	QBoxLayout *transcriptButtons;
 	qint64 lastDurationS = -1;
 	// The transcription that ended since OBS started, until ✕ or the next
@@ -311,15 +324,22 @@ private:
 	QWidget *transcriptHead;
 	ui::ElidedLabel *broadcastLink;
 	// Pinned at the bottom: how it starts (by hand or with OBS), Start or
-	// where it is, and Stop.
+	// where it is, and Stop. Under that row, in every state, what viewers
+	// get by each route that is on (src/viewers-get.hpp); the viewer link
+	// as showStreamLink last found it, with the languages chosen for it.
 	StartPanel *startPanel;
+	ViewersLine *viewersLine = nullptr;
+	bool viewerLink = false;
+	QStringList viewerLinkLanguages;
+	void showViewersGet();
 	QPushButton *openButton, *copyLinkButton, *youtubeButton;
 	QLabel *idleStatus;
 	MetadataPanel *metadataPanel = nullptr;
 	int broadcastsAsk = 0; // the broadcast list asked for last
 	QWidget *transcriptBlock;
 	QLabel *transcriptEyebrow;
-	// While live: the card under Stop.
+	// The card under Stop for while captions run: kept hidden, its facts
+	// shown by the start row, the line under it and the Viewer link row.
 	QWidget *liveCard;
 	QLabel *liveDot, *liveWord, *liveClock, *liveListeners, *liveStatus;
 	// Right of SPOKEN LANGUAGE while live on Auto detect: "Heard 🇫🇷 French
@@ -336,6 +356,9 @@ private:
 	QLabel *inVideoPill, *previewNote, *viewersVideo, *viewersCc, *ccNote;
 	QPushButton *addSceneButton;
 	void showCcNote();
+	// OBS has finished loading: its streaming service is there to be read
+	// (showCcNote names it).
+	bool obsLoaded = false;
 	// The CC button's language and the link's (src/caption-plan.hpp): what
 	// they come to, their pickers and chips, and everything that follows
 	// from them.
@@ -359,7 +382,11 @@ private:
 	// Under CC, when its languages go on a link: how viewers get them, as
 	// chosen under the Link row (src/stream-link.hpp): the broadcast's link
 	// when one is chosen, else the live transcription's, made at Start.
-	ui::StreamLinkOffer *linkOffer;
+	// With a broadcast's link: how many have it open (-1: not known), and
+	// whether its QR code (VocalStack Broadcast Link) is in the scene.
+	ui::StreamLinkOffer *linkOffer = nullptr;
+	int linkViewers = -1;
+	bool linkInProgram = false;
 	QLabel *viewersLinkName;
 	ui::LinkLine *viewersLink;
 	// The link made for the transcription `linkFor`; being made; why not.
@@ -379,8 +406,12 @@ private:
 	// The CAPTIONS strip over Start (src/captions-strip.hpp). On video:
 	// whether the captions are on the video over the session (timed by
 	// onVideoClock), the item there with its eye off, and Add to scene
-	// finding no scene.
-	QLabel *onVideoLabel = nullptr;
+	// finding no scene. The rows' names are one width: what Translate to
+	// asks, or Translate in a narrow dock.
+	QLabel *onVideoLabel = nullptr, *translateLabel = nullptr;
+	int stripNameWide = 0, stripNameNarrow = 0;
+	QList<QBoxLayout *> stripRows;
+	OnVideoView::Action onVideoAction = OnVideoView::Action::Add;
 	OnVideoWatch onVideoWatch;
 	QElapsedTimer onVideoClock;
 	bool captionsHiddenInProgram = false, addSceneFailed = false;
@@ -419,6 +450,44 @@ private:
 	void onSuspended(const Suspension &why);
 	void contactSupport();
 	void followCutLink(const QString &link);
+	// The workspace's credit (src/credit.hpp), from GET /v1/billing: read
+	// at sign-in, at Start, when captions stop, with each of VocalStack's
+	// billing passes while they run and, once one of its buttons opened the
+	// Dashboard, every few seconds until credit arrives. Its callout is one
+	// of the notes under Start: before Start when the credit would not
+	// cover a session, amber then red (as the row over it) when captions
+	// are about to stop for it, and after VocalStack stopped them. In the
+	// dock only, never in the stream.
+	Credit credit;
+	// The key `credit` was read with: another key's is not said.
+	QString creditKey;
+	ui::Callout *creditCallout = nullptr;
+	QWidget *creditButtons = nullptr;
+	QPushButton *creditAdd = nullptr, *creditPremium = nullptr, *creditTalk = nullptr, *creditBilling = nullptr,
+		    *creditKeys = nullptr;
+	QTimer *creditPoll = nullptr;
+	// A button opened the Dashboard: read every few seconds until then
+	// (ms since the epoch; 0: not).
+	qint64 creditFastUntil = 0;
+	// The reads of GET /v1/billing, numbered as asked, and the last whose
+	// answer was taken (a balance, or that it may not be read): one that
+	// comes after a later read's is dropped.
+	quint64 creditAsked = 0, creditTaken = 0;
+	// A note about the credit shows before Start: read on with, as while
+	// captions run.
+	bool creditIdleNote = false;
+	// The note dismissed with its ✕, until the rule says another.
+	CreditText::Kind creditDismissed = CreditText::Kind::None;
+	// What is shown; how loud the warning was that OBS's window last asked
+	// attention for (0 none, 1 amber, 2 red); and the buttons under it.
+	CreditText creditShown;
+	int creditRank = 0, creditButtonsShown = -1;
+	// The box on OBS's window, were CREDIT_WARNING_EXTRA to ask for one.
+	QPointer<QWidget> creditBox;
+	void showCredit();
+	void scheduleCredit();
+	void followCreditButton(CreditText::Button button);
+	void creditAttention(const CreditText &t);
 	// The chosen audio track's level, idle (under Audio track) and live
 	// (in the live card): read while the dock is on screen and signed in.
 	TrackReader *trackReader = nullptr;
@@ -442,6 +511,11 @@ private:
 
 	// Show sample caption: a sample line in every VocalStack Captions
 	// source and on the preview, for a minute, to place the box for free.
+	// Beside it in the CAPTIONS heading, Style…: OBS's Properties for the
+	// source in the scene.
+	QWidget *stripHead = nullptr;
+	QToolButton *styleButton = nullptr;
+	void fitStrip();
 	QToolButton *sampleButton = nullptr;
 	ui::ElidedLabel *sampleNote;
 	bool sampleOn = false;

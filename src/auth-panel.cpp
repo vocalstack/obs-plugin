@@ -240,7 +240,8 @@ QWidget *AuthPanel::buildWorkspaces()
 	v->setContentsMargins(0, 0, 0, 0);
 	v->setSpacing(GAP_FIELD);
 	v->addWidget(ui::title(tr("Choose a workspace")));
-	v->addWidget(ui::muted(tr("OBS transcribes in the workspace you choose. You can change it later in Settings.")));
+	v->addWidget(ui::muted(tr("OBS transcribes in the workspace you choose. You can change it later from the "
+				  "workspace menu at the top of the dock.")));
 	workspaceRows = new QVBoxLayout;
 	workspaceRows->setSpacing(8);
 	v->addLayout(workspaceRows);

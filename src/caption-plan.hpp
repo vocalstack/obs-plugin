@@ -78,6 +78,33 @@ struct CaptionPlan {
 
 CaptionPlan plan_captions(const CcChoice &choice, const QString &spoken);
 
+// Where OBS streams to, as far as closed captions care: YouTube shows them
+// only once its own stream setting is changed, Twitch needs nothing.
+enum class StreamService { Other, YouTube, Twitch };
+// From the streaming service's settings (Settings → Stream): the name OBS
+// lists it by ("YouTube - RTMPS", "Twitch"), and its server's address,
+// which is all a custom server has. Other when neither says.
+StreamService stream_service(const QString &name, const QString &server);
+
+// The one line under Closed captions: what is wrong, the worst first;
+// else, once they are on, how viewers get them. Nothing while they are off.
+enum class CcNote {
+	None,
+	CantShow,     // the language chosen is one CC can't show: nothing is sent
+	Dropping,     // most letters sent lately were dropped (`dropping`)
+	DropsLetters, // CC drops some of the language's letters
+	NotStreaming, // on, but OBS isn't streaming: CC goes into the stream only
+	HowYouTube,   // on and sent to YouTube: its own setting, then the CC button
+	HowTwitch,    // on and sent to Twitch: the CC button
+	HowViewers,   // on and sent somewhere else, or nowhere known: both said
+};
+CcNote cc_note(const CcChoice &choice, const CaptionPlan &plan, bool dropping, bool streaming,
+	       StreamService service = StreamService::Other);
+// How viewers get them on `service`: the one of the three How notes it
+// asks for. The dock says it before OBS streams too (in place of
+// NotStreaming), so the line is as high then as while it streams.
+CcNote cc_how(StreamService service);
+
 // Which link the offer shares. A broadcast's link stays the same from
 // stream to stream, so it is offered whenever one is chosen; else the
 // transcription's share link, new each stream: the video player when Send

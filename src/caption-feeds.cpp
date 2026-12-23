@@ -34,8 +34,12 @@ public:
 		retry.setSingleShot(true);
 		connect(&retry, &QTimer::timeout, this, &CaptionFeed::open);
 		connect(&track, &CaptionTrack::caption, this,
+			[this](const QString &speaker, const QString &text, bool named, bool silence) {
+				emit caption(lang, speaker, text, named, silence);
+			});
+		connect(&track, &CaptionTrack::rewritten, this,
 			[this](const QString &speaker, const QString &text, bool named) {
-				emit caption(lang, speaker, text, named);
+				emit rewritten(lang, speaker, text, named);
 			});
 		connect(&socket, &WebSocket::opened, this, [this]() { retryMs = RETRY_MS; });
 		connect(&socket, &WebSocket::textMessage, this, [this](const QString &text) {
@@ -87,7 +91,8 @@ public:
 	}
 
 signals:
-	void caption(const QString &lang, const QString &speaker, const QString &text, bool named);
+	void caption(const QString &lang, const QString &speaker, const QString &text, bool named, bool silence);
+	void rewritten(const QString &lang, const QString &speaker, const QString &text, bool named);
 	void refused(const QString &lang);
 
 private:
@@ -127,6 +132,7 @@ void CaptionFeeds::acquire(const QString &lang)
 		return;
 	auto *feed = new CaptionFeed(api, lang, this);
 	connect(feed, &CaptionFeed::caption, this, &CaptionFeeds::caption);
+	connect(feed, &CaptionFeed::rewritten, this, &CaptionFeeds::rewritten);
 	connect(feed, &CaptionFeed::refused, this, &CaptionFeeds::refused);
 	feeds.insert(lang, feed);
 	if (!liveId.isEmpty())
@@ -143,7 +149,7 @@ void CaptionFeeds::release(const QString &lang)
 		feed->stop();
 		feed->deleteLater();
 	}
-	emit caption(lang, QString(), QString(), false);
+	emit caption(lang, QString(), QString(), false, false);
 }
 
 void CaptionFeeds::start(const QString &transcriptionId)

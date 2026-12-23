@@ -59,7 +59,7 @@ CutoffText cutoff_ended(int limitS, bool byPlan, const QString &plan, int upgrad
 		t.line1 = tr("Captions stopped at your plan's limit.");
 	else if (!byPlan)
 		t.line1 =
-			tr("Captions stopped at %1, the length set for this transcription.").arg(session_length(limitS));
+			tr("Captions stopped at %1, the length set for this session.").arg(session_length(limitS));
 	else if (!plan.isEmpty())
 		t.line1 =
 			tr("Captions stopped at %1, the longest live session on %2.").arg(session_length(limitS), plan);

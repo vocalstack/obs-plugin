@@ -18,7 +18,7 @@ class TranscriptPanel : public QWidget {
 public:
 	explicit TranscriptPanel(QWidget *parent = nullptr);
 
-	// Shown, floated off OBS's window and raised: the live card's Pop out.
+	// Shown, floated off OBS's window and raised: the dock's Transcript ↗.
 	void popOut();
 
 public slots:

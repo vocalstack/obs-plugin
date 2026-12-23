@@ -94,6 +94,8 @@ target_sources(
     src/suspension.hpp
     src/cutoff.cpp
     src/cutoff.hpp
+    src/credit.cpp
+    src/credit.hpp
     src/silence.cpp
     src/silence.hpp
     src/cc608.cpp
@@ -122,6 +124,10 @@ target_sources(
     src/warm-ping.hpp
     src/updater.cpp
     src/updater.hpp
+    src/viewers-get.cpp
+    src/viewers-get.hpp
+    src/viewers-line.cpp
+    src/viewers-line.hpp
     src/websocket.cpp
     src/websocket.hpp
     src/workspace.cpp

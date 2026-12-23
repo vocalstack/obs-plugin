@@ -44,11 +44,13 @@ QString toneRgb(const ui::Theme &t, const QString &tone)
 class StartPanel::Well : public QFrame {
 public:
 	explicit Well(QWidget *parent) : QFrame(parent) { setFixedHeight(ui::CONTROL_H); }
-	void setTone(const QString &t)
+	// `loud`: a fuller tint, for a warning that must be seen at a glance.
+	void setTone(const QString &t, bool loud = false)
 	{
-		if (t == tone)
+		if (t == tone && loud == strong)
 			return;
 		tone = t;
+		strong = loud;
 		update();
 	}
 
@@ -60,31 +62,36 @@ protected:
 		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
 		p.setPen(Qt::NoPen);
-		p.setBrush(quiet ? rgba(t.fgRgb, t.dark ? 13 : 10) : rgba(toneRgb(t, tone), t.dark ? 34 : 24));
+		const int tint = strong ? (t.dark ? 72 : 52) : (t.dark ? 34 : 24);
+		p.setBrush(quiet ? rgba(t.fgRgb, t.dark ? 13 : 10) : rgba(toneRgb(t, tone), tint));
 		const QRectF r = rect();
 		p.drawRoundedRect(r, r.height() / 2, r.height() / 2);
 	}
 
 private:
 	QString tone = QStringLiteral("brand");
+	bool strong = false;
 };
 
-// "Start with OBS", as a small switch and its words, at text size: a
-// setting of the row above it, not a control of the page's weight.
+// "Start with stream or recording", as a small switch and its words, at
+// text size: a setting of the row under it, not a control of the page's
+// weight. Where the dock is too narrow for the words they are `brief`
+// ("Start with OBS"), so they never set the dock's width; the tooltip says
+// the rest either way.
 class StartPanel::ModeSwitch : public QAbstractButton {
 public:
-	explicit ModeSwitch(const QString &text, QWidget *parent) : QAbstractButton(parent)
+	ModeSwitch(const QString &words, const QString &fewer, QWidget *parent)
+		: QAbstractButton(parent),
+		  brief(fewer)
 	{
-		setText(text);
+		setText(words);
 		setCheckable(true);
 		setCursor(Qt::PointingHandCursor);
 		setFocusPolicy(Qt::TabFocus);
-		setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+		setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
 	}
-	QSize sizeHint() const override
-	{
-		return QSize(TRACK_W + GAP + fontMetrics().horizontalAdvance(text()) + 4, HEIGHT);
-	}
+	QSize sizeHint() const override { return QSize(widthOf(text()), HEIGHT); }
+	QSize minimumSizeHint() const override { return QSize(widthOf(brief), HEIGHT); }
 	static constexpr int HEIGHT = 20, TRACK_W = 26, TRACK_H = 16, GAP = 8;
 
 protected:
@@ -103,7 +110,10 @@ protected:
 		const ui::Theme t = ui::Theme::of(this);
 		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
-		const QRectF track(0.5, (height() - TRACK_H) / 2.0, TRACK_W, TRACK_H);
+		// The switch and its words end at the right edge, whichever words fit.
+		const QString &words = width() >= widthOf(text()) ? text() : brief;
+		const int left = qMax(0, width() - widthOf(words));
+		const QRectF track(left + 0.5, (height() - TRACK_H) / 2.0, TRACK_W, TRACK_H);
 		const qreal r = TRACK_H / 2.0;
 		// On: the chosen blue of the page's switches; off, a grey track.
 		QColor on(t.dark ? QStringLiteral("#6aaee6") : t.primary);
@@ -124,11 +134,13 @@ protected:
 		// The words: muted, the text colour under the pointer.
 		p.setPen(hovered ? palette().text().color() : QColor(t.muted));
 		p.setFont(font());
-		p.drawText(QRectF(TRACK_W + GAP, 0, width() - TRACK_W - GAP, height()), Qt::AlignVCenter | Qt::AlignLeft,
-			   text());
+		p.drawText(QRectF(left + TRACK_W + GAP, 0, width() - left - TRACK_W - GAP, height()),
+			   Qt::AlignVCenter | Qt::AlignLeft, words);
 	}
 
 private:
+	int widthOf(const QString &words) const { return TRACK_W + GAP + fontMetrics().horizontalAdvance(words) + 4; }
+	QString brief;
 	bool hovered = false;
 };
 
@@ -219,7 +231,7 @@ StartPanel::StartPanel(QWidget *parent) : QWidget(parent)
 	v->setSpacing(0);
 
 	// The row: Start, or the well.
-	startButton = new QPushButton(tr("Start transcribing"));
+	startButton = new QPushButton(tr("Start captions"));
 	startButton->setProperty("role", "primary");
 	startButton->setCursor(Qt::PointingHandCursor);
 	connect(startButton, &QPushButton::clicked, this, &StartPanel::startClicked);
@@ -243,9 +255,10 @@ StartPanel::StartPanel(QWidget *parent) : QWidget(parent)
 	// Waiting: Start now, as a link (text, not a second button). Running:
 	// Stop, the one solid button in the well.
 	startNow = ui::linkButton(tr("Start now"), well);
-	startNow->setToolTip(tr("Start transcribing without waiting for OBS"));
-	// Starting by hand is choosing manual: Start with OBS is turned off, so
-	// OBS stopping doesn't end what was started here (Alex, 2026-12-07).
+	startNow->setToolTip(tr("Start captions without waiting for OBS"));
+	// Starting by hand is choosing manual: Start with stream or recording is
+	// turned off, so OBS stopping doesn't end what was started here (Alex,
+	// 2026-12-07).
 	connect(startNow, &QToolButton::clicked, this, [this]() {
 		if (following) {
 			following = false;
@@ -257,7 +270,7 @@ StartPanel::StartPanel(QWidget *parent) : QWidget(parent)
 	stopButton = new QPushButton(QStringLiteral("■  ") + tr("Stop"), well);
 	stopButton->setProperty("role", "pillstop");
 	stopButton->setCursor(Qt::PointingHandCursor);
-	stopButton->setToolTip(tr("Stop transcribing"));
+	stopButton->setToolTip(tr("Stop captions"));
 	connect(stopButton, &QPushButton::clicked, this, &StartPanel::stopClicked);
 	wh->addWidget(beacon, 0, Qt::AlignVCenter);
 	wh->addWidget(title, 0, Qt::AlignVCenter);
@@ -268,9 +281,11 @@ StartPanel::StartPanel(QWidget *parent) : QWidget(parent)
 	well->installEventFilter(this);
 	v->addWidget(well);
 
-	// Above the row, at its top right and at text size: how it starts.
-	mode = new ModeSwitch(tr("Start with OBS"), this);
-	mode->setToolTip(tr("Start and stop transcribing when OBS starts and stops streaming or recording"));
+	// Above the row, at its top right and at text size: how it starts. Both
+	// of OBS's outputs are named, as either one starts it; in a narrow dock,
+	// OBS alone.
+	mode = new ModeSwitch(tr("Start with stream or recording"), tr("Start with OBS"), this);
+	mode->setToolTip(tr("Starts and stops captions when OBS starts and stops streaming or recording"));
 	mode->setChecked(true);
 	connect(mode, &QAbstractButton::clicked, this, [this](bool on) {
 		if (on == following)
@@ -332,6 +347,22 @@ void StartPanel::setLive(const char *lvl, long long s)
 	refresh();
 }
 
+void StartPanel::setAlert(const char *tone)
+{
+	if (alert == QLatin1String(tone))
+		return;
+	alert = QString::fromLatin1(tone);
+	refresh();
+}
+
+void StartPanel::addUnderRow(QWidget *w)
+{
+	auto *v = static_cast<QVBoxLayout *>(layout());
+	const int at = v->indexOf(notesBox);
+	v->insertSpacing(at, 8);
+	v->insertWidget(at + 1, w);
+}
+
 void StartPanel::addNote(QWidget *w)
 {
 	notes->addWidget(w);
@@ -359,26 +390,74 @@ void StartPanel::syncNotes()
 	notesBox->setVisible(any);
 }
 
-static void setRoleTone(QWidget *w, const char *role, const QString &tone)
+// `tint`: a colour over the tone's own ("warn", "error"), which leaves the
+// tone's weight and spacing as they are; empty for none.
+static void setRoleTone(QWidget *w, const char *role, const QString &tone, const QString &tint)
 {
-	if (w->property("role").toString() == QLatin1String(role) && w->property("tone").toString() == tone)
+	if (w->property("role").toString() == QLatin1String(role) && w->property("tone").toString() == tone &&
+	    w->property("tint").toString() == tint)
 		return;
 	w->setProperty("role", role);
 	w->setProperty("tone", tone);
+	w->setProperty("tint", tint);
 	ui::repolish(w);
 }
 
+// The row's words in full where the well has room for them beside what
+// shares it (Start now; the clock and Stop), else a shorter form, and none
+// at all where even that would be cut: the beacon still says it, and the
+// row says the words on hover.
 void StartPanel::fitTitle()
 {
-	if (startview::view(following, phase, obsBusy, blocked).stage != Stage::Waiting)
-		return;
-	const QString full = tr("Waiting for OBS to go live"), brief = tr("Waiting for OBS");
-	const QMargins m = well->layout()->contentsMargins();
-	const int room = well->width() - m.left() - m.right() - beacon->width() - startNow->sizeHint().width() - 2 * 8;
+	const Stage stage = startview::view(following, phase, obsBusy, blocked).stage;
+	QStringList forms;
+	// Measured as the stylesheet draws them at their widest (running: bold
+	// and spaced), so a change of tone never changes the form.
 	QFont f = title->font();
-	const QString text = QFontMetrics(f).horizontalAdvance(full) <= room ? full : brief;
+	f.setWeight(QFont::Normal);
+	const QMargins m = well->layout()->contentsMargins();
+	const int gap = well->layout()->spacing();
+	int room = well->width() - m.left() - m.right() - beacon->width() - gap;
+	switch (stage) {
+	case Stage::StartButton:
+		return;
+	case Stage::Waiting:
+		forms = {tr("Waiting for OBS to stream or record"), tr("Waiting for OBS"), tr("Waiting")};
+		room -= startNow->sizeHint().width() + gap;
+		break;
+	case Stage::Connecting:
+		forms = {tr("Connecting…")};
+		f.setWeight(QFont::DemiBold);
+		room -= stopButton->sizeHint().width() + gap;
+		break;
+	case Stage::Live:
+		forms = {tr("CAPTIONING"), tr("ON")};
+		f.setWeight(QFont::Bold);
+		f.setLetterSpacing(QFont::AbsoluteSpacing, 1);
+		room -= stopButton->sizeHint().width() + gap;
+		if (secs >= 0) {
+			QFont cf = clockLabel->font();
+			cf.setWeight(QFont::DemiBold); // as the stylesheet draws it
+			room -= QFontMetrics(cf).horizontalAdvance(clockLabel->text()) + 2 + gap;
+		}
+		break;
+	case Stage::Stopping:
+		forms = {tr("Stopping…")};
+		break;
+	}
+	// A pixel to spare: a label a hair too narrow clips its last letter.
+	QString text;
+	for (const QString &form : forms)
+		if (QFontMetrics(f).horizontalAdvance(form) + 2 <= room) {
+			text = form;
+			break;
+		}
 	if (title->text() != text)
 		title->setText(text);
+	title->setVisible(!text.isEmpty());
+	// Running, the short form's own long one is its sentence case.
+	const QString whole = stage == Stage::Live ? tr("Captioning") : forms.first();
+	well->setToolTip(text == forms.first() ? QString() : whole);
 }
 
 void StartPanel::refresh()
@@ -390,22 +469,38 @@ void StartPanel::refresh()
 		mode->setChecked(following);
 	}
 
+	// What goes is hidden before what comes is shown: showing a widget
+	// lays the dock out at once, with everything that still shows, and
+	// Start now beside Stop and the clock for that moment made it wider.
 	const bool button = view.stage == Stage::StartButton;
-	startButton->setVisible(button);
+	const struct {
+		QWidget *part;
+		bool shown;
+	} parts[] = {{startNow, view.stage == Stage::Waiting},
+		     {stopButton, view.stage == Stage::Connecting || view.stage == Stage::Live},
+		     {clockLabel, view.stage == Stage::Live && secs >= 0},
+		     {startButton, button},
+		     {well, !button}};
+	for (const auto &p : parts)
+		if (!p.shown)
+			p.part->hide();
+	for (const auto &p : parts)
+		if (p.shown)
+			p.part->show();
 	startButton->setEnabled(view.startEnabled);
 	// No line under the row (Alex, 2026-12-07): the switch's tooltip says
-	// what With OBS does; OBS already live is said on Start's.
+	// what it does; OBS already streaming or recording is said on Start's.
 	startButton->setToolTip(blocked		    ? blockedWhy
-				: view.obsAlreadyOn ? tr("OBS is already live or recording: start here. Next time "
-							 "it starts by itself.")
+				: view.obsAlreadyOn ? tr("OBS is already streaming or recording: start here. Next "
+							 "time captions start by themselves.")
 						    : QString());
-	well->setVisible(!button);
 
 	using Mark = Beacon::Mark;
 	QString tone = QStringLiteral("brand");
-	startNow->setVisible(view.stage == Stage::Waiting);
-	stopButton->setVisible(view.stage == Stage::Connecting || view.stage == Stage::Live);
-	clockLabel->setVisible(view.stage == Stage::Live && secs >= 0);
+	// The tone the words are drawn in, where a warning colours the row.
+	QString wordsTone;
+	// What the row says, whichever form fitTitle shows.
+	QString said;
 	switch (view.stage) {
 	case Stage::StartButton:
 		beacon->set(tone, Mark::Dot);
@@ -413,31 +508,41 @@ void StartPanel::refresh()
 	case Stage::Waiting:
 		beacon->set(tone, Mark::Pulse);
 		startNow->setEnabled(view.startEnabled);
-		startNow->setToolTip(blocked ? blockedWhy : tr("Start transcribing without waiting for OBS"));
-		title->setText(tr("Waiting for OBS to go live"));
-		fitTitle();
+		startNow->setToolTip(blocked ? blockedWhy : tr("Start captions without waiting for OBS"));
+		said = tr("Waiting for OBS to stream or record");
 		break;
 	case Stage::Connecting:
 		tone = QStringLiteral("warn");
 		beacon->set(tone, Mark::Spin);
-		title->setText(tr("Connecting…"));
+		said = tr("Connecting…");
 		break;
 	case Stage::Live:
 		tone = level == "error" ? QStringLiteral("error") : level == "warn" ? QStringLiteral("warn")
 										    : QStringLiteral("live");
+		// A warning's colour over it, never a lesser one than its own (an
+		// error stays red under an amber warning). The words keep their
+		// level's weight and spacing, so nothing in the row moves.
+		wordsTone = tone;
+		if (alert == "error")
+			tone = QStringLiteral("error");
+		else if (!alert.isEmpty() && tone != "error")
+			tone = QStringLiteral("warn");
 		beacon->set(tone, tone == "live" ? Mark::Pulse : Mark::Dot);
-		title->setText(tr("LIVE"));
+		said = tr("Captioning");
 		clockLabel->setText(QString::fromStdString(startview::clock(secs)));
 		break;
 	case Stage::Stopping:
 		tone = QStringLiteral("neutral");
 		beacon->set(tone, Mark::Spin);
-		title->setText(tr("Stopping…"));
+		said = tr("Stopping…");
 		break;
 	}
-	well->setTone(tone);
+	well->setTone(tone, view.stage == Stage::Live && !alert.isEmpty());
 	stopButton->setEnabled(view.stopEnabled);
-	setRoleTone(title, "pilltitle", tone);
-	well->setAccessibleName(title->text() + (clockLabel->isVisibleTo(well) ? QStringLiteral(" ") + clockLabel->text()
-									       : QString()));
+	if (wordsTone.isEmpty())
+		wordsTone = tone;
+	setRoleTone(title, "pilltitle", wordsTone, tone == wordsTone ? QString() : tone);
+	fitTitle();
+	well->setAccessibleName(said + (clockLabel->isVisibleTo(well) ? QStringLiteral(" ") + clockLabel->text()
+								      : QString()));
 }

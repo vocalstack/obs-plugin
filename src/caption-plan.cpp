@@ -123,6 +123,50 @@ CaptionPlan plan_captions(const CcChoice &choice, const QString &spoken)
 	return p;
 }
 
+StreamService stream_service(const QString &name, const QString &server)
+{
+	// The server's host, with or without a scheme before it: what stands
+	// before the first slash, less a login and a port.
+	QString host = server.trimmed().toLower();
+	const int scheme = int(host.indexOf(QLatin1String("://")));
+	if (scheme >= 0)
+		host.remove(0, scheme + 3);
+	host = host.section(QLatin1Char('/'), 0, 0).section(QLatin1Char('@'), -1).section(QLatin1Char(':'), 0, 0);
+	// The domain itself or a host under it ("a.rtmp.youtube.com"), not a
+	// name that only ends alike.
+	auto on = [&host](const char *domain) {
+		return host == QLatin1String(domain) || host.endsWith(QLatin1Char('.') + QLatin1String(domain));
+	};
+	if (name.contains(QLatin1String("youtube"), Qt::CaseInsensitive) || on("youtube.com"))
+		return StreamService::YouTube;
+	if (name.contains(QLatin1String("twitch"), Qt::CaseInsensitive) || on("twitch.tv"))
+		return StreamService::Twitch;
+	return StreamService::Other;
+}
+
+CcNote cc_note(const CcChoice &choice, const CaptionPlan &plan, bool dropping, bool streaming,
+	       StreamService service)
+{
+	if (choice.off())
+		return CcNote::None;
+	if (!plan.cc)
+		return CcNote::CantShow;
+	if (dropping)
+		return CcNote::Dropping;
+	if (!plan.dropsLetters.isEmpty())
+		return CcNote::DropsLetters;
+	if (!streaming)
+		return CcNote::NotStreaming;
+	return cc_how(service);
+}
+
+CcNote cc_how(StreamService service)
+{
+	return service == StreamService::YouTube  ? CcNote::HowYouTube
+	       : service == StreamService::Twitch ? CcNote::HowTwitch
+						  : CcNote::HowViewers;
+}
+
 StreamLink stream_link_kind(bool broadcastChosen, bool sendVideo)
 {
 	if (broadcastChosen)

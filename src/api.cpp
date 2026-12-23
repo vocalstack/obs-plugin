@@ -37,6 +37,16 @@ void Api::get(const QString &path, Done done)
 	send(std::move(r), std::move(done));
 }
 
+void Api::getWithin(const QString &path, int timeoutMs, Done done)
+{
+	Request r;
+	r.method = "GET";
+	r.url = api + path;
+	r.timeoutMs = timeoutMs;
+	r.retried = true; // not again after a 429 or 503 either
+	send(std::move(r), std::move(done));
+}
+
 // At most this many pages: a cursor that never ends is not followed forever.
 static const int PAGES_MAX = 50;
 

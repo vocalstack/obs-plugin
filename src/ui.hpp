@@ -105,6 +105,9 @@ class Segmented : public QFrame {
 
 public:
 	explicit Segmented(QWidget *parent = nullptr);
+	// Less room around each option's words, where three must fit a narrow
+	// panel. Before the options are added.
+	void setDense(bool on);
 	void addOption(const QString &label, const QVariant &value, const QString &tip = QString());
 	QVariant value() const;
 	void setValue(const QVariant &value);
@@ -188,13 +191,13 @@ private:
 	QVariantAnimation *spin;
 };
 
-// A small round (i) beside a heading, named "How <title> works": what it
-// opens is the page's, on clicked (or Space/Enter).
+// A small round (i) beside a heading, named for what it opens ("How
+// captions work"): that is the page's, on clicked (or Space/Enter).
 class InfoButton : public QAbstractButton {
 	Q_OBJECT
 
 public:
-	explicit InfoButton(const QString &title, QWidget *parent = nullptr);
+	explicit InfoButton(const QString &name, QWidget *parent = nullptr);
 	QSize sizeHint() const override;
 
 protected:
@@ -393,9 +396,10 @@ signals:
 	void aboutToShowPopup();
 };
 
-// The spoken language as the dashboard shows it: a pill with the translate
-// mark, the language's flag (a globe for Auto detect) and its code, and a
-// chevron; the list of languages opens from it.
+// A language as a pill: a mark (the translate mark, CC, LINK), the
+// language's flag (a globe for Auto detect) and its code, or what
+// setSentence says in full, and a chevron; the list of languages, or a
+// picker, opens from it.
 class LanguageChip : public ReloadingCombo {
 	Q_OBJECT
 
@@ -417,8 +421,9 @@ public:
 		// fit, then "+n".
 		QList<QPair<QString, QString>> several;
 		// The badge: in colour while something goes there, else grey;
-		// solid, or an outline.
-		bool lit = true, outline = false;
+		// solid, or an outline. No badge: the mark plain, as a chip
+		// without a sentence has it (a choice that is never off).
+		bool lit = true, outline = false, badge = true;
 		// The tail in the warning colour (a problem with the choice).
 		bool warnTail = false;
 	};

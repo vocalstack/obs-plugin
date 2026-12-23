@@ -117,7 +117,7 @@ int main()
 	eq(c.live(0).line1, "Captions stop in 10 min");
 	eq(c.live(0).line2, "");
 	yes("chosen length: no button", c.live(0).button == CutoffText::Button::None);
-	eq(c.ended(0).line1, "Captions stopped at 90 minutes, the length set for this transcription.");
+	eq(c.ended(0).line1, "Captions stopped at 90 minutes, the length set for this session.");
 	yes("chosen length ended: no button", c.ended(0).button == CutoffText::Button::None);
 
 	// Cut with no warning seen (joined after it): the length from settings.

@@ -77,6 +77,16 @@ clang++ -std=c++17 -fPIC -Isrc -F"$QT" -I"$QT/QtCore.framework/Headers" -F"$OBS"
 "$OUT/captions-strip-test"
 clang++ -std=c++17 tests/language-grid-test.cpp src/language-grid.cpp -o "$OUT/language-grid-test"
 "$OUT/language-grid-test"
+clang++ -std=c++17 -fPIC -F"$QT" -I"$QT/QtCore.framework/Headers" -F"$OBS" -framework QtCore -Wl,-rpath,"$OBS" \
+	tests/viewers-get-test.cpp src/viewers-get.cpp -o "$OUT/viewers-get-test"
+"$OUT/viewers-get-test"
+clang++ -std=c++17 -fPIC -F"$QT" -I"$QT/QtCore.framework/Headers" -F"$OBS" -framework QtCore -Wl,-rpath,"$OBS" \
+	tests/credit-test.cpp src/credit.cpp -o "$OUT/credit-test"
+"$OUT/credit-test"
+"$MOC" -I src src/caption-track.hpp -o "$OUT/moc_caption-track.cpp"
+clang++ -std=c++17 -fPIC -Isrc -F"$QT" -I"$QT/QtCore.framework/Headers" -F"$OBS" -framework QtCore -Wl,-rpath,"$OBS" \
+	tests/caption-track-test.cpp src/caption-track.cpp "$OUT/moc_caption-track.cpp" -o "$OUT/caption-track-test"
+"$OUT/caption-track-test"
 
 for header in api session vocalstack-output websocket caption-track caption-feeds; do
 	"$MOC" -I src "src/$header.hpp" -o "$OUT/session-$header.cpp"

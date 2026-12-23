@@ -31,6 +31,9 @@ public:
 	QString key() const { return apiKey; }
 
 	void get(const QString &path, Done done);
+	// A GET whose answer is only worth having soon: it fails after
+	// `timeoutMs`, and is never sent a second time.
+	void getWithin(const QString &path, int timeoutMs, Done done);
 	// A list read to its end: the pages `nextCursor` names are read too
 	// and their `field` arrays joined, answered as one { field: [...] }.
 	void getAll(const QString &path, const QString &field, Done done);

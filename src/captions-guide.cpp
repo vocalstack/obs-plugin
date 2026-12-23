@@ -74,12 +74,12 @@ public:
 		c.diagram.cloud = tr("VocalStack");
 		c.diagram.phone = tr("Phones and browsers");
 		c.diagram.audio = tr("audio");
-		c.diagram.link = tr("Link");
+		c.diagram.link = tr("Viewer link");
 		c.diagram.cc = tr("CC");
 		c.diagram.description =
-			tr("On video goes into your live stream and recording. CC goes into the live stream only. "
-			   "My preview stays on your screen. VocalStack sends captions and translations to phones and "
-			   "browsers through your link.");
+			tr("On video goes into your live stream and recording. Closed captions go into the live "
+			   "stream only. My preview stays on your screen. VocalStack sends captions and translations "
+			   "to phones and browsers through your viewer link.");
 
 		c.columns.stream = tr("Live stream");
 		c.columns.recording = tr("Recording");
@@ -91,14 +91,14 @@ public:
 		c.onVideo.body = tr("Captions drawn into your picture. Everyone sees them, recordings included.");
 		c.onVideo.stream = c.onVideo.recording = true;
 
-		c.cc.name = tr("CC button");
-		c.cc.body = tr("Viewers turn captions on in the YouTube or Twitch player. One language.");
-		c.cc.note = tr("Some languages can't go on CC. Share a link for those.");
+		c.cc.name = tr("Closed captions (CC)");
+		c.cc.body = tr("Viewers turn them on with the CC button of the YouTube or Twitch player. One language.");
+		c.cc.note = tr("Closed captions can't show some languages. Use On video or the viewer link for those.");
 		c.cc.stream = c.cc.chooses = true;
 
-		c.link.name = tr("Link");
-		c.link.body = tr("A page viewers open on any phone or browser. They pick one of up to 10 languages, "
-				 "then read along or listen in your own voice.");
+		c.link.name = tr("Viewer link");
+		c.link.body = tr("A page viewers open from a link or QR code, on any phone or browser. They pick one "
+				 "of up to 10 languages, then read along or listen in your own voice.");
 		c.link.note = tr("A broadcast's link never changes.");
 		c.link.chooses = true;
 
@@ -133,8 +133,8 @@ public:
 				 "your panels or your video description.");
 		c.live.name = tr("Every stream");
 		c.live.headline = tr("Live whenever you are");
-		c.live.body = tr("Each time you start transcribing with the broadcast chosen, that same link shows your "
-				 "live captions. Listeners choose their language there.");
+		c.live.body = tr("Each time you start captions with the broadcast chosen, that same link shows your "
+				 "live captions. Viewers choose their language there.");
 		c.without.name = tr("Without a broadcast");
 		c.without.headline = tr("A new link each stream");
 		c.without.body = tr("Each stream gets its own link, so you share a new one every time. Choose or make a "
@@ -856,6 +856,7 @@ QWidget *Guide::table(const CaptionsGuideCopy &t, bool narrow)
 		QFont nf = name->font();
 		nf.setWeight(QFont::DemiBold);
 		name->setFont(nf);
+		name->setWordWrap(true); // "Closed captions (CC)", in the narrow panel
 		name->setStyleSheet(QStringLiteral("color: %1;").arg(row.col.name()));
 		v->addWidget(name);
 		auto *body = new QLabel(row.k.body);
