@@ -45,7 +45,9 @@ private:
 	QWidget *buildTerms();
 	QWidget *buildWorkspaces();
 	void setPane(Pane p);
-	void setBusy(bool on, QPushButton *button = nullptr, const QString &busyText = QString());
+	// `busyBrief`: the same in fewer words, for a narrow dock.
+	void setBusy(bool on, QPushButton *button = nullptr, const QString &busyText = QString(),
+		     const QString &busyBrief = QString());
 	void say(const QString &text, const char *level);
 	void submitSignIn();
 	void submitCreate();
@@ -70,4 +72,5 @@ private:
 	QLabel *status;
 	QPushButton *busyButton = nullptr;
 	QString busyRestore;
+	QStringList busyForms;
 };

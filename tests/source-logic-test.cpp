@@ -103,6 +103,58 @@ int main()
 			&top);
 		check("  no second copy added", top == 1, true);
 	}
+	// Hidden again where it is: its own eye off, its group's left on.
+	check("hide: the item in its group", hide_captions_in_scene(mainSrc), true);
+	check("  hidden, still held, its group's eye on",
+	      !scene_shows_captions(mainSrc) && scene_holds_captions(mainSrc) && obs_sceneitem_visible(group) &&
+		      !obs_sceneitem_visible(inGroup),
+	      true);
+	check("hide, none shown", hide_captions_in_scene(mainSrc), false);
+	check("  and shown again", show_captions_in_scene(mainSrc) && scene_shows_captions(mainSrc), true);
+	{
+		// Two of them shown: both hidden.
+		obs_sceneitem_t *second = obs_scene_add(main, cap);
+		check("hide: every one shown",
+		      hide_captions_in_scene(mainSrc) && !scene_shows_captions(mainSrc) && !obs_sceneitem_visible(second) &&
+			      !obs_sceneitem_visible(inGroup),
+		      true);
+		obs_sceneitem_remove(second);
+	}
+	{
+		// Two of them, one hidden by the person: the switch hides the other, and shows that one again, not both.
+		obs_sceneitem_set_visible(inGroup, true);
+		obs_sceneitem_t *own = obs_scene_add(main, cap);
+		obs_sceneitem_set_visible(own, false);
+		std::vector<SceneItemRef> hidden;
+		check("hide, told which", hide_captions_in_scene(mainSrc, &hidden) && hidden.size() == 1, true);
+		check("  the one in its group, by the group that holds it",
+		      !hidden.empty() && hidden[0].id == obs_sceneitem_get_id(inGroup) && !hidden[0].holder.empty(), true);
+		check("show again: the one the switch hid", show_caption_items_in_scene(mainSrc, hidden) == 1, true);
+		check("  shown, the one the person hid left hidden",
+		      scene_shows_captions(mainSrc) && obs_sceneitem_visible(inGroup) && !obs_sceneitem_visible(own), true);
+		// Both shown, both hidden by the switch, both back.
+		obs_sceneitem_set_visible(own, true);
+		hidden.clear();
+		check("hide two, told both", hide_captions_in_scene(mainSrc, &hidden) && hidden.size() == 2, true);
+		check("show again: both", show_caption_items_in_scene(mainSrc, hidden) == 2, true);
+		check("  both shown", obs_sceneitem_visible(inGroup) && obs_sceneitem_visible(own), true);
+		// Its group hidden since: shown with the group around it.
+		hidden.clear();
+		hide_captions_in_scene(mainSrc, &hidden);
+		obs_sceneitem_set_visible(group, false);
+		check("show again, its group hidden since: the group too",
+		      show_caption_items_in_scene(mainSrc, hidden) == 2 && obs_sceneitem_visible(group) && obs_sceneitem_visible(inGroup), true);
+		// One of them removed since: the other still comes back; none left of them: nothing.
+		hidden.clear();
+		hide_captions_in_scene(mainSrc, &hidden);
+		obs_sceneitem_remove(own);
+		check("show again, one removed since: the other", show_caption_items_in_scene(mainSrc, hidden) == 1, true);
+		check("show again, none remembered", show_caption_items_in_scene(mainSrc, {}) == 0, true);
+		std::vector<SceneItemRef> gone{SceneItemRef{"no-such-scene", 12345}};
+		check("show again, remembered ones all gone: none", show_caption_items_in_scene(mainSrc, gone) == 0, true);
+		check("show again, a null scene", show_caption_items_in_scene(nullptr, hidden) == 0, true);
+	}
+	check("hide, a null scene", hide_captions_in_scene(nullptr), false);
 	obs_sceneitem_remove(group);
 	check("show, none in the scene", show_captions_in_scene(mainSrc), false);
 

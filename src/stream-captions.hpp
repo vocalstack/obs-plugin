@@ -48,8 +48,9 @@ private:
 	bool enabled = false;
 	QString lang;
 	QTimer tick;
-	// What should be on screen, and what was last sent.
-	QString pending, sent;
+	// What should be on screen, the last of it looked at, and what was
+	// last sent (a blank in place of a caption CC cannot show).
+	QString pending, looked, sent;
 	QString lastSpeaker;
 	CcDropWatch watch;
 };

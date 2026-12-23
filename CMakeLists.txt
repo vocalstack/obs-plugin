@@ -124,10 +124,6 @@ target_sources(
     src/warm-ping.hpp
     src/updater.cpp
     src/updater.hpp
-    src/viewers-get.cpp
-    src/viewers-get.hpp
-    src/viewers-line.cpp
-    src/viewers-line.hpp
     src/websocket.cpp
     src/websocket.hpp
     src/workspace.cpp

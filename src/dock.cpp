@@ -22,8 +22,6 @@
 #include "start-panel.hpp"
 #include "ui.hpp"
 #include "updater.hpp"
-#include "viewers-get.hpp"
-#include "viewers-line.hpp"
 #include "warm-ping.hpp"
 #include "saved-workspaces.hpp"
 
@@ -58,6 +56,7 @@
 #include <QPixmap>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
@@ -83,8 +82,9 @@ using ui::GAP_SECTION;
 static constexpr int MAIN_SECTION_GAP = 28;
 // Inside an INPUT or OUTPUT panel: its padding, and the gap between its fields.
 static constexpr int PANEL_PAD = 14, PANEL_FIELD_GAP = 20;
-// In the CAPTIONS strip's rows: between a name and its control.
-static constexpr int STRIP_GAP = 12;
+// More options' panel: its padding at the sides, and in a dock too narrow
+// for what it holds with that.
+static constexpr int MORE_PAD = 12, MORE_PAD_NARROW = 8;
 
 // INPUT, OUTPUT: a bordered panel, its name at the top, holding fields.
 // Returns the panel; `body` is where its fields go.
@@ -104,6 +104,20 @@ static QFrame *section_panel(const QString &title, QVBoxLayout *&body)
 	pv->addWidget(name);
 	body = pv;
 	return panel;
+}
+
+// A panel's name with an (i) beside it: the guide to what the panel holds.
+static void heading_info(QVBoxLayout *body, ui::InfoButton *info)
+{
+	QWidget *title = body->itemAt(0)->widget();
+	body->removeWidget(title);
+	auto *head = new QHBoxLayout;
+	head->setContentsMargins(0, 0, 0, 0);
+	head->setSpacing(6);
+	head->addWidget(title);
+	head->addWidget(info, 0, Qt::AlignVCenter);
+	head->addStretch(1);
+	body->insertLayout(0, head);
 }
 // Sign in and create an account in the dock (AuthPanel), on since the
 // app sign-in API took "VocalStack for OBS" in production
@@ -128,8 +142,6 @@ static const char *PLUGIN_PAGE = "https://vocalstack.com/obs-studio-transcriptio
 // Items of the broadcast list that are not broadcasts.
 static const char *NEW_BROADCAST = "__new__";
 static const char *LOADING = "__loading__";
-// The Link row's choice of link: this stream's own.
-static const char *STREAM_LINK = "__stream__";
 // The stream captions list's first item.
 // The list is asked for again when it opens, at most this often.
 static const qint64 BROADCASTS_FRESH_MS = 10000;
@@ -180,40 +192,69 @@ static void set_speakers(ui::Segmented *pills, const QString &value)
 	pills->setValue(known ? value : QStringLiteral("off"));
 }
 
-// Translate to's tooltip: what it sets, and what has a language of its own.
+// On video's Translate, on hover: what it sets.
 static QString translate_tip()
 {
-	return QObject::tr("Translates the captions on your video and in My preview. Closed captions and the viewer "
-			   "link have their own languages.");
+	return QObject::tr("Translates the captions on your video and in My preview.");
 }
 
-// A page that scrolls when the dock is short.
-// A page that keeps its width whether or not it scrolls: with no
-// scrollbar, an empty gutter as wide as one, so the scrollbar appearing
-// (More options opened, a long note) moves nothing sideways.
+// A page that scrolls when the dock is short, and is as wide whether or not
+// it does: the scroll bar has a gutter of its own at the right, there with
+// or without the bar, so the bar appearing (More options opened, a long
+// note) moves nothing sideways. The area's own bar is never shown; one that
+// follows it stands in the gutter. The page's width never goes by its
+// height, then: with a page whose height goes by its width (words that
+// wrap, rows that fold in a narrow dock), a bar that took room from the page
+// as it came could make it come and go without end.
 namespace {
 class GutterScrollArea : public QScrollArea {
 public:
-	GutterScrollArea()
+	GutterScrollArea() : bar(new QScrollBar(Qt::Vertical, this))
 	{
-		connect(verticalScrollBar(), &QScrollBar::rangeChanged, this, [this](int, int) { fit(); });
+		setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+		QScrollBar *own = verticalScrollBar();
+		connect(own, &QScrollBar::rangeChanged, this, [this](int, int) { follow(); });
+		connect(own, &QScrollBar::valueChanged, bar, &QScrollBar::setValue);
+		connect(bar, &QScrollBar::valueChanged, own, &QScrollBar::setValue);
+		bar->hide();
 	}
 
 protected:
 	void showEvent(QShowEvent *event) override
 	{
 		QScrollArea::showEvent(event);
-		fit();
+		follow();
+	}
+	void resizeEvent(QResizeEvent *event) override
+	{
+		QScrollArea::resizeEvent(event);
+		follow();
+	}
+	void changeEvent(QEvent *event) override
+	{
+		QScrollArea::changeEvent(event);
+		if (event->type() == QEvent::StyleChange)
+			follow(); // a bar of another width
 	}
 
 private:
-	void fit()
+	// The gutter as wide as the bar, and the bar in it as the area's own
+	// stands: its range, its step and where it is; there only while there
+	// is something to scroll.
+	void follow()
 	{
-		const bool bar = verticalScrollBar()->maximum() > 0;
-		const int gutter = bar ? 0 : verticalScrollBar()->sizeHint().width();
+		const int gutter = bar->sizeHint().width();
 		if (viewportMargins().right() != gutter)
 			setViewportMargins(0, 0, gutter, 0);
+		const QScrollBar *own = verticalScrollBar();
+		bar->setGeometry(width() - gutter, 0, gutter, height());
+		bar->setRange(own->minimum(), own->maximum());
+		bar->setPageStep(own->pageStep());
+		bar->setSingleStep(own->singleStep());
+		bar->setValue(own->value());
+		bar->setVisible(own->maximum() > own->minimum());
 	}
+	QScrollBar *bar;
 };
 
 // A callout's buttons side by side where they fit, else on rows of their
@@ -506,12 +547,6 @@ Dock::Dock(QWidget *parent)
 			obs_log(LOG_INFO, "caption: %s %s", speaker.toUtf8().constData(), text.toUtf8().constData());
 		if (overlay && previewCaptionsShown())
 			overlay->setCaption(speaker, text);
-		// The session's first caption with nowhere on the video to show:
-		// said at once.
-		if (!onVideoWatch.captionYet) {
-			onVideoWatch.caption(captionsInProgram);
-			showOnVideo();
-		}
 	});
 	// A language refused (the transcription has all the languages it may):
 	// as spoken until the next Start, and Translate's chip says so when it
@@ -530,7 +565,6 @@ Dock::Dock(QWidget *parent)
 	connect(sceneCheck, &QTimer::timeout, this, &Dock::checkCaptionScenes);
 	connect(sceneCheck, &QTimer::timeout, this, &Dock::showMeter);
 	sceneCheck->start();
-	onVideoClock.start();
 	translate.choice = settings.captionLanguage;
 	checkCaptionScenes();
 
@@ -614,7 +648,6 @@ void Dock::applyTheme()
 		edLinkNote->clear();
 	showWorkspace(); // its Cancel link, in this theme's blue
 	showUpdate();
-	showViewersGet(); // its links too
 }
 
 void Dock::changeEvent(QEvent *event)
@@ -624,19 +657,23 @@ void Dock::changeEvent(QEvent *event)
 		applyTheme();
 }
 
-// The transcript's two buttons side by side where its panel has room for
-// both, as wide as their words make them, else one over the other: the
-// page is never made wider than the dock for them.
-void Dock::resizeEvent(QResizeEvent *event)
+// Open transcript ↗ and Copy transcript link side by side where each half
+// has room for the longer of the two in full (and for ✓ Link copied, so
+// neither jumps), else one over the other.
+void Dock::fitTranscript()
 {
-	QWidget::resizeEvent(event);
-	// The panel's inside: the dock less its margins, the page's gutter and
-	// right margin, and the panel's border and padding.
-	const int room = width() - 2 * ui::MARGIN - mainPage->verticalScrollBar()->sizeHint().width() - 4 - 2 -
-			 2 * PANEL_PAD;
-	const int both = openButton->minimumSizeHint().width() + transcriptButtons->spacing() +
-			 qMax(copyLinkButton->minimumSizeHint().width(), copyLinkButton->minimumWidth());
-	transcriptButtons->setDirection(room < both ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+	if (!transcriptActions)
+		return;
+	// Its hint is by its longest form, whatever it says now.
+	const int chrome = copyLinkButton->sizeHint().width() - ui::wordsWidth(copyLinkButton, tr("Copy transcript link"));
+	const int widest = qMax(qMax(openButton->sizeHint().width(), copyLinkButton->sizeHint().width()),
+				ui::wordsWidth(copyLinkButton, tr("✓ Link copied")) + chrome);
+	const QMargins around = transcriptButtons->contentsMargins();
+	const int room = transcriptActions->width() - around.left() - around.right();
+	const QBoxLayout::Direction way = room >= 2 * widest + transcriptButtons->spacing() ? QBoxLayout::LeftToRight
+											     : QBoxLayout::TopToBottom;
+	if (transcriptButtons->direction() != way)
+		transcriptButtons->setDirection(way);
 }
 
 void Dock::showEvent(QShowEvent *event)
@@ -750,7 +787,9 @@ QWidget *Dock::buildSignedOut()
 		socialButtons->setWanted(false);
 	}
 
-	signInButton = new QPushButton(NATIVE_SIGN_IN ? tr("Continue in your browser") : tr("Sign in with VocalStack"));
+	// In a dock too narrow for its words, fewer of them.
+	signInButton = new ui::FitButton(NATIVE_SIGN_IN ? QStringList{tr("Continue in your browser"), tr("In your browser")}
+							: QStringList{tr("Sign in with VocalStack"), tr("Sign in")});
 	signInButton->setProperty("role", NATIVE_SIGN_IN ? "secondary" : "primary");
 	if (NATIVE_SIGN_IN)
 		signInButton->setToolTip(tr("For Google, company sign-in (SSO), or to approve OBS from the dashboard"));
@@ -785,14 +824,18 @@ QWidget *Dock::buildSignedOut()
 
 	// The API key, for those who have one, behind a link.
 	keyToggle = ui::linkButton(tr("Use an API key instead ▸"));
+	keyToggle->setAccessibleName(tr("Use an API key instead"));
+	keyToggle->setMinimumWidth(1); // fitKeyToggle says it in fewer words, rather than cut them
 	connect(keyToggle, &QToolButton::clicked, this, [this]() {
 		const bool show = !keyRow->isVisible();
 		keyRow->setVisible(show);
-		keyToggle->setText(show ? tr("Use an API key instead ▾") : tr("Use an API key instead ▸"));
+		fitKeyToggle();
 		if (show)
 			keyEdit->setFocus();
 	});
 	v->addWidget(keyToggle, 0, Qt::AlignLeft);
+	signedOutContent = content;
+	content->installEventFilter(this);
 	keyRow = new QWidget;
 	auto *kv = new QVBoxLayout(keyRow);
 	kv->setContentsMargins(0, GAP_LABEL, 0, 0);
@@ -821,6 +864,23 @@ QWidget *Dock::buildSignedOut()
 	v->addWidget(joinLabel);
 	v->addStretch(1);
 	return scrolling(content);
+}
+
+// Use an API key instead, with its arrow (down while the key's field
+// shows), in full where the page is wide enough for it; in a narrower dock,
+// Use an API key.
+void Dock::fitKeyToggle()
+{
+	if (!keyToggle || !signedOutContent || !keyRow)
+		return;
+	const QString arrow = keyRow->isHidden() ? QStringLiteral(" ▸") : QStringLiteral(" ▾");
+	const int chrome = ui::chromeWidth(keyToggle);
+	const QMargins around = signedOutContent->layout()->contentsMargins();
+	const int room = signedOutContent->width() - around.left() - around.right();
+	const QString whole = tr("Use an API key instead") + arrow;
+	const QString words = ui::wordsWidth(keyToggle, whole) + chrome <= room ? whole : tr("Use an API key") + arrow;
+	if (keyToggle->text() != words)
+		keyToggle->setText(words);
 }
 
 void Dock::setSigningIn(bool waiting, const QString &provider)
@@ -862,19 +922,11 @@ QWidget *Dock::buildSignedIn()
 	v->addWidget(broadcastPanel);
 	{
 		// BROADCAST (i): a broadcast's link stays the same every stream.
-		QWidget *title = bpv->itemAt(0)->widget();
-		bpv->removeWidget(title);
-		auto *head = new QHBoxLayout;
-		head->setContentsMargins(0, 0, 0, 0);
-		head->setSpacing(6);
-		head->addWidget(title);
 		auto *info = new ui::InfoButton(tr("How broadcasts work"));
 		connect(info, &QAbstractButton::clicked, this, [this] {
 			ui::showBroadcastGuide(this, static_cast<QWidget *>(obs_frontend_get_main_window()));
 		});
-		head->addWidget(info, 0, Qt::AlignVCenter);
-		head->addStretch(1);
-		bpv->insertLayout(0, head);
+		heading_info(bpv, info);
 	}
 	auto *bv = new QVBoxLayout;
 	bv->setContentsMargins(0, PANEL_PAD, 0, 0);
@@ -884,6 +936,9 @@ QWidget *Dock::buildSignedIn()
 	broadcastBox = new ui::ReloadingCombo;
 	broadcastBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 	broadcastBox->setMinimumContentsLength(8);
+	// As wide as the row leaves it, in a narrow dock too: it elides its own
+	// words.
+	broadcastBox->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 	broadcastBox->addItem(tr("Loading…"), QString::fromLatin1(LOADING));
 	connect(broadcastBox, &ui::ReloadingCombo::aboutToShowPopup, this, [this]() {
 		if (QDateTime::currentMSecsSinceEpoch() - broadcastsLoadedAt > BROADCASTS_FRESH_MS)
@@ -990,7 +1045,7 @@ QWidget *Dock::buildSignedIn()
 	spokenBox->setAccessibleName(tr("Spoken language"));
 	spokenBox->setToolTip(tr("The language you speak. Auto detect follows speakers who switch languages; naming "
 				 "one helps with noisy audio and heavy accents. For captions in another language, "
-				 "use Translate to."));
+				 "use Translate."));
 	spokenBox->setOpener([this]() { openSpokenPicker(); });
 	spokenBox->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 	// Whichever way the language changes (a broadcast's default, the
@@ -1042,6 +1097,11 @@ QWidget *Dock::buildSignedIn()
 		connect(session, &Session::heardLanguage, this, [this](const QString &code) {
 			const bool changed = heard.add(code);
 			showHeard(); // the tooltip's counts too
+			// On Auto detect, closed captions as spoken may be hearing a
+			// language they can't show: their note says so. What is sent
+			// stays as chosen, and nothing is saved for a line heard.
+			if (changed)
+				showCcNote();
 			if (changed && !heardLabel->fullText().isEmpty()) {
 				const QColor grey = heardLabel->palette().color(QPalette::WindowText);
 				heardFlash->stop();
@@ -1061,7 +1121,6 @@ QWidget *Dock::buildSignedIn()
 		settings.sendVideo = value.toBool();
 		settings.save();
 		updateLiveSummary();
-		showStreamLink(); // the video player, or captions to read
 	});
 	sendBlock = ui::field(iv, tr("Send"), sendSwitch);
 	sendBlock->layout()->setContentsMargins(0, PANEL_FIELD_GAP, 0, 0);
@@ -1071,6 +1130,7 @@ QWidget *Dock::buildSignedIn()
 	// Words only when something is wrong. Names as OBS's settings have
 	// them, read again each time the list opens.
 	audioTrackBox = new ui::ReloadingCombo;
+	audioTrackBox->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 	fillAudioTracks();
 	connect(audioTrackBox, &ui::ReloadingCombo::aboutToShowPopup, this, &Dock::fillAudioTracks);
 	connect(audioTrackBox, &QComboBox::activated, this, [this](int index) {
@@ -1124,276 +1184,143 @@ QWidget *Dock::buildSignedIn()
 	iv->addWidget(audioWidget);
 	audioBlock = audioWidget;
 
-	// Closed captions in OBS's own stream: off, or in a language. Can
-	// change while live. The same pill as the spoken language, with CC for
-	// its mark, saying the one language closed captions carry; it opens
-	// their picker (one language). The viewer link's languages have a row
-	// of their own under it, opening a picker of several.
+	// Closed captions' and the viewer link's Translate (showCcChoice and
+	// showStreamLink say what each reads): the language closed captions
+	// carry in OBS's own stream, and the languages on the viewer link, as
+	// many as wanted. Each opens its picker; both can change while live.
 	streamLangBox = new ui::LanguageChip;
-	streamLangBox->setMark(QStringLiteral("CC"));
-	streamLangBox->setAccessibleName(tr("Closed captions language"));
 	streamLangBox->setToolTip(tr("Sent in your stream as 608 closed captions. Viewers choose size and colours in "
 				     "their player."));
 	streamLangBox->setOpener([this]() { openCcPicker(); });
 	linkBox = new ui::LanguageChip;
-	linkBox->setMark(tr("LINK"));
-	linkBox->setAccessibleName(tr("Viewer link languages"));
 	linkBox->setToolTip(tr("A page viewers open from a link or QR code, on any phone or browser. No app."));
 	linkBox->setOpener([this]() { openLinkPicker(); });
-	linkBox->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-	// Under the Viewer link chip, when anything goes on a link: which link
-	// to share. Live too, as the BROADCAST list: the transcription moves
-	// to the broadcast chosen.
-	linkShareBox = new ui::ReloadingCombo;
-	linkShareBox->setAccessibleName(tr("Link to share"));
-	linkShareBox->setPlaceholderText(tr("Choose a link"));
-	linkShareBox->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-	connect(linkShareBox, &ui::ReloadingCombo::aboutToShowPopup, this, [this]() {
-		if (QDateTime::currentMSecsSinceEpoch() - broadcastsLoadedAt > BROADCASTS_FRESH_MS)
-			loadBroadcasts();
-	});
-	connect(linkShareBox, &QComboBox::activated, this, [this](int index) {
-		const QString id = linkShareBox->itemData(index).toString();
-		if (id == QLatin1String(NEW_BROADCAST)) {
-			// As the BROADCAST list's "+ New broadcast…", live too.
-			showLinkShare();
-			openBroadcastEditor(QString());
-			return;
-		}
-		LinkPick pick;
-		if (id != QLatin1String(STREAM_LINK)) {
-			pick.kind = LinkPick::Broadcast;
-			pick.broadcastId = id;
-		}
-		applyLinkPick(pick, true);
-		showLinkShare();
-	});
-	linkShareRow = new QWidget;
-	{
-		auto *h = new QHBoxLayout(linkShareRow);
-		h->setContentsMargins(0, 6, 0, 0);
-		h->setSpacing(8);
-		auto *name = ui::muted(tr("Link to share"));
-		name->setWordWrap(false);
-		h->addWidget(name, 0, Qt::AlignVCenter);
-		h->addWidget(linkShareBox, 1, Qt::AlignVCenter);
-	}
-	linkShareRow->hide();
 	connect(streamCaptions, &StreamCaptions::droppingChanged, this, &Dock::showCcNote);
-	// The line under Start names closed captions too.
-	connect(streamCaptions, &StreamCaptions::droppingChanged, this, &Dock::showViewersGet);
 
-	// OUTPUT: CAPTIONS, one line per row, named by who sees them, in a
-	// panel of its own. Idle and live.
+	// OUTPUT: the places captions go, one row each, in a panel of its own.
+	// Idle and live. Every row is built the same way: its name, a switch at
+	// the right end of the name's line, and under them, while it is on,
+	// what it is set to: first its Translate (the 文A mark, Translate, and
+	// Off or the language; it opens the row's language picker). Off, a row
+	// is its name's line alone.
 	QVBoxLayout *outputBody = nullptr;
 	QFrame *outputPanel = section_panel(tr("Output"), outputBody);
+	{
+		// OUTPUT (i): a guide to where each kind of caption shows, and who
+		// sees it.
+		auto *info = new ui::InfoButton(tr("How captions work"));
+		connect(info, &QAbstractButton::clicked, this, [this] {
+			ui::showCaptionsGuide(this, static_cast<QWidget *>(obs_frontend_get_main_window()));
+		});
+		heading_info(outputBody, info);
+	}
 	auto *capBlock = new QWidget;
 	outputBody->addWidget(capBlock);
 	auto *cv = new QVBoxLayout(capBlock);
 	cv->setContentsMargins(0, PANEL_PAD, 0, 0);
 	cv->setSpacing(0);
-	// A row: its name, its controls on the right, a line under it that shows
-	// only when it has something to say. Each CONTROL_H high (a switch's row
-	// too), 8 px apart. Returns the name, for a tooltip.
-	auto captionRow = [cv](const QString &name, const QList<QWidget *> &controls, QLabel *note,
-			       QVBoxLayout *into = nullptr, QWidget *under = nullptr) {
-		if (!into)
-			into = cv;
-		if (into->count() > 0)
-			into->addSpacing(8);
-		auto *row = new QVBoxLayout;
-		row->setContentsMargins(0, 0, 0, 0);
-		row->setSpacing(2);
-		auto *topRow = new QWidget;
-		topRow->setMinimumHeight(ui::CONTROL_H);
-		auto *top = new QHBoxLayout(topRow);
-		top->setContentsMargins(0, 0, 0, 0);
-		top->setSpacing(8);
-		auto *label = new QLabel(name);
-		QFont f = label->font();
-		f.setWeight(QFont::DemiBold);
-		label->setFont(f);
-		top->addWidget(label, 1);
-		for (QWidget *c : controls)
-			top->addWidget(c, 0, Qt::AlignVCenter);
-		row->addWidget(topRow);
-		if (under)
-			row->addWidget(under);
-		note->setWordWrap(true);
-		note->hide();
-		row->addWidget(note);
-		into->addLayout(row);
-		return label;
+	// A row's name and its switch, named as the row. The switch stays at
+	// the right end of the name's first line at every width (the name wraps
+	// beside it in a dock too narrow for both), so the rows' switches line
+	// up.
+	auto rowLine = [](const QString &name, ui::Switch *onOff) {
+		auto *line = new ui::NameLine(name);
+		line->setEndStays(true);
+		onOff->setAccessibleName(name);
+		line->add(onOff);
+		return line;
 	};
-	// CAPTIONS, pinned over Start (added below the page), idle and live:
-	// whether captions are on the video, and in which language, never
-	// below the fold. Every line keeps its height in every state.
-	auto *strip = new QWidget;
-	auto *stv = new QVBoxLayout(strip);
-	stv->setContentsMargins(0, 0, 0, 0);
-	stv->setSpacing(0);
+	// What a row is set to, under its name while it is on: in a box that
+	// carries its own gap, so nothing stays behind while it is hidden.
+	auto rowOptions = [](QWidget *&box) {
+		box = new QWidget;
+		auto *options = new QVBoxLayout(box);
+		options->setContentsMargins(0, 2, 0, 0);
+		options->setSpacing(2);
+		box->hide();
+		return options;
+	};
+	// On video: the VocalStack Captions source showing in the program
+	// scene. Its switch puts it there (the source added, or a hidden one
+	// shown) and hides it again, and follows the scene (showOnVideo). On,
+	// under it: Translate, the language every VocalStack Captions source
+	// shows and My preview too, and at the right end of that line Style
+	// and Sample. Open captions, the name people search for, is said once,
+	// on hover.
+	onVideoSwitch = new ui::Switch;
+	connect(onVideoSwitch, &ui::Switch::toggled, this, &Dock::setOnVideo);
+	{
+		ui::NameLine *line = rowLine(tr("On video"), onVideoSwitch);
+		line->name()->setToolTip(tr("Captions drawn into your picture. Everyone sees them (open captions)."));
+		cv->addWidget(line);
+	}
+	translateBox = new ui::LanguageChip;
+	translateBox->setToolTip(translate_tip());
+	translateBox->addItem(tr("As spoken"), QString());
+	translateBox->setOpener([this]() { openTranslatePicker(); });
 	sampleButton = ui::linkButton(tr("Sample"));
 	sampleButton->setCheckable(true);
 	connect(sampleButton, &QToolButton::clicked, this, [this]() { setSample(!sampleOn); });
-	// Style…: the way to the look of the captions on the video, which is
+	// Style: the way to the look of the captions on the video, which is
 	// set in OBS's own Properties window for the source.
-	styleButton = ui::linkButton(tr("Style…"));
+	styleButton = ui::linkButton(tr("Style"));
 	styleButton->setToolTip(tr("Font, colours, width and lines of the captions on your video"));
 	connect(styleButton, &QToolButton::clicked, this, []() { open_captions_properties(); });
-	styleButton->hide();
-	{
-		// CAPTIONS (i): a guide to where each kind of caption shows, and who sees it.
-		// Its links on the right, as its line has room for them (fitStrip).
-		stripHead = new QWidget;
-		auto *head = new QHBoxLayout(stripHead);
-		head->setContentsMargins(0, 0, 0, 0);
-		head->setSpacing(6);
-		head->addWidget(ui::eyebrow(tr("Captions")));
-		auto *info = new ui::InfoButton(tr("How captions work"));
-		connect(info, &QAbstractButton::clicked, this, [this] {
-			ui::showCaptionsGuide(this, static_cast<QWidget *>(obs_frontend_get_main_window()));
-		});
-		head->addWidget(info, 0, Qt::AlignVCenter);
-		head->addStretch(1);
-		for (QToolButton *link : {styleButton, sampleButton}) {
-			link->setMinimumWidth(1); // fitStrip says less, rather than widen the dock
-			head->addWidget(link, 0, Qt::AlignVCenter);
-		}
-		stripHead->installEventFilter(this);
-		stv->addWidget(stripHead);
+	onVideoOptions = new ui::OptionsLine(translateBox);
+	for (QToolButton *link : {styleButton, sampleButton}) {
+		link->setMinimumWidth(1); // drawn whole in a little less than it asks, in a narrow dock
+		onVideoOptions->add(link);
 	}
-	stv->addSpacing(GAP_LABEL);
-	// On video: the VocalStack Captions source in the program scene. Open
-	// captions, the name people search for, is said once, on hover.
-	const QString onVideoTip = tr("Captions drawn into your picture. Everyone sees them (open captions).");
-	inVideoPill = new QLabel(tr("✓ In scene"));
-	inVideoPill->setProperty("role", "pill");
-	inVideoPill->setAlignment(Qt::AlignCenter);
-	inVideoPill->setToolTip(onVideoTip);
-	addSceneButton = new QPushButton(tr("Add to scene"));
-	addSceneButton->setProperty("role", "secondary");
-	connect(addSceneButton, &QPushButton::clicked, this, [this]() {
-		// Hidden where it is (in a group or a nested scene too): shown
-		// there, not a second copy on top.
-		if (captionsHiddenInProgram && show_captions_in_program_scene())
-			addSceneFailed = false;
-		else
-			addSceneFailed = !add_captions_to_scene(translate.choice);
-		checkCaptionScenes();
-		showOnVideo();
-	});
-	// Translate to: the language every VocalStack Captions source shows,
-	// and My preview too.
-	translateBox = new ui::LanguageChip;
-	translateBox->setAccessibleName(tr("Translate to"));
-	translateBox->setToolTip(translate_tip());
-	translateBox->addItem(tr("Off · as spoken"), QString());
-	translateBox->setOpener([this]() { openTranslatePicker(); });
-	// A name, then its control filling the rest; the names one width, so
-	// the controls' edges line up. CONTROL_H high, 8 px apart. Translate
-	// to is said as Translate where the dock is too narrow for On video's
-	// control beside a column that wide (fitStrip).
-	onVideoLabel = new QLabel(tr("On video"));
-	onVideoLabel->setToolTip(onVideoTip);
-	translateLabel = new QLabel(tr("Translate to"));
-	translateLabel->setToolTip(translate_tip());
-	for (QLabel *l : {onVideoLabel, translateLabel}) {
-		QFont f = l->font();
-		f.setWeight(QFont::DemiBold);
-		l->setFont(f);
-	}
-	{
-		// As wide as the label itself asks, a pixel over its letters' advance.
-		const QFontMetrics fm(translateLabel->font());
-		const int over = translateLabel->sizeHint().width() - fm.horizontalAdvance(translateLabel->text());
-		const int onVideo = fm.horizontalAdvance(onVideoLabel->text());
-		stripNameWide = qMax(onVideo, fm.horizontalAdvance(tr("Translate to"))) + qMax(0, over);
-		stripNameNarrow = qMax(onVideo, fm.horizontalAdvance(tr("Translate"))) + qMax(0, over);
-	}
-	const int nameW = stripNameWide;
-	auto stripRow = [this, stv, nameW](QLabel *name, const QList<QWidget *> &controls) {
-		auto *row = new QWidget;
-		row->setFixedHeight(ui::CONTROL_H);
-		auto *h = new QHBoxLayout(row);
-		h->setContentsMargins(0, 0, 0, 0);
-		h->setSpacing(STRIP_GAP);
-		stripRows << h;
-		name->setFixedWidth(nameW);
-		h->addWidget(name);
-		for (QWidget *c : controls) {
-			c->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-			h->addWidget(c, 1, Qt::AlignVCenter);
-		}
-		stv->addWidget(row);
-	};
-	stripRow(onVideoLabel, {inVideoPill, addSceneButton});
-	stv->addSpacing(8);
-	stripRow(translateLabel, {translateBox});
-	// One line under the rows, always there: the sample's, "No scene to
-	// add it to.", or, live, that the video has no captions yet.
-	sampleNote = new ui::ElidedLabel;
-	sampleNote->setProperty("role", "muted");
-	sampleNote->setElideMode(Qt::ElideRight);
-	sampleNote->setTextInteractionFlags(Qt::NoTextInteraction);
-	sampleNote->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-	sampleNote->setFixedHeight(QFontMetrics(sampleNote->font()).height() + 4);
-	sampleNote->setAlignment(Qt::AlignBottom | Qt::AlignLeft);
-	{
-		QSizePolicy keep = sampleNote->sizePolicy();
-		keep.setRetainSizeWhenHidden(true);
-		sampleNote->setSizePolicy(keep);
-	}
-	sampleNote->hide();
-	stv->addWidget(sampleNote);
+	onVideoOptions->installEventFilter(this);
+	rowOptions(onVideoBox)->addWidget(onVideoOptions);
+	cv->addWidget(onVideoBox);
 	sampleTimer = new QTimer(this);
 	sampleTimer->setSingleShot(true);
 	sampleTimer->setInterval(60000);
 	connect(sampleTimer, &QTimer::timeout, this, [this]() { setSample(false); });
-	// Closed captions: CEA-608 in the stream.
-	// The rows' controls one width, so their edges line up.
-	streamLangBox->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+	// Closed captions: CEA-608 in OBS's own stream. On, under it:
+	// Translate, the one language they carry, and a line only for what
+	// needs doing (showCcNote).
+	ccSwitch = new ui::Switch;
+	connect(ccSwitch, &ui::Switch::toggled, this, &Dock::setClosedCaptions);
+	{
+		ui::NameLine *line = rowLine(tr("Closed captions"), ccSwitch);
+		ccName = line->name();
+		cv->addSpacing(8);
+		cv->addWidget(line);
+	}
 	ccNote = ui::muted();
 	ccNote->setTextFormat(Qt::RichText);
+	ccNote->hide();
 	// "Show them all with a viewer link": this stream's link, made at Start.
 	connect(ccNote, &QLabel::linkActivated, this, &Dock::createStreamLink);
-	auto rule = [](const QString &text) {
-		auto *l = ui::muted(text);
-		l->setWordWrap(false);
-		return l;
-	};
-	// Full width under its name, to say the language in words.
-	captionRow(tr("Closed captions"), {rule(tr("one language"))}, ccNote, nullptr, streamLangBox);
 	{
-		// The chip, and under it which link to share. What a viewer link
-		// is, on hover (and in the guide): no standing line for it.
-		auto *linkUnder = new QWidget;
-		auto *lu = new QVBoxLayout(linkUnder);
-		lu->setContentsMargins(0, 0, 0, 0);
-		lu->setSpacing(0);
-		lu->addWidget(linkBox);
-		lu->addWidget(linkShareRow);
-		QLabel *pick = rule(tr("viewers pick a language"));
-		QLabel *name = captionRow(tr("Viewer link"), {pick}, ui::muted(), nullptr, linkUnder);
-		name->setToolTip(linkBox->toolTip());
+		QVBoxLayout *options = rowOptions(ccBox);
+		options->addWidget(new ui::OptionsLine(streamLangBox));
+		options->addWidget(ccNote);
+		cv->addWidget(ccBox);
 	}
-	// Under it, when its languages go on a link: how viewers get them, one
-	// line, where the row's note goes. In a box that carries its gap, so
-	// nothing stays behind while it is hidden.
+	// Viewer link: a page viewers open from a link or QR code. Which link
+	// it is follows the BROADCAST panel alone: the chosen broadcast's, or
+	// with none this stream's own. On, under it: Translate, its languages;
+	// then the link itself once there is one (ui::StreamLinkOffer). What a
+	// viewer link is, on hover (and in the guide).
+	linkSwitch = new ui::Switch;
+	connect(linkSwitch, &ui::Switch::toggled, this, &Dock::setViewerLink);
+	{
+		ui::NameLine *line = rowLine(tr("Viewer link"), linkSwitch);
+		line->name()->setToolTip(linkBox->toolTip());
+		cv->addSpacing(8);
+		cv->addWidget(line);
+	}
 	linkOffer = new ui::StreamLinkOffer;
-	auto *offerBox = new QWidget;
-	auto *ob = new QVBoxLayout(offerBox);
-	ob->setContentsMargins(0, 2, 0, 0);
-	ob->addWidget(linkOffer);
-	offerBox->hide();
-	cv->addWidget(offerBox);
-	connect(linkOffer, &ui::StreamLinkOffer::undo, this, [this]() {
-		settings.playerLink = false;
-		settings.save();
-		offerAsked = false;
-		showStreamLink();
-	});
+	{
+		QVBoxLayout *options = rowOptions(linkRowBox);
+		options->addWidget(new ui::OptionsLine(linkBox));
+		options->addWidget(linkOffer);
+		cv->addWidget(linkRowBox);
+	}
 	connect(linkOffer, &ui::StreamLinkOffer::retry, this, [this]() { makeStreamLink(settings.transcriptionId); });
-	connect(linkOffer, &ui::StreamLinkOffer::create, this, &Dock::createStreamLink);
 	// The link's QR code, as the VocalStack Broadcast Link source in this scene.
 	connect(linkOffer, &ui::StreamLinkOffer::addQr, this, [this]() {
 		if (!add_link_to_scene())
@@ -1405,15 +1332,20 @@ QWidget *Dock::buildSignedIn()
 			linkUrl.clear();
 			linkError.clear();
 		}
-		const CaptionPlan plan = captionPlan();
-		if (settings.playerLink && linkWanted(plan) && broadcastUrl().isEmpty())
+		if (settings.playerLink && linkWanted(captionPlan()) && broadcastUrl().isEmpty())
 			makeStreamLink(id);
 		else
 			showStreamLink();
+		// A new install's first captions go on the video: now that they
+		// run, not when Start was asked for (it may be refused, or fail).
+		placeCaptionsAtFirstStart();
 	});
-	// My preview: the overlay on OBS's preview, for the streamer alone.
+	// My preview: the overlay on OBS's preview, for the streamer alone
+	// (said on hover). In a box of its own (its gap inside it), so it can
+	// go while the scene shows captions and it cannot be used. On, with On
+	// video off, under it: Translate, the same choice On video's chip is
+	// (which is not there to see or change then).
 	captionsToggle = new ui::Switch;
-	captionsToggle->setAccessibleName(tr("My preview"));
 	captionsToggle->setChecked(settings.showCaptions);
 	connect(captionsToggle, &ui::Switch::toggled, this, [this](bool on) {
 		settings.showCaptions = on;
@@ -1422,15 +1354,35 @@ QWidget *Dock::buildSignedIn()
 			overlay->setCaption(QString(), QString());
 		showPreviewToggle();
 	});
-	previewNote = ui::muted();
-	// In a box of its own (its gap inside it), so it can go while the
-	// scene shows captions and it cannot be used.
 	previewRow = new QWidget;
-	auto *prv = new QVBoxLayout(previewRow);
-	prv->setContentsMargins(0, 8, 0, 0);
-	prv->setSpacing(0);
-	captionRow(tr("My preview"), {captionsToggle}, previewNote, prv);
+	{
+		auto *prv = new QVBoxLayout(previewRow);
+		prv->setContentsMargins(0, 8, 0, 0);
+		prv->setSpacing(0);
+		ui::NameLine *line = rowLine(tr("My preview"), captionsToggle);
+		line->name()->setToolTip(tr("Only you see it"));
+		prv->addWidget(line);
+		previewTranslateBox = new ui::LanguageChip;
+		previewTranslateBox->setToolTip(translate_tip());
+		previewTranslateBox->addItem(tr("As spoken"), QString());
+		previewTranslateBox->setOpener([this]() { openTranslatePicker(); });
+		QVBoxLayout *options = rowOptions(previewOptions);
+		options->addWidget(new ui::OptionsLine(previewTranslateBox));
+		prv->addWidget(previewOptions);
+	}
 	cv->addWidget(previewRow);
+	// A row inside More options: its name with its controls at the right
+	// end of its line (under the name in a dock too narrow for both:
+	// ui::NameLine), and a line under it. Returns the name's line.
+	auto captionRow = [](const QString &name, const QList<QWidget *> &controls, QVBoxLayout *into) {
+		if (into->count() > 0)
+			into->addSpacing(8);
+		auto *line = new ui::NameLine(name);
+		for (QWidget *c : controls)
+			line->add(c);
+		into->addWidget(line);
+		return line;
+	};
 	// More options: rarer choices, folded away until asked for. A row of its
 	// own, its name where the rows' names start and its
 	// chevron where their controls end; folded, it says what is inside.
@@ -1446,11 +1398,15 @@ QWidget *Dock::buildSignedIn()
 	panel->setAttribute(Qt::WA_StyledBackground);
 	outer->addWidget(panel);
 	auto *mv = new QVBoxLayout(panel);
-	mv->setContentsMargins(12, 4, 12, 12);
+	mv->setContentsMargins(MORE_PAD, 4, MORE_PAD, 12);
 	mv->setSpacing(0);
+	moreBody = mv;
 	cv->addWidget(moreCaptions);
 	moreCaptions->hide();
-	connect(moreCaptionsButton, &QAbstractButton::toggled, moreCaptions, &QWidget::setVisible);
+	connect(moreCaptionsButton, &QAbstractButton::toggled, this, [this](bool open) {
+		fitMoreCaptions();
+		moreCaptions->setVisible(open);
+	});
 	// Detect speakers: who is speaking told apart, so captions and the
 	// transcript can name them. Its three choices too wide for a row's
 	// right: under its name, as the fields above are.
@@ -1459,7 +1415,8 @@ QWidget *Dock::buildSignedIn()
 		QFont f = label->font();
 		f.setWeight(QFont::DemiBold);
 		label->setFont(f);
-		label->setToolTip(speakers_tip());
+		label->setWordWrap(true); // in a dock too narrow for it on one line
+		label->setToolTip(tr("Follows the broadcast's default until you change it here."));
 		mv->addWidget(label);
 	}
 	mv->addSpacing(GAP_LABEL);
@@ -1478,13 +1435,7 @@ QWidget *Dock::buildSignedIn()
 			setSample(true); // the sample's label follows
 	});
 	mv->addWidget(speakersSwitch);
-	mv->addSpacing(2);
-	mv->addWidget(ui::muted(tr("Follows the broadcast's default until you change it here.")));
 	// My preview's background: the box behind the captions over the preview.
-	auto *colorControls = new QWidget;
-	auto *colorRow = new QHBoxLayout(colorControls);
-	colorRow->setContentsMargins(0, 0, 0, 0);
-	colorRow->setSpacing(6);
 	captionColorReset = ui::linkButton(tr("Reset"), nullptr, "muted");
 	connect(captionColorReset, &QToolButton::clicked, this, [this]() {
 		settings.captionBackground.clear();
@@ -1505,13 +1456,15 @@ QWidget *Dock::buildSignedIn()
 		settings.save();
 		showCaptionColor();
 	});
-	colorRow->addWidget(captionColorReset);
-	colorRow->addWidget(captionColorButton);
-	// A row as the ones above are, 16 px under Detect speakers' note.
+	// A row as the ones above are, 16 px under Detect speakers. What it is,
+	// on hover.
 	mv->addSpacing(GAP_FIELD - 8);
-	auto *bgNote = ui::muted(tr("The box behind the captions over your preview. Lower its opacity to see more of the scene."));
-	captionRow(tr("Preview background"), {colorControls}, bgNote, mv);
-	bgNote->show();
+	{
+		ui::NameLine *line = captionRow(tr("Preview background"), {captionColorReset, captionColorButton}, mv);
+		line->setLowerAlignment(Qt::AlignRight);
+		line->name()->setToolTip(
+			tr("The box behind the captions over your preview. Lower its opacity to see more of the scene."));
+	}
 	showCaptionColor();
 	v->addSpacing(MAIN_SECTION_GAP);
 	v->addWidget(outputPanel);
@@ -1529,24 +1482,6 @@ QWidget *Dock::buildSignedIn()
 		settings.followObs = on;
 		settings.save();
 		updateFollowHint();
-	});
-	// Directly under the row, in every state: what viewers get by each
-	// route that is on. With none on, its links do what On video's button
-	// and the two chips do; while captions run, Transcript ↗ is the way to
-	// the transcript's own dock.
-	viewersLine = new ViewersLine;
-	startPanel->addUnderRow(viewersLine);
-	connect(viewersLine, &ViewersLine::routeClicked, this, [this](const QString &which) {
-		if (which == QLatin1String("scene"))
-			addSceneButton->click();
-		else if (which == QLatin1String("cc"))
-			openCcPicker();
-		else
-			openLinkPicker();
-	});
-	connect(viewersLine, &ViewersLine::transcriptClicked, this, [this]() {
-		if (transcriptPanel)
-			transcriptPanel->popOut();
 	});
 	// In the page: the live card and VocalStack's notices.
 	auto *under = new QVBoxLayout;
@@ -1648,8 +1583,8 @@ QWidget *Dock::buildSignedIn()
 	startPanel->addNote(idleStatus);
 
 	// A card for while captions run, built and kept hidden (onState): what
-	// it holds is given to it still, and shown by the start row, the line
-	// under it and the Viewer link row.
+	// it holds is given to it still, and shown by the start row and the
+	// OUTPUT panel's rows.
 	auto *card = new QFrame;
 	card->setProperty("role", "card");
 	liveCard = card;
@@ -1675,13 +1610,6 @@ QWidget *Dock::buildSignedIn()
 	top->addWidget(liveWord);
 	top->addWidget(liveClock);
 	top->addStretch(1);
-	popOutButton = ui::linkButton(tr("Transcript ↗"), nullptr, "muted");
-	popOutButton->setToolTip(tr("Show the live transcript in a window you can move to another monitor"));
-	connect(popOutButton, &QToolButton::clicked, this, [this]() {
-		if (transcriptPanel)
-			transcriptPanel->popOut();
-	});
-	top->addWidget(popOutButton);
 	grid->addLayout(top, 0, 0, 1, 2);
 	liveStatus = new QLabel;
 	liveStatus->setWordWrap(true);
@@ -1755,6 +1683,7 @@ QWidget *Dock::buildSignedIn()
 	tv->setContentsMargins(PANEL_PAD, PANEL_PAD - 4, PANEL_PAD - 4, PANEL_PAD);
 	tv->setSpacing(8);
 	transcriptEyebrow = ui::eyebrow(tr("Last transcript"));
+	transcriptEyebrow->setWordWrap(true); // with how long it was, two lines in a narrow dock
 	{
 		QFont f = transcriptEyebrow->font();
 		f.setWeight(QFont::Bold);
@@ -1779,25 +1708,29 @@ QWidget *Dock::buildSignedIn()
 	});
 	th->addWidget(closeTranscript, 0, Qt::AlignVCenter);
 	tv->addWidget(transcriptHead);
+	// Its buttons: each says its words in full or fewer as it is wide
+	// (ui::FitButton), and the first two stand side by side or one over
+	// the other (fitTranscript), so they never make the page wider than
+	// the dock.
+	transcriptActions = new QWidget;
+	auto *actions = new QVBoxLayout(transcriptActions);
+	actions->setContentsMargins(0, 0, 0, 0);
+	actions->setSpacing(8);
 	transcriptButtons = new QBoxLayout(QBoxLayout::LeftToRight);
 	transcriptButtons->setSpacing(6);
-	openButton = new QPushButton(tr("Open transcript ↗"));
+	openButton = new ui::FitButton({tr("Open transcript ↗"), tr("Open ↗")});
 	openButton->setProperty("role", "secondary");
 	connect(openButton, &QPushButton::clicked, this, &Dock::openTranscription);
-	copyLinkButton = new QPushButton(tr("Copy transcript link"));
+	copyLinkButton = new ui::FitButton({tr("Copy transcript link"), tr("Copy link")});
 	copyLinkButton->setProperty("role", "secondary");
 	copyLinkButton->setToolTip(tr("Copy a link anyone can read the transcript with"));
-	// Wide enough for "✓ Link copied" too, so neither button jumps.
-	const QFontMetrics fm(copyLinkButton->font());
-	copyLinkButton->setMinimumWidth(
-		qMax(fm.horizontalAdvance(tr("Copy transcript link")), fm.horizontalAdvance(tr("✓ Link copied"))) + 32);
 	connect(copyLinkButton, &QPushButton::clicked, this, &Dock::copyTranscriptLink);
 	transcriptButtons->addWidget(openButton, 1);
 	transcriptButtons->addWidget(copyLinkButton, 1);
 	// The buttons as wide as the title above them, not the ✕'s inset.
 	transcriptButtons->setContentsMargins(0, 0, 4, 0);
-	tv->addLayout(transcriptButtons);
-	youtubeButton = new QPushButton(tr("Copy for YouTube"));
+	actions->addLayout(transcriptButtons);
+	youtubeButton = new ui::FitButton({tr("Copy for YouTube"), tr("For YouTube")});
 	youtubeButton->setProperty("role", "secondary");
 	youtubeButton->setToolTip(tr("Copy the title, summary and chapters, for a video's description. Chapter times "
 				     "count from the start of the session."));
@@ -1805,13 +1738,14 @@ QWidget *Dock::buildSignedIn()
 	auto *ytRow = new QHBoxLayout;
 	ytRow->setContentsMargins(0, 0, 4, 0);
 	ytRow->addWidget(youtubeButton);
-	tv->addLayout(ytRow);
+	actions->addLayout(ytRow);
+	transcriptActions->installEventFilter(this);
+	tv->addWidget(transcriptActions);
 	v->addWidget(transcriptBlock);
 	v->addStretch(1);
 	mainPage = scrolling(content);
+	mainPage->viewport()->installEventFilter(this);
 	pv->addWidget(mainPage, 1);
-	pv->addSpacing(12);
-	pv->addWidget(strip);
 	pv->addSpacing(12);
 	pv->addWidget(startPanel);
 
@@ -1894,7 +1828,7 @@ QWidget *Dock::buildSettings()
 	signOutButton->setProperty("role", "secondary");
 	connect(signOutButton, &QPushButton::clicked, this, [this]() { signOut(QString()); });
 	auto *accountRow = ui::settingRow(QString(), QString(), signOutButton);
-	auto *accountTexts = static_cast<QVBoxLayout *>(static_cast<QHBoxLayout *>(accountRow->layout())->itemAt(0)->layout());
+	auto *accountTexts = static_cast<QVBoxLayout *>(accountRow->box()->itemAt(0)->layout());
 	settingsAccount = static_cast<QLabel *>(accountTexts->itemAt(0)->widget());
 	signOutNote = ui::muted(tr("Stop captions to sign out."));
 	signOutNote->hide();
@@ -1910,7 +1844,7 @@ QWidget *Dock::buildSettings()
 		support->showList();
 	});
 	auto *supportRow = ui::settingRow(tr("Support"), QString(), supportButton);
-	auto *supportTexts = static_cast<QVBoxLayout *>(static_cast<QHBoxLayout *>(supportRow->layout())->itemAt(0)->layout());
+	auto *supportTexts = static_cast<QVBoxLayout *>(supportRow->box()->itemAt(0)->layout());
 	supportNote = ui::muted(tr("Contact the team or follow a request."));
 	supportNote->setWordWrap(true);
 	supportTexts->addWidget(supportNote);
@@ -1919,7 +1853,7 @@ QWidget *Dock::buildSettings()
 	supportDot->setProperty("level", "live");
 	supportDot->setAccessibleName(tr("New reply"));
 	supportDot->hide();
-	static_cast<QHBoxLayout *>(supportRow->layout())->insertWidget(1, supportDot, 0, Qt::AlignVCenter);
+	supportRow->box()->insertWidget(1, supportDot, 0, Qt::AlignVCenter);
 	su->addRow(supportRow);
 
 	// The transcript in VocalStack: its name, and its lock.
@@ -1954,6 +1888,12 @@ QWidget *Dock::buildSettings()
 	subtitlesSwitch->addOption(tr("SRT + VTT"), "srt+vtt");
 	subtitlesSwitch->setValue(settings.subtitles.isEmpty() ? "off" : settings.subtitles);
 	subtitleLangBox = new QComboBox;
+	// Beside its name, wide enough for most languages' names; under it in a
+	// narrow dock, as wide as the row, which may be less than that: it
+	// elides its own words.
+	subtitleLangBox->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	subtitleLangBox->setMinimumContentsLength(10);
+	subtitleLangBox->setMinimumWidth(96);
 	connect(subtitlesSwitch, &ui::Segmented::changed, this, [this](const QVariant &value) {
 		settings.subtitles = value.toString();
 		settings.save();
@@ -1965,7 +1905,9 @@ QWidget *Dock::buildSettings()
 	});
 	auto *subBlock = new QVBoxLayout;
 	subBlock->setSpacing(6);
-	subBlock->addWidget(new QLabel(tr("Subtitles beside recordings")));
+	auto *subName = new QLabel(tr("Subtitles beside recordings"));
+	subName->setWordWrap(true);
+	subBlock->addWidget(subName);
 	subBlock->addWidget(subtitlesSwitch);
 	subBlock->addWidget(ui::muted(tr("When an OBS recording stops, a subtitle file with the same name is saved "
 					 "next to it, timed to the recording.")));
@@ -1999,7 +1941,8 @@ QWidget *Dock::buildSettings()
 
 	// Version.
 	auto *ab = section(tr("About"));
-	checkUpdatesButton = new QPushButton(tr("Check for updates"));
+	// In a dock too narrow for its words under the version: Check updates.
+	checkUpdatesButton = new ui::FitButton({tr("Check for updates"), tr("Check updates")});
 	checkUpdatesButton->setProperty("role", "secondary");
 	connect(checkUpdatesButton, &QPushButton::clicked, this, [this]() {
 		// An update installed: this is Restart OBS.
@@ -2022,8 +1965,7 @@ QWidget *Dock::buildSettings()
 	});
 	auto *aboutRow = ui::settingRow(tr("VocalStack for OBS %1").arg(PLUGIN_VERSION), QString(), checkUpdatesButton);
 	checkUpdatesResult = ui::muted();
-	static_cast<QVBoxLayout *>(static_cast<QHBoxLayout *>(aboutRow->layout())->itemAt(0)->layout())
-		->addWidget(checkUpdatesResult);
+	static_cast<QVBoxLayout *>(aboutRow->box()->itemAt(0)->layout())->addWidget(checkUpdatesResult);
 	ab->addRow(aboutRow);
 
 	v->addStretch(1);
@@ -2057,6 +1999,31 @@ void Dock::showCaptionColor()
 	showMoreCaptions();
 	if (overlay)
 		overlay->setBackground(QColor(settings.captionBackground));
+}
+
+// More options' panel at the width the page has: its padding at the
+// sides, or less of it in a dock so narrow that Detect speakers' widest
+// choice would be cut.
+void Dock::fitMoreCaptions()
+{
+	if (!mainPage || !moreBody)
+		return;
+	const QMargins now = moreBody->contentsMargins();
+	const int holds = moreBody->minimumSize().width() - now.left() - now.right();
+	// What the page leaves the panel: its viewport, less the margins and
+	// borders of everything the panel is in.
+	int room = mainPage->viewport()->width();
+	for (QWidget *w = moreBody->parentWidget()->parentWidget(); w; w = w->parentWidget()) {
+		QMargins around = w->contentsMargins();
+		if (w->layout())
+			around += w->layout()->contentsMargins();
+		room -= around.left() + around.right();
+		if (w == mainPage->widget())
+			break;
+	}
+	const int side = room >= holds + 2 * MORE_PAD ? MORE_PAD : MORE_PAD_NARROW;
+	if (now.left() != side)
+		moreBody->setContentsMargins(side, now.top(), side, now.bottom());
 }
 
 // More options, folded: what its choices are, beside its chevron.
@@ -2455,7 +2422,7 @@ void Dock::onState(Session::State s)
 		liveLevel = Session::Level::Warn;
 		liveListeners->hide();
 		// Translate: the choice asked for afresh (one refused last time
-		// too). On video is timed afresh by showOnVideo.
+		// too).
 		applyTranslate(TranslateEvent::Starting);
 		// The credit, as it is at Start.
 		credit.sessionStarting();
@@ -2479,9 +2446,9 @@ void Dock::onState(Session::State s)
 	}
 	scheduleCredit();
 	// The live card is not shown. Its facts show elsewhere: Stop says that
-	// captions run and for how long; the line under it (showViewersGet)
-	// what viewers get, with Transcript ↗; the Viewer link row the link
-	// and how many have it open; and a warning shows under Stop.
+	// captions run and for how long; the OUTPUT panel's rows where they
+	// go, the Viewer link row with the link and how many have it open;
+	// and a warning shows under Stop.
 	liveCard->hide();
 	showHeard();
 	showEndNotice();
@@ -2503,11 +2470,9 @@ void Dock::onState(Session::State s)
 	changeTrackButton->setEnabled(idle);
 	if (!idle && trackOpen)
 		setTrackOpen(false);
-	// The sample is for before going live (fitStrip hides its link).
-	if (!idle) {
+	// The sample is for before going live (fitOnVideo hides its link).
+	if (!idle)
 		setSample(false);
-		sampleNote->hide();
-	}
 	showOnVideo();
 	scriptBlock->setVisible(idle && !scripts.isEmpty());
 	// The script just recorded is no longer offered.
@@ -2546,7 +2511,7 @@ void Dock::checkCaptionScenes()
 	applyTranslate(TranslateEvent::Look);
 	if (sceneChecked && program == captionsInProgram && preview == captionsInPreview &&
 	    hidden == captionsHiddenInProgram) {
-		showOnVideo(); // the grace runs out
+		showOnVideo(); // Studio mode and going on air change what it says on hover
 		return;
 	}
 	sceneChecked = true;
@@ -2557,8 +2522,10 @@ void Dock::checkCaptionScenes()
 	if (wasShown && !previewCaptionsShown() && overlay)
 		overlay->setCaption(QString(), QString());
 
-	if (program)
-		addSceneFailed = false; // "No scene to add it to." is over
+	// Captions in the collection: this install has had them on the video
+	// (the first Start puts them there only for one that never did).
+	if (!settings.captionsPlaced && (program || preview || hidden || captions_source_exists()))
+		markCaptionsPlaced();
 	if (sampleOn)
 		setSample(true); // its line says where it shows, and the overlay follows
 	showOnVideo();
@@ -2566,58 +2533,97 @@ void Dock::checkCaptionScenes()
 	showViewersSee();
 }
 
-// On video: In scene, or the button that puts it there; its name in the
-// warning colour, and a line under the rows, while captions are being made
-// that viewers can't see.
+// On video: its switch as the program scene is (the captions in it and
+// showing), what flicking it does said on hover, and under it, while it is
+// on, its Translate, Style and Sample.
 void Dock::showOnVideo()
 {
-	if (!onVideoLabel)
+	if (!onVideoSwitch)
 		return;
-	const auto st = session->state();
-	const bool running = st == Session::State::Starting || st == Session::State::Live;
-	const qint64 now = onVideoClock.elapsed();
-	onVideoWatch.update(running, captionsInProgram, now);
 	OnVideoIn in;
 	in.inProgram = captionsInProgram;
 	in.hiddenInProgram = captionsHiddenInProgram;
 	in.studio = obs_frontend_preview_program_mode_active();
-	in.running = running;
-	in.missingWarn = onVideoWatch.warn(now);
-	in.wasOnVideo = onVideoWatch.wasOnVideo;
-	in.addFailed = addSceneFailed;
 	const OnVideoView v = on_video_view(in);
 	using A = OnVideoView::Action;
-	using N = OnVideoView::Note;
-	inVideoPill->setVisible(v.action == A::InScene);
-	addSceneButton->setVisible(v.action != A::InScene);
-	if (v.action != onVideoAction) {
-		onVideoAction = v.action; // the button's words are fitStrip's
-		showViewersGet(); // and those of the line's first link
-	}
 	const bool onAir = obs_frontend_streaming_active() || obs_frontend_recording_active();
 	// Add QR code goes where the captions go: its words say so too.
 	if (linkOffer)
 		linkOffer->setProgram(in.studio, onAir);
-	addSceneButton->setToolTip(v.action == A::Show		? tr("Show the hidden captions in this scene")
-				   : v.action != A::AddToProgram ? tr("Add VocalStack Captions to this scene, so they show on your stream")
-				   : onAir			 ? tr("Goes on air right away")
-								 : tr("Adds to the Program scene"));
-	set_level(onVideoLabel, v.warn ? "warn" : "");
-	fitStrip(); // Style… comes and goes with the source, and the button's words change
-	if (v.note == N::None) {
-		// The sample's line, if any, is setSample's.
-		if (!sampleOn)
-			sampleNote->hide();
-		return;
+	{
+		// Set here, not by the person: no toggled() for it.
+		const QSignalBlocker quiet(onVideoSwitch);
+		onVideoSwitch->setChecked(v.action == A::InScene);
 	}
-	sampleNote->setFullText(v.note == N::NoScene	    ? tr("No scene to add it to.")
-				: v.note == N::NotOnScene ? tr("Captions aren't on this scene.")
-							  : tr("Captions aren't on your video yet."));
-	set_level(sampleNote, "warn");
-	sampleNote->show();
+	onVideoSwitch->setToolTip(v.action == A::InScene	 ? tr("Hide the captions in this scene")
+				  : v.action == A::Show		 ? tr("Show the hidden captions in this scene")
+				  : v.action != A::AddToProgram ? tr("Add VocalStack Captions to this scene, so they show on your stream")
+				  : onAir			 ? tr("Goes on air right away")
+								 : tr("Adds to the Program scene"));
+	// A sample shows on the captions in the scene: none without them.
+	if (v.action != A::InScene && sampleOn)
+		setSample(false);
+	fitOnVideo(); // Sample comes and goes with captions running
+	onVideoBox->setVisible(v.action == A::InScene);
 }
 
-// Translate, one step (src/captions-strip.hpp): the sources, the session
+// On video's switch, flicked, by the scene as it is at that moment (not as
+// the last look, up to a second ago, had it). On: the captions put in the
+// program scene (those it holds shown where they are, in a group or a
+// nested scene too, the ones this switch hid before any other, rather than
+// a second copy on top; else the source added; in Studio mode, on the
+// Program scene). Off: the items the scene shows hidden where they are, the
+// source, its place and its look kept. The switch then says what the scene
+// shows: off again where there was no scene to add to.
+void Dock::setOnVideo(bool on)
+{
+	if (on) {
+		if (add_captions_to_scene(translate.choice))
+			markCaptionsPlaced();
+	} else {
+		hide_captions_in_program_scene();
+	}
+	checkCaptionScenes();
+	showOnVideo();
+}
+
+// This install has had the captions on the video: the first Start never
+// puts them there again.
+void Dock::markCaptionsPlaced()
+{
+	if (settings.captionsPlaced)
+		return;
+	settings.captionsPlaced = true;
+	settings.save();
+}
+
+// Captions running (started by the button, a hotkey, or with OBS's stream
+// or recording: the session is live, so the start was not refused and did
+// not fail) on an install that never had them on the video, with nothing
+// else set to carry them (src/caption-plan.hpp): put in the program scene,
+// as On video's switch does. Only then is it done for good: with no scene
+// to add to, or a start that came to nothing, it is still to do.
+void Dock::placeCaptionsAtFirstStart()
+{
+	FirstStart first;
+	first.placed = settings.captionsPlaced;
+	first.sourceExists = captions_source_exists();
+	first.closedCaptions = !ccChoice().off();
+	// The row's switch, not languages chosen for a link that is off.
+	first.viewerLink = settings.playerLink && linkWanted(captionPlan());
+	first.broadcast = !settings.broadcastId.isEmpty();
+	if (first.sourceExists) {
+		markCaptionsPlaced();
+		return;
+	}
+	if (!place_captions_at_first_start(first) || !add_captions_to_scene(translate.choice))
+		return;
+	markCaptionsPlaced();
+	checkCaptionScenes();
+	showOnVideo();
+}
+
+// On video's Translate, one step (src/captions-strip.hpp): the sources, the session
 // and the chip brought in line with what happened.
 void Dock::applyTranslate(TranslateEvent ev, const QString &lang)
 {
@@ -2643,13 +2649,13 @@ void Dock::applyTranslate(TranslateEvent ev, const QString &lang)
 	showTranslate();
 }
 
-// Translate to's list: Off, then English and OBS's own language, then every
+// On video's Translate's list: as spoken, then English and OBS's own language, then every
 // language VocalStack translates into.
 void Dock::fillTranslateBox()
 {
 	const QSignalBlocker quiet(translateBox);
 	translateBox->clear();
-	translateBox->addItem(tr("Off · as spoken"), QString());
+	translateBox->addItem(tr("As spoken"), QString());
 	const QStringList first = translateQuickPicks();
 	if (!translationLanguages.isEmpty()) {
 		translateBox->insertSeparator(translateBox->count());
@@ -2738,14 +2744,16 @@ void Dock::openTranslatePicker()
 							 if (self)
 								 self->chooseTranslation(code);
 						 });
-	focus_back_on_close(translatePicker, translateBox);
+	// Back to the chip it was opened from: On video's, or My preview's.
+	focus_back_on_close(translatePicker,
+			    previewTranslateBox && previewTranslateBox->isVisible() ? previewTranslateBox : translateBox);
 }
 
 ui::LanguagePickerSetup Dock::translatePickerSetup() const
 {
 	ui::LanguagePickerSetup setup;
 	setup.title = tr("Translate captions to");
-	setup.pinned << ui::LanguagePickerOption{tr("Off · as spoken"), QString(), QStringLiteral("🌐")};
+	setup.pinned << ui::LanguagePickerOption{tr("As spoken"), QString(), QStringLiteral("🌐")};
 	for (const QString &code : translateQuickPicks())
 		for (const auto &[name, c] : translationLanguages)
 			if (c.compare(code, Qt::CaseInsensitive) == 0)
@@ -2759,8 +2767,9 @@ ui::LanguagePickerSetup Dock::translatePickerSetup() const
 	return setup;
 }
 
-// The chip: Off, the sources' language (or the choice when there is no
-// source), or Mixed; "showing as spoken" while VocalStack refuses it.
+// On video's Translate: Off, the sources' language (or the choice when
+// there is no source), or Mixed; "showing as spoken" while VocalStack
+// refuses it.
 void Dock::showTranslate()
 {
 	if (!translateBox)
@@ -2769,17 +2778,16 @@ void Dock::showTranslate()
 		translate_shown(translate_source_langs(captions_languages(), translate), translate.choice);
 	const bool refused = translate_refusal_shown(translate, t);
 	ui::LanguageChip::Sentence s;
+	s.hug = true;
+	s.badge = false;
+	s.lead = tr("Translate");
 	if (t.mixed) {
 		s.name = tr("Mixed");
 		translateBox->setToolTip(tr("Your Captions sources use different languages. Pick one to set them all."));
 	} else {
 		translateBox->setToolTip(translate_tip());
 		if (t.lang.isEmpty()) {
-			// "Off · as spoken": the second half gives way in a narrow dock,
-			// where the whole would end in an ellipsis.
 			s.name = tr("Off");
-			s.tail = tr("· as spoken");
-			s.lit = false;
 		} else {
 			s.flag = languageFlags.value(t.lang);
 			s.name = languageName(t.lang);
@@ -2797,44 +2805,45 @@ void Dock::showTranslate()
 		translateBox->setCurrentIndex(t.mixed || at < 0 ? -1 : at);
 	}
 	translateBox->setSentence(s);
-	const QString said = t.mixed || !t.lang.isEmpty() ? s.name : tr("Off · as spoken");
-	const QString description = refused ? tr("%1, showing as spoken").arg(said) : said;
+	// My preview's chip: the same choice, said the same way.
+	if (previewTranslateBox) {
+		previewTranslateBox->setToolTip(translateBox->toolTip());
+		previewTranslateBox->setSentence(s);
+	}
+	const QString description = refused ? tr("%1, showing as spoken").arg(s.name) : s.name;
 	if (description != translateDescription) {
 		translateDescription = description;
-		translateBox->setAccessibleDescription(description);
+		translateBox->setAccessibleName(tr("Translate: %1").arg(description));
+		translateBox->setAccessibleDescription(tr("On video"));
+	}
+	if (previewTranslateBox && previewTranslateBox->accessibleName() != translateBox->accessibleName()) {
+		previewTranslateBox->setAccessibleName(translateBox->accessibleName());
+		previewTranslateBox->setAccessibleDescription(tr("My preview"));
 	}
 }
 
 static bool has_sample(const QString &lang);
 
-// A language picked in Translate to: My preview, every caption source
-// (live too), a source added later, and closed captions when they carried
-// the language Translate to had. Closed captions follow as their own
-// picker sets them: their language only, nothing moved onto the viewer
-// link; the link follows only when that took the language off it.
+// A language picked in On video's Translate: My preview, every caption
+// source (live too), a source added later, and closed captions when they
+// carried the language it had. Closed captions follow as their own picker
+// sets them: their language only, nothing moved onto the viewer link.
 void Dock::chooseTranslation(const QString &lang)
 {
 	const QString was = translate.choice;
 	applyTranslate(TranslateEvent::Pick, lang);
 	const CcChoice c = ccChoice();
-	if (cc_follows_translate(c.off(), c.ccDefault, was, lang) && cc_can_default(lang)) {
-		const CcChoice next = cc_set(c, lang);
-		if (next.extras != c.extras) {
-			saveCcChoice(next);
-		} else {
-			settings.streamCaptionDefault = next.ccDefault;
-			settings.streamCaptionLanguages = cc_languages(next);
-			applyCcLanguages();
-		}
-	}
+	if (cc_follows_translate(c.off(), c.ccDefault, was, lang) && cc_can_default(lang))
+		saveCcChoice(cc_set(c, lang));
 	showPreviewToggle();
 	// Before going live: the sample, in that language, where there is one.
 	if (session->state() == Session::State::Idle && !lang.isEmpty() && has_sample(lang))
 		setSample(true);
 }
 
-// The Preview toggle: the person's choice, or Off and greyed while the
-// preview's scene shows the captions (their choice comes back after).
+// My preview's switch: the person's choice, or off while the preview's
+// scene shows the captions (their choice comes back after), when its row
+// goes: they are on the video already.
 void Dock::showPreviewToggle()
 {
 	// Set here, not by the person: no toggled() for it.
@@ -2842,18 +2851,11 @@ void Dock::showPreviewToggle()
 	const bool autoOff = captionsInPreview;
 	captionsToggle->setChecked(previewCaptionsShown());
 	captionsToggle->setEnabled(!autoOff);
-	const QString spoken = settings.spokenLanguage;
-	if (autoOff)
-		previewNote->setText(tr("Off: your scene shows captions."));
-	else if (!settings.captionLanguage.isEmpty())
-		previewNote->setText(tr("Only you see it, in %1.").arg(languageName(settings.captionLanguage)));
-	else if (spoken.isEmpty())
-		previewNote->setText(tr("Only you see it, in the language you speak."));
-	else
-		previewNote->setText(tr("Only you see it, in %1, as you speak it.").arg(languageName(spoken)));
-	previewNote->setVisible(autoOff || captionsToggle->isChecked());
-	// Gone while the scene shows captions: they are on the video already.
 	previewRow->setVisible(!autoOff);
+	// Its Translate, while On video's is not there: the row's own height
+	// alone changes with it.
+	if (previewOptions)
+		previewOptions->setVisible(previewCaptionsShown() && !captionsInProgram);
 }
 
 void Dock::showViewersSee()
@@ -2862,34 +2864,6 @@ void Dock::showViewersSee()
 	const CaptionPlan plan = captionPlan();
 	viewersCc->setText(plan.cc ? tr("✓  Closed captions: %1").arg(languageName(plan.ccLanguage))
 				   : tr("–  Closed captions: off"));
-	showViewersGet();
-}
-
-// The line under Start (src/viewers-get.hpp), from the facts the hidden
-// live card is given: on video, closed captions, and the viewer link as
-// showStreamLink last found it.
-void Dock::showViewersGet()
-{
-	if (!viewersLine)
-		return;
-	const CaptionPlan plan = captionPlan();
-	ViewersGetIn in;
-	in.running = session->state() == Session::State::Live;
-	in.onVideo = captionsInProgram;
-	in.cc = plan.cc;
-	// As spoken, before any language is known: said as it is chosen.
-	const bool asSpoken = plan.ccLanguage.isEmpty() && settings.spokenLanguage.isEmpty();
-	in.ccLanguage = asSpoken ? tr("as spoken") : languageName(plan.ccLanguage);
-	in.streaming = obs_frontend_streaming_active();
-	in.ccDropping = streamCaptions->dropping();
-	in.link = viewerLink;
-	in.linkLanguages = int(viewerLinkLanguages.size());
-	in.linkLanguage = viewerLinkLanguages.value(0);
-	// With no route on, its first link is On video's button, in its words.
-	in.scene = onVideoAction == OnVideoView::Action::Show	      ? ViewersGetIn::Scene::Show
-		   : onVideoAction == OnVideoView::Action::AddToProgram ? ViewersGetIn::Scene::AddToProgram
-									: ViewersGetIn::Scene::Add;
-	viewersLine->setLine(viewers_get(in), in.running);
 }
 
 // A language's name ("" is As spoken: the spoken language's, once set).
@@ -2909,17 +2883,23 @@ QString Dock::languageName(const QString &code) const
 
 CcChoice Dock::ccChoice() const
 {
-	return cc_choice(settings.streamCaptions, settings.streamCaptionDefault, settings.streamCaptionLanguages);
+	CcChoice c;
+	if (settings.streamCaptions)
+		c.ccDefault = settings.streamCaptionDefault;
+	c.extras = settings.linkLanguages;
+	return c;
 }
 
+// What is sent: by the spoken language set. What is heard on Auto detect
+// changes the note under Closed captions alone (showCcNote).
 CaptionPlan Dock::captionPlan() const
 {
 	return plan_captions(ccChoice(), settings.spokenLanguage);
 }
 
-// Closed captions' picker, over the OBS window: Off and As spoken above
-// every language, those CC can't show greyed. A click applies it, live
-// too; the viewer link's languages stay as they are.
+// Closed captions' picker, over the OBS window: As spoken above every
+// language, those CC can't show greyed. A click applies it, live too; the
+// viewer link's languages stay as they are. Off is the row's switch.
 void Dock::openCcPicker()
 {
 	// Not loaded yet (offline at start): asked for again, for next time.
@@ -2938,8 +2918,7 @@ ui::LanguagePickerSetup Dock::ccPickerSetup() const
 {
 	ui::LanguagePickerSetup setup;
 	setup.title = tr("Closed captions language");
-	setup.pinned << ui::LanguagePickerOption{tr("Off"), QString::fromLatin1(CC_OFF), QString()}
-		     << ui::LanguagePickerOption{tr("As spoken"), QString(), QStringLiteral("🌐")};
+	setup.pinned << ui::LanguagePickerOption{tr("As spoken"), QString(), QStringLiteral("🌐")};
 	for (const auto &[name, code] : translationLanguages) {
 		ui::LanguagePickerOption o{name, code, languageFlags.value(code)};
 		const CcSupport support = cc_support(code);
@@ -2968,7 +2947,7 @@ void Dock::openLinkPicker()
 	linkPicker = ui::showMultiLanguagePicker(this, static_cast<QWidget *>(obs_frontend_get_main_window()),
 						 linkPickerSetup(), [self](const QStringList &codes) {
 							 if (self)
-								 self->saveCcChoice(link_set(self->ccChoice(), codes));
+								 self->saveCcChoice(link_set(self->ccChoice(), codes), true);
 						 });
 	focus_back_on_close(linkPicker, linkBox);
 }
@@ -2978,34 +2957,63 @@ ui::LanguagePickerSetup Dock::linkPickerSetup() const
 	ui::LanguagePickerSetup setup;
 	setup.title = tr("Languages on the viewer link");
 	setup.multi = true;
-	const CcChoice c = ccChoice();
-	for (const auto &[name, code] : translationLanguages) {
-		ui::LanguagePickerOption o{name, code, languageFlags.value(code)};
-		// Closed captions' own language is chosen there.
-		if (!c.off() && !c.ccDefault.isEmpty() && code == c.ccDefault) {
-			o.disabled = true;
-			o.tooltip = tr("Already the closed captions language. Change it there.");
-		}
-		setup.languages << o;
-	}
-	setup.chosen = c.extras;
+	for (const auto &[name, code] : translationLanguages)
+		setup.languages << ui::LanguagePickerOption{name, code, languageFlags.value(code)};
+	setup.chosen = ccChoice().extras;
 	return setup;
 }
 
-// Closed captions' language or the viewer link's saved and sent; then,
-// when anything goes on a link, the link as chosen under the Viewer link
-// row (this stream's, when none was chosen before).
-void Dock::saveCcChoice(const CcChoice &c)
+// Closed captions' language or the viewer link's saved and sent. The
+// viewer link's own languages (`forLink`) turn its row on too, when any are
+// chosen: this stream's link, with no broadcast chosen. Closed captions'
+// never do: each row is turned on by itself.
+void Dock::saveCcChoice(const CcChoice &c, bool forLink)
 {
 	settings.streamCaptions = !c.none();
 	settings.streamCaptionDefault = c.ccDefault;
 	settings.streamCaptionLanguages = cc_languages(c);
+	settings.linkLanguages = c.extras;
+	// Its languages all taken off in its own picker: this stream's link is
+	// off, until its row is turned on again.
+	if (forLink && c.extras.isEmpty())
+		settings.playerLink = false;
 	applyCcLanguages();
-	applyLinkPick(link_pick_from(LinkSettings{settings.playerLink, settings.broadcastId}), captionPlan().offerPlayer);
+	if (forLink)
+		applyLinkPick(link_pick_from(LinkSettings{settings.playerLink, settings.broadcastId}),
+			      linkWanted(captionPlan()));
 }
 
-// How viewers get the languages on a link: `pick` saved when anything goes
-// on one (`onLink`), and this stream's link made now when live.
+// The viewer link's switch, flicked. Off: no link at Start (its languages
+// stay chosen for when it is turned on again). On: this stream's link, made
+// at Start or now while live, when languages are chosen for it; with none
+// its languages are picked first, and picking them turns it on. A chosen
+// broadcast's link is there while the broadcast is chosen. Nothing but
+// this, its languages' picker and the BROADCAST list turns the row on or
+// off.
+void Dock::setViewerLink(bool on)
+{
+	if (!settings.broadcastId.isEmpty()) {
+		showStreamLink();
+		return;
+	}
+	if (!on) {
+		settings.playerLink = false;
+		settings.save();
+		showStreamLink();
+		return;
+	}
+	if (linkWanted(captionPlan())) {
+		applyLinkPick(LinkPick{}, true);
+	} else {
+		showStreamLink(); // off still, until languages are picked
+		openLinkPicker();
+	}
+}
+
+// How viewers get the languages on a link: `pick` (the link the BROADCAST
+// panel means: its chosen broadcast's, or this stream's own) saved when
+// anything goes on one (`onLink`), and this stream's link made now when
+// live.
 void Dock::applyLinkPick(const LinkPick &pick, bool onLink)
 {
 	const LinkSettings now{settings.playerLink, settings.broadcastId};
@@ -3026,75 +3034,52 @@ void Dock::applyLinkPick(const LinkPick &pick, bool onLink)
 		showStreamLink();
 }
 
-// Under the Link chip, when anything goes on a link: this stream's link,
-// each broadcast and "New broadcast…", the one chosen shown. Live too, as
-// the BROADCAST list.
-void Dock::showLinkShare()
-{
-	if (!linkShareBox)
-		return;
-	const CaptionPlan plan = captionPlan();
-	const bool wanted = linkWanted(plan);
-	const LinkSettings now{settings.playerLink, settings.broadcastId};
-	const LinkState state = link_state(wanted, now);
-	linkShareRow->setVisible(wanted);
-	// Not under the person's pointer while its list is open.
-	if (!linkShareBox->view()->isVisible()) {
-		const QSignalBlocker quiet(linkShareBox);
-		linkShareBox->clear();
-		linkShareBox->addItem(tr("This stream's link"), QString::fromLatin1(STREAM_LINK));
-		linkShareBox->setItemData(0, tr("A new link each stream, made when you start captions"),
-					  Qt::ToolTipRole);
-		QStringList ids = broadcastOrder;
-		if (!settings.broadcastId.isEmpty() && !ids.contains(settings.broadcastId))
-			ids.prepend(settings.broadcastId);
-		for (const QString &id : ids) {
-			const QString name = broadcastObjects.value(id).value("name").toString();
-			linkShareBox->addItem(name.isEmpty() ? tr("Your broadcast") : name, id);
-		}
-		linkShareBox->insertSeparator(linkShareBox->count());
-		linkShareBox->addItem(tr("New broadcast…"), QString::fromLatin1(NEW_BROADCAST));
-		for (int i = 1; i < linkShareBox->count(); i++) {
-			const QString id = linkShareBox->itemData(i).toString();
-			if (!id.isEmpty() && id != QLatin1String(NEW_BROADCAST))
-				linkShareBox->setItemData(i, tr("Same link every stream"), Qt::ToolTipRole);
-		}
-		int at = -1;
-		if (state == LinkState::Broadcast)
-			at = linkShareBox->findData(settings.broadcastId);
-		else if (state == LinkState::StreamLink)
-			at = 0;
-		linkShareBox->setCurrentIndex(at);
-	}
-	linkShareBox->setToolTip(tr("Which viewer link to share: this stream's own, or a broadcast's"));
-}
-
-// The pill as chosen: the Default CC in words ("Off" when none).
+// Closed captions' switch and its Translate as chosen: on unless the
+// Default CC is none, and Off (as spoken) or the language they carry.
 void Dock::showCcChoice()
 {
 	const QSignalBlocker quiet(streamLangBox);
 	const CcChoice choice = ccChoice();
 	const QString current = choice.off() ? QString::fromLatin1(CC_OFF) : choice.ccDefault;
 	streamLangBox->setCurrentIndex(qMax(0, streamLangBox->findData(current)));
-	QString description = tr("Closed captions: %1").arg(choice.off() ? tr("Off") : languageName(choice.ccDefault));
-	streamLangBox->setAccessibleDescription(description);
-
-	// "🇪🇪 Estonian": the language CC shows, only that.
-	const QString spoken = settings.spokenLanguage;
-	const CaptionPlan plan = captionPlan();
+	{
+		// Set here, not by the person: no toggled() for it.
+		const QSignalBlocker still(ccSwitch);
+		ccSwitch->setChecked(!choice.off());
+	}
+	ccBox->setVisible(!choice.off());
 	ui::LanguageChip::Sentence s;
-	if (!plan.cc) {
-		s.name = tr("Off"); // chosen, or CC can't show it: the note says so
-		s.lit = false;
-	} else if (plan.ccLanguage.isEmpty() && spoken.isEmpty()) {
-		s.flag = QStringLiteral("🌐");
-		s.name = tr("As spoken");
-		s.tail = tr("the language you speak");
+	s.hug = true;
+	s.badge = false;
+	s.lead = tr("Translate");
+	if (choice.off() || choice.ccDefault.isEmpty()) {
+		s.name = tr("Off");
 	} else {
-		s.flag = languageFlags.value(plan.ccLanguage.isEmpty() ? spoken : plan.ccLanguage);
-		s.name = languageName(plan.ccLanguage);
+		s.flag = languageFlags.value(choice.ccDefault);
+		s.name = languageName(choice.ccDefault);
 	}
 	streamLangBox->setSentence(s);
+	streamLangBox->setAccessibleName(tr("Translate: %1").arg(s.name));
+	streamLangBox->setAccessibleDescription(tr("Closed captions"));
+}
+
+// Closed captions' switch, flicked: off, with their language kept (saved)
+// for when they are turned on again; on, in that language, or as spoken
+// where none was kept. The viewer link's languages stay as they are.
+void Dock::setClosedCaptions(bool on)
+{
+	const CcChoice c = ccChoice();
+	if (on == !c.off())
+		return;
+	if (!on) {
+		settings.streamCaptionWas = c.ccDefault;
+		saveCcChoice(cc_set(c, QString::fromLatin1(CC_OFF)));
+		return;
+	}
+	CcChoice next = cc_set(c, settings.streamCaptionWas);
+	if (next.off())
+		next = cc_set(c, QString());
+	saveCcChoice(next);
 }
 
 // The CC languages changed (or the spoken one, for As spoken): saved, CC
@@ -3128,12 +3113,12 @@ static StreamService obs_stream_service()
 	return found;
 }
 
-// Closed captions' one line (src/caption-plan.hpp cc_note): what's wrong,
-// if anything; else, once on, how viewers get them on the service OBS
-// streams to. The same words before OBS streams as while it does, so the
-// line keeps its height and the rows under it their place; that nothing is
-// sent until then is said on hover, and by the line under Start. The
-// language is in the chip.
+// Closed captions' one line (src/caption-plan.hpp cc_note): only what
+// needs doing. What's wrong, in the warning colour: a language they can't
+// show, letters dropped. Else, where OBS streams to YouTube, its own
+// setting, without which nothing shows there. How viewers turn them on is
+// said on the row's name, on hover, with that nothing is sent until OBS
+// streams.
 void Dock::showCcNote()
 {
 	QString text;
@@ -3143,18 +3128,37 @@ void Dock::showCcNote()
 	// What the note names: the language that can't be shown, those that
 	// lose letters, and whether a viewer link is offered for them.
 	CcNote note = cc_note(choice, plan, streamCaptions->dropping(), obs_frontend_streaming_active());
-	bool unsent = note == CcNote::NotStreaming;
-	// The service is read only for the notes that name it.
-	if (unsent || note == CcNote::HowViewers)
-		note = cc_how(obsLoaded ? obs_stream_service() : StreamService::Other);
-	QString cantShow = languageName(choice.ccDefault);
+	// On Auto detect, As spoken: a language heard that they can't show.
+	// Said here only: they stay set as chosen, each caption they can't
+	// show left out by the sender itself.
+	const Session::State state = session->state();
+	const QString heardCant = cc_heard_cant_show(choice, settings.spokenLanguage, heard.shown(),
+						     state == Session::State::Live || state == Session::State::Starting);
+	if (!heardCant.isEmpty())
+		note = CcNote::CantShow;
+	const bool unsent = note == CcNote::NotStreaming;
+	// The service is read only for the notes that name it (closed captions
+	// on, nothing wrong with them), once OBS has loaded it and never while
+	// OBS closes: asked for its service when it has none, OBS makes one.
+	const bool named = unsent || note == CcNote::HowViewers;
+	const StreamService service = named && obsLoaded && !shuttingDown ? obs_stream_service() : StreamService::Other;
+	if (named)
+		note = cc_how(service);
+	// The language closed captions can't show: with As spoken the one
+	// spoken (set, or heard on Auto detect).
+	const QString cantShow = languageName(!heardCant.isEmpty()	  ? heardCant
+					      : plan.cantShow.isEmpty() ? choice.ccDefault
+									: plan.cantShow.first());
 	QStringList dropped;
-	for (const QString &code : plan.dropsLetters)
+	// A viewer link shows every letter: offered until the link is on with
+	// the language on it.
+	const bool linkOn = !settings.broadcastId.isEmpty() || settings.playerLink;
+	bool offerLink = !linkOn;
+	for (const QString &code : plan.dropsLetters) {
 		dropped << languageName(code);
-	bool offerLink = !linkWanted(plan);
+		offerLink = offerLink || !choice.extras.contains(code);
+	}
 	switch (note) {
-	case CcNote::None:
-		break;
 	case CcNote::CantShow:
 		text = tr("Closed captions can't show %1. Use On video or the viewer link.")
 			       .arg(cantShow.toHtmlEscaped());
@@ -3172,25 +3176,24 @@ void Dock::showCcNote()
 					.arg(ui::Theme::of(this).brand, tr("Show them all with a viewer link"));
 		level = "warn";
 		break;
-	case CcNote::NotStreaming:
-		break; // said as how viewers get them, above
 	case CcNote::HowYouTube:
-		text = tr("On YouTube, set Closed captions to Embedded 608/708 in your stream settings. Viewers turn "
-			  "them on with the CC button.");
+		text = tr("On YouTube, set Closed captions to Embedded 608/708 in your stream settings.");
 		break;
+	case CcNote::None:
+	case CcNote::NotStreaming:
 	case CcNote::HowTwitch:
-		text = tr("Viewers turn them on with the CC button in the Twitch player.");
-		break;
 	case CcNote::HowViewers:
-		text = tr("Viewers turn them on with the CC button in their player. On YouTube, set Closed captions to "
-			  "Embedded 608/708 in your stream settings.");
-		break;
+		break; // said on the name, on hover
 	}
 	if (ccNote->text() != text)
 		ccNote->setText(text);
 	set_level(ccNote, level);
-	ccNote->setToolTip(unsent && !text.isEmpty() ? tr("Sent only while OBS streams.") : QString());
 	ccNote->setVisible(!text.isEmpty());
+	QString how = service == StreamService::Twitch ? tr("Viewers turn them on with the CC button in the Twitch player.")
+						       : tr("Viewers turn them on with the CC button in their player.");
+	if (unsent)
+		how += QLatin1Char(' ') + tr("Sent only while OBS streams.");
+	ccName->setToolTip(how);
 }
 
 // The chosen broadcast's link, for viewers; empty when none is chosen
@@ -3200,27 +3203,32 @@ QString Dock::broadcastUrl() const
 	return broadcastObjects.value(settings.broadcastId).value("shareUrl").toString();
 }
 
-// Whether languages go on a link: some chosen for it, one CC can't show, or
-// "Show them all with a viewer link" asked for one CC drops letters of.
+// Whether languages are chosen for the viewer link: with this stream's link
+// asked for, or a broadcast chosen, what its row being on goes by. Closed
+// captions' language, the one spoken and the one heard never count.
 bool Dock::linkWanted(const CaptionPlan &plan) const
 {
-	return plan.offerPlayer || (offerAsked && !plan.dropsLetters.isEmpty());
+	return !plan.extras.isEmpty();
 }
 
-// This stream's link: made now while live, else when captions start.
+// "Show them all with a viewer link", under closed captions that drop some
+// of their language's letters: that language chosen for the viewer link
+// too, and its row on (this stream's link made now while live, else when
+// captions start; a chosen broadcast's is there already).
 void Dock::createStreamLink()
 {
-	offerAsked = true;
-	settings.playerLink = true;
-	settings.save();
-	if (session->state() == Session::State::Live && !settings.transcriptionId.isEmpty())
-		makeStreamLink(settings.transcriptionId);
-	else
-		showStreamLink();
+	const CcChoice c = ccChoice();
+	QStringList codes = c.extras;
+	for (const QString &code : captionPlan().dropsLetters)
+		if (!codes.contains(code))
+			codes << code;
+	saveCcChoice(link_set(c, codes), true);
 }
 
-// The Viewer link row, the line under Start and the link in the hidden
-// live card, as things stand.
+// The Viewer link row and the link in the hidden live card, as things
+// stand. Under the row's Translate, a link only once there is one to show:
+// the chosen broadcast's at any time, this stream's own once it is made;
+// or, while captions run, that it could not be made.
 void Dock::showStreamLink()
 {
 	using Phase = ui::StreamLinkOffer::Phase;
@@ -3233,7 +3241,6 @@ void Dock::showStreamLink()
 	// A chosen broadcast's link is there with no language picked for it
 	// too: viewers pick any on its page.
 	const bool ofBroadcast = state == LinkState::Broadcast || !broadcast.isEmpty();
-	st.kind = stream_link_kind(ofBroadcast, settings.sendVideo);
 	const bool made = live && !linkUrl.isEmpty() && linkFor == settings.transcriptionId;
 	if (ofBroadcast) {
 		st.phase = Phase::Ready;
@@ -3242,57 +3249,51 @@ void Dock::showStreamLink()
 		// scene: the Broadcast Link source shows a broadcast's link only.
 		st.viewers = linkViewers;
 		st.qr = linkInProgram ? ui::StreamLinkOffer::Qr::InScene : ui::StreamLinkOffer::Qr::Add;
-	} else if (state == LinkState::Unchosen) {
-		// No link yet: Create.
-	} else if (made) {
+	} else if (state == LinkState::StreamLink && made) {
 		st.phase = Phase::Ready;
 		st.url = linkUrl;
-	} else if (live && !linkError.isEmpty()) {
+	} else if (state == LinkState::StreamLink && live && !linkError.isEmpty()) {
 		st.phase = Phase::Failed;
 		st.error = linkError;
-	} else if (live) {
-		st.phase = Phase::Making;
-	} else {
-		st.phase = Phase::Armed;
 	}
-	// A link that is there stays in sight while captions run too, to see
-	// and copy; a broadcast's not loaded yet, nothing.
-	bool offered = state != LinkState::Nothing || ofBroadcast;
-	if (st.phase == Phase::Ready && st.url.isEmpty())
-		offered = false;
 	linkOffer->setState(st);
-	linkOffer->parentWidget()->setVisible(offered);
+	// The row's switch: on with a chosen broadcast's link (there while the
+	// broadcast is chosen: its switch stays), or this stream's own.
+	const bool ofChosen = !settings.broadcastId.isEmpty();
+	const bool on = ofChosen || state == LinkState::StreamLink;
+	{
+		// Set here, not by the person: no toggled() for it.
+		const QSignalBlocker quiet(linkSwitch);
+		linkSwitch->setChecked(on);
+	}
+	linkSwitch->setEnabled(!ofChosen);
+	linkSwitch->setToolTip(ofChosen ? tr("Your broadcast's link. To turn it off, choose No broadcast.") : QString());
+	linkRowBox->setVisible(on);
+	linkOffer->setVisible(on && st.shows());
 
-	// The Viewer link pill: the languages meant for it. A broadcast's link
-	// is there with none chosen too, for viewers to pick any.
-	QStringList codes = plan.extras;
-	for (const QString &code : plan.cantShow + (wanted ? plan.dropsLetters : QStringList()))
-		if (!codes.contains(code))
-			codes << code;
+	// The viewer link's Translate: the languages meant for it, Off with
+	// none (a broadcast's link is there all the same).
+	const QStringList codes = plan.extras;
 	ui::LanguageChip::Sentence pill;
-	pill.outline = true;
+	pill.hug = true;
+	pill.badge = false;
+	pill.lead = tr("Translate");
 	QStringList names;
 	for (const QString &code : codes) {
 		const QString name = languageName(code);
 		pill.several << qMakePair(languageFlags.value(code.isEmpty() ? settings.spokenLanguage : code), name);
 		names << name;
 	}
-	pill.name = !names.isEmpty() ? names.first() : broadcast.isEmpty() ? tr("None") : tr("Any language");
-	pill.lit = !broadcast.isEmpty() || state == LinkState::StreamLink;
+	pill.name = names.isEmpty() ? tr("Off") : names.first();
 	linkBox->setSentence(pill);
-	linkBox->setAccessibleDescription(names.isEmpty() ? pill.name : names.join(QStringLiteral(", ")));
+	linkBox->setAccessibleName(tr("Translate: %1").arg(names.isEmpty() ? pill.name : names.join(QStringLiteral(", "))));
+	linkBox->setAccessibleDescription(tr("Viewer link"));
 
 	const QString url = broadcast.isEmpty() ? (wanted ? st.url : QString()) : broadcast;
 	const bool inCard = live && !url.isEmpty();
 	viewersLinkName->setText(inCard ? tr("✓  Viewer link: viewers pick a language") : tr("–  No viewer link"));
 	viewersLink->setUrl(inCard ? url : QString());
 	viewersLink->setVisible(inCard);
-	// For the line under Start: a link that is there, or this stream's
-	// own, which Start makes (being made counts; one that failed doesn't).
-	viewerLink = offered && (st.phase == Phase::Ready || st.phase == Phase::Armed || st.phase == Phase::Making);
-	viewerLinkLanguages = names;
-	showViewersGet();
-	showLinkShare();
 	showCcNote();
 }
 
@@ -3300,8 +3301,12 @@ void Dock::showStreamLink()
 // before when there is one (a Start that took over), else a new one.
 void Dock::makeStreamLink(const QString &id)
 {
-	if (id.isEmpty() || (linkMaking && linkFor == id))
+	if (id.isEmpty() || (linkMaking && linkFor == id)) {
+		// Nothing to ask for, or asked already: the row as it stands (its
+		// switch may have been flicked on meanwhile).
+		showStreamLink();
 		return;
+	}
 	linkMaking = true;
 	linkFor = id;
 	linkUrl.clear();
@@ -3458,91 +3463,39 @@ void Dock::setSample(bool on)
 	}
 	sampleOn = on;
 	sampleButton->setChecked(on);
-	fitStrip(); // Sample, or Hide sample
-	// A line only while it shows.
-	sampleNote->setFullText(!on       ? QString()
-			    : obsLive ? tr("Live: shown on your preview only.")
-			    : !captionsInProgram ? tr("Preview only: add it to your scene.")
-						 : tr("Drag it in the preview."));
-	set_level(sampleNote, "");
-	sampleNote->setVisible(on);
+	fitOnVideo(); // Sample, or Hide sample
 }
 
-// The CAPTIONS strip at the width it has. Its heading's links, as their
-// line has room for them: Sample (Hide sample while one shows) before
-// captions run, and Style… while a VocalStack Captions source is in the
-// scene. Too narrow for both, Hide sample is said as Hide; still too
-// narrow, Style… waits for the room. Its rows' names: Translate to, or
-// Translate where On video's control would be cut beside the wider word;
-// and that control's own words, in full or fewer.
-void Dock::fitStrip()
+// The links at the right end of On video's options: Style, and before
+// captions run Sample (Hide sample while one shows; Hide where the line is
+// too short for that beside Style and the chip's own words). The two are
+// counted as taking the same room whichever show and whatever they say, so
+// the line is one or two lines at a width, never by what it holds.
+void Dock::fitOnVideo()
 {
-	if (!stripHead || !translateLabel)
+	if (!onVideoOptions)
 		return;
-	{
-		// On video's button: what it does, in full and in fewer words.
-		using A = OnVideoView::Action;
-		QStringList words{tr("Add to scene")};
-		if (onVideoAction == A::Show)
-			words = {tr("Show captions"), tr("Show")};
-		else if (onVideoAction == A::AddToProgram)
-			words = {tr("Add to Program"), tr("To Program")};
-		const QFontMetrics fm(addSceneButton->font());
-		const int chrome =
-			addSceneButton->minimumSizeHint().width() - fm.horizontalAdvance(addSceneButton->text());
-		auto takes = [&](const QString &text) { return fm.horizontalAdvance(text) + chrome; };
-		const bool button = inVideoPill->isHidden();
-		const int need = button ? takes(words.first()) : inVideoPill->minimumSizeHint().width();
-		// The names' column as wide as Translate to asks; where that would
-		// cut the control, as Translate asks and closer to it; and where
-		// the button's words are still too many, the fewer.
-		const int row = stripHead->width();
-		const bool wide = row - stripNameWide - STRIP_GAP >= need;
-		const int column = wide ? stripNameWide : stripNameNarrow, gap = wide ? STRIP_GAP : STRIP_GAP / 2;
-		const QString text = takes(words.first()) <= row - column - gap ? words.first() : words.last();
-		if (addSceneButton->text() != text)
-			addSceneButton->setText(text);
-		const QString name = wide ? tr("Translate to") : tr("Translate");
-		if (translateLabel->text() != name)
-			translateLabel->setText(name);
-		for (QLabel *l : {onVideoLabel, translateLabel})
-			if (l->minimumWidth() != column)
-				l->setFixedWidth(column);
-		for (QBoxLayout *row : stripRows)
-			if (row->spacing() != gap)
-				row->setSpacing(gap);
-	}
 	const bool idle = session->state() == Session::State::Idle;
-	bool style = captionsInProgram || captionsHiddenInProgram || captionsInPreview;
-	auto *head = static_cast<QHBoxLayout *>(stripHead->layout());
-	// The line as high as its links, with or without one.
-	stripHead->setMinimumHeight(sampleButton->sizeHint().height());
-	// What the heading and its (i) leave, and what a link takes with its
-	// words: both links are measured as Sample is drawn now.
-	int room = stripHead->width();
-	for (int i = 0; i < head->count(); i++)
-		if (QWidget *w = head->itemAt(i)->widget(); w && w != sampleButton && w != styleButton)
-			room -= w->sizeHint().width() + head->spacing();
-	const QFontMetrics fm(sampleButton->font());
-	const int chrome = sampleButton->sizeHint().width() - fm.horizontalAdvance(sampleButton->text());
-	auto takes = [&](const QString &words) { return fm.horizontalAdvance(words) + chrome + head->spacing(); };
+	// What the link asks for with each of its words, by the width alone:
+	// never by the words it has now (Hide sample and Hide could each ask
+	// for the other, at one width, without end).
+	const int chrome = ui::chromeWidth(sampleButton);
+	auto asks = [&](const QString &words) { return ui::wordsWidth(sampleButton, words) + chrome; };
+	const int gap = 6;
+	const int reserved = styleButton->sizeHint().width() + gap + asks(tr("Sample"));
+	onVideoOptions->setEndRoom(reserved);
 	const QString sample = sampleOn ? tr("Hide sample") : tr("Sample");
 	const QString brief = sampleOn ? tr("Hide") : sample;
-	QString words = sample;
-	if (idle && style && takes(sample) + takes(styleButton->text()) > room) {
-		if (takes(brief) + takes(styleButton->text()) <= room)
-			words = brief;
-		else
-			style = false;
-	}
-	if (idle && !style && takes(sample) > room)
-		words = brief;
+	const int line = onVideoOptions->width();
+	const int chip = translateBox->sizeHint().width();
+	const bool two = translateBox->minimumSizeHint().width() + 8 + reserved > line;
+	const int room = two ? line : line - 8 - chip;
+	const QString words = styleButton->sizeHint().width() + gap + asks(sample) <= room ? sample : brief;
 	if (sampleButton->text() != words)
 		sampleButton->setText(words);
 	sampleButton->setToolTip(sampleOn ? tr("Hide the sample caption")
 					  : tr("Show a sample caption for a minute, to place the box"));
 	sampleButton->setVisible(idle);
-	styleButton->setVisible(style);
 }
 
 void Dock::toggle()
@@ -3592,7 +3545,6 @@ void Dock::obsOutputStarted()
 	updateFollowHint();
 	obsActivityChanged();
 	showCcNote(); // closed captions go out with the stream only
-	showViewersGet();
 }
 
 void Dock::obsOutputStopped()
@@ -3602,7 +3554,6 @@ void Dock::obsOutputStopped()
 	updateFollowHint();
 	obsActivityChanged();
 	showCcNote();
-	showViewersGet();
 }
 
 void Dock::updateFollowHint()
@@ -3810,9 +3761,10 @@ void Dock::showUpdate()
 			checkWanted = false;
 		checkUpdatesResult->setText(about);
 		set_level(checkUpdatesResult, waiting && updater->problem() ? "warn" : "");
-		checkUpdatesButton->setText(restartable ? restartText
-							: waiting && !updater->problem() ? tr("Update now")
-											 : tr("Check for updates"));
+		checkUpdatesButton->setForms(restartable ? QStringList{restartText}
+					     : waiting && !updater->problem()
+						     ? QStringList{tr("Update now")}
+						     : QStringList{tr("Check for updates"), tr("Check updates")});
 		checkUpdatesButton->setEnabled(restartable ? blocker.isEmpty() && !restartWanted
 							   : !working && step != Updater::Step::Checking && !installed);
 	}
@@ -3954,7 +3906,11 @@ void Dock::showSignedIn(bool in, bool stay)
 		return;
 	}
 	const QString who = settings.account.isEmpty() ? tr("an API key") : settings.account;
-	settingsAccount->setText(tr("Signed in as <b>%1</b>").arg(who.toHtmlEscaped()));
+	// An address may wrap after its @ and its dots (a zero-width space), so
+	// a long one is never cut in a narrow dock.
+	QString shown = who.toHtmlEscaped();
+	shown.replace(QLatin1Char('@'), QStringLiteral("@&#8203;")).replace(QLatin1Char('.'), QStringLiteral(".&#8203;"));
+	settingsAccount->setText(tr("Signed in as <b>%1</b>").arg(shown));
 	refreshWorkspace();
 	refreshPlan();
 	support->setActive(true);
@@ -4898,7 +4854,6 @@ void Dock::fillBroadcasts()
 	QString shown;
 	for (const QString &id : broadcastOrder)
 		shown += id + '\t' + broadcastObjects.value(id).value("name").toString() + '\n';
-	showLinkShare(); // its list has the broadcasts too
 	if (shown == broadcastsShown && broadcastBox->findData(QString::fromLatin1(LOADING)) < 0) {
 		broadcastBox->setCurrentIndex(qMax(0, broadcastBox->findData(settings.broadcastId)));
 		return;
@@ -5165,12 +5120,17 @@ QWidget *Dock::buildBroadcastEditor()
 
 	auto *sv = new QVBoxLayout;
 	sv->setSpacing(GAP_LABEL);
-	sv->addWidget(ui::eyebrow(tr("Default spoken language")));
+	// Two lines in a dock too narrow for it on one, as the name of Detect
+	// speakers by default under it.
+	auto *spokenName = ui::eyebrow(tr("Default spoken language"));
+	spokenName->setWordWrap(true);
+	sv->addWidget(spokenName);
 	edSpokenMode = new ui::Segmented;
 	edSpokenMode->addOption(tr("Auto detect"), "auto");
 	edSpokenMode->addOption(tr("Custom"), "custom");
 	sv->addWidget(edSpokenMode);
 	edSpoken = new QComboBox;
+	edSpoken->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 	sv->addWidget(edSpoken);
 	auto *spokenNote = ui::muted();
 	sv->addWidget(spokenNote);
@@ -5196,7 +5156,8 @@ QWidget *Dock::buildBroadcastEditor()
 		dirty();
 		edLabelsNote->setText(tr(labels_note(value.toString())));
 	});
-	ui::field(v, tr("Detect speakers by default"), edLabels, edLabelsNote);
+	QWidget *labelsField = ui::field(v, tr("Detect speakers by default"), edLabels, edLabelsNote);
+	static_cast<QLabel *>(labelsField->layout()->itemAt(0)->widget())->setWordWrap(true);
 	v->addStretch(1);
 	outer->addWidget(scrolling(content), 1);
 
@@ -5397,6 +5358,7 @@ void Dock::sceneCollectionLoading()
 		return;
 	}
 	applyTranslate(TranslateEvent::Loading);
+	forget_hidden_captions(); // the items On video's switch hid were this collection's
 }
 
 void Dock::sceneCollectionLoaded()
@@ -5431,15 +5393,30 @@ void Dock::watchClose(QWidget *mainWindow)
 	mainWindow->installEventFilter(this);
 }
 
-// The CAPTIONS heading at another width: its links are fitted again.
+// On video's options, the transcript's buttons, the signed-out page or the
+// main page itself at another width: fitted again.
 // Closing OBS while live: the close waits (at most a few seconds) for the
 // recording to stop, or it would stay live until VocalStack noticed the
 // stream was gone. OBS holds its own close the same way.
 bool Dock::eventFilter(QObject *watched, QEvent *event)
 {
-	if (watched == stripHead) {
-		if (event->type() == QEvent::Resize)
-			fitStrip();
+	const bool page = mainPage && watched == mainPage->viewport();
+	if (watched == onVideoOptions || watched == transcriptActions || watched == signedOutContent || page) {
+		if (event->type() == QEvent::Resize) {
+			// On video's line is fitted to its width: a change of height
+			// alone (which fitting it may itself bring) asks for nothing.
+			const auto *resize = static_cast<QResizeEvent *>(event);
+			if (watched == onVideoOptions && resize->size().width() == resize->oldSize().width())
+				return QWidget::eventFilter(watched, event);
+			if (watched == onVideoOptions)
+				fitOnVideo();
+			else if (page)
+				fitMoreCaptions();
+			else if (watched == signedOutContent)
+				fitKeyToggle();
+			else
+				fitTranscript();
+		}
 		return QWidget::eventFilter(watched, event);
 	}
 	if (event->type() != QEvent::Close || session->state() == Session::State::Idle || closeHeld)

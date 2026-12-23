@@ -30,7 +30,19 @@ QStringList cc_languages(const CcChoice &c)
 	QStringList out;
 	if (!c.off())
 		out << c.ccDefault;
-	return out + c.extras;
+	for (const QString &code : c.extras)
+		if (!out.contains(code))
+			out << code;
+	return out;
+}
+
+QStringList legacy_link_languages(const CcChoice &legacy, bool playerLink, const QString &spoken)
+{
+	QStringList out = legacy.extras;
+	if (playerLink && out.isEmpty() && !legacy.off() && legacy.ccDefault.isEmpty() && !spoken.isEmpty() &&
+	    cc_support(spoken) == CcSupport::None)
+		out << spoken;
+	return out;
 }
 
 QString legacy_cc_default(bool on, const QStringList &chosen, const QString &spoken)
@@ -50,30 +62,12 @@ bool cc_can_default(const QString &code)
 	return code.isEmpty() || code == QLatin1String(CC_OFF) || cc_support(code) != CcSupport::None;
 }
 
-CcChoice cc_pick(const CcChoice &c, const QString &code)
-{
-	if (!cc_can_default(code) || code == c.ccDefault)
-		return c;
-	CcChoice out = c;
-	const int at = int(out.extras.indexOf(code));
-	if (at >= 0) {
-		if (c.off() || c.ccDefault.isEmpty())
-			out.extras.removeAt(at);
-		else
-			out.extras[at] = c.ccDefault;
-	}
-	out.ccDefault = code;
-	return out;
-}
-
 CcChoice cc_set(const CcChoice &c, const QString &code)
 {
 	if (!cc_can_default(code))
 		return c;
 	CcChoice out = c;
 	out.ccDefault = code;
-	if (!out.off())
-		out.extras.removeAll(code);
 	return out;
 }
 
@@ -82,7 +76,7 @@ CcChoice link_set(const CcChoice &c, const QStringList &codes)
 	CcChoice out = c;
 	out.extras.clear();
 	for (const QString &code : codes) {
-		if (code == QLatin1String(CC_OFF) || code == c.ccDefault || out.extras.contains(code))
+		if (code == QLatin1String(CC_OFF) || out.extras.contains(code))
 			continue;
 		if (code.isEmpty() && !c.extras.contains(code))
 			continue;
@@ -108,19 +102,32 @@ CaptionPlan plan_captions(const CcChoice &choice, const QString &spoken)
 		}
 	}
 	for (const QString &code : choice.extras) {
-		const QString resolved = resolve(code);
-		// As spoken among the extras (from earlier versions) when it is
-		// the default's language too adds nothing.
-		if (resolved.isEmpty() || (p.cc && resolved == resolve(p.ccLanguage)))
-			continue;
+		// As spoken among the link's languages (from earlier versions)
+		// adds nothing where no spoken language is set, or where closed
+		// captions carry that language already. A language chosen for the
+		// link is on it whatever closed captions carry.
+		if (code.isEmpty()) {
+			const QString resolved = resolve(code);
+			if (resolved.isEmpty() || (p.cc && resolved == resolve(p.ccLanguage)))
+				continue;
+		}
 		if (!p.extras.contains(code))
 			p.extras << code;
-		if (cc_support(resolved) == CcSupport::None && !p.cantShow.contains(resolved))
-			p.cantShow << resolved;
 	}
 	p.several = p.cc && !p.extras.isEmpty();
-	p.offerPlayer = !p.extras.isEmpty() || !p.cantShow.isEmpty();
 	return p;
+}
+
+QString cc_heard_cant_show(const CcChoice &choice, const QString &set, const QString &heard, bool running)
+{
+	if (!running || !set.isEmpty() || heard.isEmpty() || choice.off() || !choice.ccDefault.isEmpty())
+		return QString();
+	return cc_support(heard) == CcSupport::None ? heard : QString();
+}
+
+bool place_captions_at_first_start(const FirstStart &first)
+{
+	return !first.placed && !first.sourceExists && !first.closedCaptions && !first.viewerLink && !first.broadcast;
 }
 
 StreamService stream_service(const QString &name, const QString &server)
@@ -165,13 +172,6 @@ CcNote cc_how(StreamService service)
 	return service == StreamService::YouTube  ? CcNote::HowYouTube
 	       : service == StreamService::Twitch ? CcNote::HowTwitch
 						  : CcNote::HowViewers;
-}
-
-StreamLink stream_link_kind(bool broadcastChosen, bool sendVideo)
-{
-	if (broadcastChosen)
-		return StreamLink::Broadcast;
-	return sendVideo ? StreamLink::Video : StreamLink::Transcript;
 }
 
 LinkPick link_pick_from(const LinkSettings &s)

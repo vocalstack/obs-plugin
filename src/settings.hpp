@@ -81,9 +81,17 @@ struct Settings {
 	// those sent.
 	QString streamCaptionDefault = QStringLiteral("__off__");
 	QStringList streamCaptionLanguages;
-	// Make a link with every language (the transcription's share link) at
-	// each Start, while the CC languages call for one and no broadcast is
-	// chosen.
+	// The language closed captions carried when their row was last on (""
+	// for As spoken), kept while it is off: turned on again, they carry it
+	// again.
+	QString streamCaptionWas;
+	// The viewer link's languages, in the order chosen, kept apart from
+	// closed captions' (a language may be both). A file from before they
+	// were kept apart has them among streamCaptionLanguages.
+	QStringList linkLanguages;
+	// Make this stream's viewer link (the transcription's share link) at
+	// each Start, while languages are chosen for the link and no broadcast
+	// is chosen: the Viewer link row's switch.
 	bool playerLink = false;
 	// Subtitle files beside each OBS recording: "off", "srt" or "srt+vtt";
 	// and a translated file too, in this language (empty: none).
@@ -99,6 +107,13 @@ struct Settings {
 	QString captionBackground;
 	// The dock was put on screen once; after that OBS keeps where it is.
 	bool dockShown = false;
+	// This install has had the captions on the video (put in a scene from
+	// the dock, or found in the scene collection): the first Start of one
+	// that never did puts them there (src/caption-plan.hpp FirstStart).
+	// False only for a new install: a settings file from before this was
+	// kept reads as true, so nobody who already uses the plugin gets
+	// captions put on their video.
+	bool captionsPlaced = false;
 	// Why the last transcription stopped at its longest length, shown in the
 	// dock until the next Start or until dismissed (empty cutLine1: none),
 	// so it is there after OBS restarts too. cutButton: "upgrade",

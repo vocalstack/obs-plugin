@@ -15,12 +15,14 @@
 #include <QComboBox>
 #include <QFrame>
 #include <QLabel>
+#include <QPushButton>
 #include <QStringList>
 #include <QVariant>
 
 #include <functional>
 
 class QAbstractButton;
+class QBoxLayout;
 class QButtonGroup;
 class QMenu;
 class QPainter;
@@ -53,6 +55,9 @@ constexpr int CONTROL_H = 40;
 
 // Restyle `w` after a property it is styled by changed.
 void repolish(QWidget *w);
+// `font` at `by` times its size, whether that is given in points or (as a
+// theme may) in pixels.
+void scaleFont(QFont &font, qreal by);
 void setRole(QWidget *w, const char *role);
 
 // A small upper-case section label ("BROADCAST").
@@ -68,6 +73,17 @@ QWidget *field(QVBoxLayout *into, const QString &label, QWidget *control, QWidge
 QFrame *rule(QWidget *parent = nullptr);
 // A secondary action drawn as brand-coloured text ("muted": grey text).
 QToolButton *linkButton(const QString &text, QWidget *parent = nullptr, const char *tone = nullptr);
+// A button's words as wide as the button measures them itself (its size
+// hint is that, and its padding and border), and the rest of its hint.
+// That rest is the same whatever the button says now: what a button is made
+// to say by the room it has must never depend on what it says already, or
+// two wordings can each ask for the other without end.
+int wordsWidth(const QAbstractButton *button, const QString &words);
+int chromeWidth(const QAbstractButton *button);
+// A link that says the first of `forms` (the longest first) that fits the
+// width of `within`, the widget it is a row of, so it never makes a narrow
+// dock's page wider. Named for a screen reader by its longest form.
+void fitLink(QToolButton *link, const QStringList &forms, QWidget *within);
 // The lists that open from `root`'s combo boxes drawn as the stylesheet
 // says: rounded (a translucent popup window), rows as pills, separators as
 // hairlines. Once per combo box; again is harmless.
@@ -99,7 +115,9 @@ void tabFocusOnly(QWidget *root);
 // The button says `text` for a moment (✓ Copied), then what it said.
 void flash(QAbstractButton *button, const QString &text, int ms = 1500);
 
-// Two or three choices as pills, one of them on (the dashboard's switch).
+// Two or three choices as pills, one of them on (the dashboard's switch):
+// side by side where the frame has room for every option's words, else one
+// option per line, so none is cut in a narrow dock.
 class Segmented : public QFrame {
 	Q_OBJECT
 
@@ -111,11 +129,17 @@ public:
 	void addOption(const QString &label, const QVariant &value, const QString &tip = QString());
 	QVariant value() const;
 	void setValue(const QVariant &value);
+	// As narrow as its widest option alone.
+	QSize minimumSizeHint() const override;
 
 signals:
 	void changed(const QVariant &value);
 
+protected:
+	void resizeEvent(QResizeEvent *event) override;
+
 private:
+	void fit();
 	QButtonGroup *group;
 };
 
@@ -359,9 +383,143 @@ private:
 	qreal angle = 0;
 };
 
+// A button that says its words in full where it is wide enough for them,
+// else the next shorter of the forms it was given ("Open transcript ↗",
+// "Open ↗"). At least as wide as its shortest form; no wider by itself
+// than its longest.
+class FitButton : public QPushButton {
+	Q_OBJECT
+
+public:
+	explicit FitButton(const QStringList &forms, QWidget *parent = nullptr);
+	// The longest first. Its accessible name is the longest.
+	void setForms(const QStringList &forms);
+	const QStringList &words() const { return forms; }
+	// Again, after something else set its words for a moment (flash).
+	void fit();
+	QSize sizeHint() const override;
+	QSize minimumSizeHint() const override;
+
+protected:
+	void resizeEvent(QResizeEvent *event) override;
+	void changeEvent(QEvent *event) override;
+
+private:
+	// What it takes besides its words: its padding and border.
+	int chrome() const;
+	QStringList forms;
+};
+
+// Parts side by side where the row has room for them, else one over the
+// other, so a narrow dock cuts none. They are added to box(), as to any
+// row.
+class FoldingRow : public QWidget {
+	Q_OBJECT
+
+public:
+	explicit FoldingRow(QWidget *parent = nullptr);
+	QBoxLayout *box() const { return row; }
+	// Side by side, `part` (a widget or a layout of the row) is to have at
+	// least `width`, or with HINT what its size hint asks: with less than
+	// that for it, the row folds.
+	static constexpr int HINT = -1;
+	void setRoom(QObject *part, int width);
+	// Folded, `part` stands at this side of its line (as wide as the row
+	// otherwise).
+	void setFoldedSide(QWidget *part, Qt::Alignment side);
+	bool folded() const;
+	QSize minimumSizeHint() const override;
+
+protected:
+	void resizeEvent(QResizeEvent *event) override;
+	bool event(QEvent *event) override;
+
+private:
+	void fit();
+	QBoxLayout *row;
+	QHash<QObject *, int> rooms;
+	QHash<QWidget *, Qt::Alignment> sides, unfolded;
+};
+
 // A setting as a row: its name and a note on the left, its control on the
-// right.
-QWidget *settingRow(const QString &name, const QString &note, QWidget *control);
+// right (under them in a dock too narrow for both).
+FoldingRow *settingRow(const QString &name, const QString &note, QWidget *control);
+
+// A row's name and what stands at its right end (a switch, a swatch): on
+// one line, CONTROL_H high, where both fit; in a narrower dock the name
+// (wrapped, if it must be) over the rest, so nothing is cut. Which of the
+// two depends on the width alone: what is hidden keeps its room, so showing
+// or hiding it never changes the row's height.
+class NameLine : public QWidget {
+	Q_OBJECT
+
+public:
+	explicit NameLine(const QString &name, QWidget *parent = nullptr);
+	QLabel *name() const { return label; }
+	// At the right end, in the order added.
+	void add(QWidget *w);
+	// Where they stand on a line of their own: at the left (words, read
+	// after the name; the default) or at the right (a control, under where
+	// the other rows' are).
+	void setLowerAlignment(Qt::Alignment side);
+	// What is at the right end stays there, on the name's first line, in a
+	// narrow dock too, and the name wraps beside it: a row's switch, at the
+	// same place in every row.
+	void setEndStays(bool on);
+	bool hasHeightForWidth() const override { return true; }
+	int heightForWidth(int width) const override;
+	QSize sizeHint() const override;
+	QSize minimumSizeHint() const override;
+
+protected:
+	void resizeEvent(QResizeEvent *event) override;
+	bool event(QEvent *event) override;
+	bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
+	// The height the row takes in `width`; `move` puts its parts there.
+	int place(int width, bool move) const;
+	int nameWidth() const;
+	int endWidth() const;
+	QLabel *label;
+	QList<QWidget *> end;
+	Qt::Alignment lower = Qt::AlignLeft;
+	bool endStays = false;
+};
+
+// A row's options, under its name: a chip at the left, as wide as its words
+// ask, and what else there is (links) at the right end of its line; in a
+// dock too narrow for both, those under the chip, still at the right.
+// Which of the two depends on the width alone, never on what shows.
+class OptionsLine : public QWidget {
+	Q_OBJECT
+
+public:
+	explicit OptionsLine(QWidget *chip, QWidget *parent = nullptr);
+	// At the right end, in the order added.
+	void add(QWidget *w);
+	// The room the right end is counted as taking when the line is fitted
+	// (what it holds at its widest): by default what is there now asks.
+	void setEndRoom(int width);
+	// The right end is on a line of its own, as wide as the row.
+	bool folded() const { return twoLines; }
+	bool hasHeightForWidth() const override { return true; }
+	int heightForWidth(int width) const override;
+	QSize sizeHint() const override;
+	QSize minimumSizeHint() const override;
+
+protected:
+	void resizeEvent(QResizeEvent *event) override;
+	bool event(QEvent *event) override;
+	bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
+	int place(int width, bool move) const;
+	QWidget *chip;
+	QList<QWidget *> end;
+	int endRoom = 0;
+	mutable bool twoLines = false;
+};
 
 // One line of text that elides in its middle to fit (a long link).
 class ElidedLabel : public QLabel {
@@ -396,7 +554,7 @@ signals:
 	void aboutToShowPopup();
 };
 
-// A language as a pill: a mark (the translate mark, CC, LINK), the
+// A language as a pill: a mark (the translate mark), the
 // language's flag (a globe for Auto detect) and its code, or what
 // setSentence says in full, and a chevron; the list of languages, or a
 // picker, opens from it.
@@ -417,6 +575,11 @@ public:
 	// width: "🇪🇪 Estonian", then a quiet `tail` when there is room.
 	struct Sentence {
 		QString flag, name, tail;
+		// A word before them in the regular weight ("Translate"), which
+		// gives way first in a chip too narrow for both.
+		QString lead;
+		// The chip is as wide as its words ask, not as its row.
+		bool hug = false;
 		// Several languages (flag, name) in place of `name`: as many as
 		// fit, then "+n".
 		QList<QPair<QString, QString>> several;
@@ -426,8 +589,20 @@ public:
 		bool lit = true, outline = false, badge = true;
 		// The tail in the warning colour (a problem with the choice).
 		bool warnTail = false;
+		bool operator==(const Sentence &o) const
+		{
+			return flag == o.flag && name == o.name && tail == o.tail && lead == o.lead && hug == o.hug &&
+			       several == o.several && lit == o.lit && outline == o.outline && badge == o.badge &&
+			       warnTail == o.warnTail;
+		}
 	};
+	// What it says, as given again and again (the scene is looked at every
+	// second): laid out and painted again only when that is another.
 	void setSentence(const Sentence &s);
+	// A chip as wide as its words (Sentence::hug), given `room`: all it
+	// says where that fits, else without the word before its value, else
+	// the room.
+	int hugWidth(int room) const;
 	// Rows with CheckedRole are ticked and unticked in place (click, Space)
 	// and the list stays open; rowToggled says which. Other rows choose
 	// and close, as usual.
@@ -461,6 +636,10 @@ private:
 	Sentence sentence;
 	void paintSentence(QPainter &p, const QColor &fg, int x, int end);
 	void paintSeveral(QPainter &p, const QColor &fg, int x, int end);
+	// What the sentence's value takes drawn in full, and the whole chip with
+	// it (with or without the word before it).
+	int valueWidth() const;
+	int sentenceWidth(bool withLead) const;
 	bool hovered = false;
 	bool multi = false;
 	int more = 0;

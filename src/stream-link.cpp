@@ -13,17 +13,26 @@
 
 namespace ui {
 
+// The least of an address worth saying beside its buttons.
+static constexpr int ADDRESS_ROOM = 96;
+
 LinkLine::LinkLine(QWidget *parent) : QWidget(parent)
 {
-	auto *h = new QHBoxLayout(this);
-	h->setContentsMargins(0, 0, 0, 0);
-	h->setSpacing(4);
+	row = new QBoxLayout(QBoxLayout::LeftToRight, this);
+	row->setContentsMargins(0, 0, 0, 0);
+	row->setSpacing(4);
 	label = new ElidedLabel;
 	label->setElideMode(Qt::ElideMiddle);
 	label->setProperty("role", "muted");
 	// On the buttons' baseline: their text sits 1 px low in its pill.
 	label->setContentsMargins(0, 1, 0, 0);
-	h->addWidget(label, 1, Qt::AlignVCenter);
+	row->addWidget(label, 1, Qt::AlignVCenter);
+	// The two together, at the right end of their line whichever it is.
+	auto *h = new QHBoxLayout;
+	h->setContentsMargins(0, 0, 0, 0);
+	h->setSpacing(4);
+	h->addStretch(1);
+	row->addLayout(h);
 	copy = linkButton(tr("Copy"));
 	copy->setToolTip(tr("Copy the viewer link"));
 	connect(copy, &QToolButton::clicked, this, [this]() {
@@ -42,6 +51,27 @@ LinkLine::LinkLine(QWidget *parent) : QWidget(parent)
 	h->addWidget(open);
 }
 
+// By Copy's own word, whatever it says for a moment (✓ Copied): the line
+// stays as it is while it says it.
+int LinkLine::foldsBelow() const
+{
+	const int copyWide = chromeWidth(copy) + wordsWidth(copy, tr("Copy"));
+	return ADDRESS_ROOM + 2 * row->spacing() + copyWide + open->sizeHint().width();
+}
+
+QSize LinkLine::minimumSizeHint() const
+{
+	return QSize(foldsBelow() - ADDRESS_ROOM - row->spacing(), QWidget::minimumSizeHint().height());
+}
+
+void LinkLine::resizeEvent(QResizeEvent *event)
+{
+	QWidget::resizeEvent(event);
+	const QBoxLayout::Direction way = width() < foldsBelow() ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+	if (row->direction() != way)
+		row->setDirection(way);
+}
+
 void LinkLine::setUrl(const QString &url)
 {
 	address = url;
@@ -53,17 +83,34 @@ void LinkLine::setUrl(const QString &url)
 	label->setToolTip(url);
 }
 
-QString StreamLinkOffer::kindHint(StreamLink kind)
+// An error as the API or the network words it, for a line that wraps: a
+// word too long for a narrow dock's line (an address, a code) may break
+// anywhere, by a zero-width space after every few of its letters. Words of
+// an ordinary length are left whole.
+static QString breakable(const QString &text)
 {
-	switch (kind) {
-	case StreamLink::Broadcast:
-		return tr("Opens your broadcast's page, the same link every stream");
-	case StreamLink::Video:
-		return tr("Opens your video with captions");
-	case StreamLink::Transcript:
-		break;
+	static constexpr int LONG_WORD = 16, PIECE = 8;
+	QString out;
+	int from = 0;
+	while (from < text.size()) {
+		int to = from;
+		while (to < text.size() && !text.at(to).isSpace())
+			to++;
+		const QString word = text.mid(from, to - from);
+		if (word.size() <= LONG_WORD) {
+			out += word;
+		} else {
+			for (int i = 0; i < word.size(); i++) {
+				out += word.at(i);
+				if ((i + 1) % PIECE == 0 && i + 1 < word.size() && !word.at(i).isHighSurrogate())
+					out += QChar(0x200B);
+			}
+		}
+		while (to < text.size() && text.at(to).isSpace())
+			out += text.at(to++);
+		from = to;
 	}
-	return tr("Opens the captions page");
+	return out;
 }
 
 StreamLinkOffer::StreamLinkOffer(QWidget *parent) : QWidget(parent)
@@ -71,33 +118,21 @@ StreamLinkOffer::StreamLinkOffer(QWidget *parent) : QWidget(parent)
 	auto *v = new QVBoxLayout(this);
 	v->setContentsMargins(0, 0, 0, 0);
 	v->setSpacing(0);
-	auto *first = new QWidget;
-	v->addWidget(first);
-	auto *h = new QHBoxLayout(first);
-	h->setContentsMargins(0, 0, 0, 0);
-	h->setSpacing(4);
-	status = new ElidedLabel;
-	status->setProperty("role", "muted");
-	status->setElideMode(Qt::ElideRight);
-	// On the buttons' baseline, as LinkLine's address is.
-	status->setContentsMargins(0, 1, 0, 0);
-	h->addWidget(status, 1, Qt::AlignVCenter);
 	link = new LinkLine;
-	h->addWidget(link, 1);
-	undoButton = linkButton(tr("Undo"), nullptr, "muted");
-	undoButton->setToolTip(tr("Don't make a viewer link when you start"));
-	connect(undoButton, &QToolButton::clicked, this, &StreamLinkOffer::undo);
-	h->addWidget(undoButton);
-	retryButton = linkButton(tr("Try again"));
-	connect(retryButton, &QToolButton::clicked, this, &StreamLinkOffer::retry);
-	h->addWidget(retryButton);
-	createButton = linkButton(tr("Create"));
-	createButton->setToolTip(tr("Create this stream's viewer link"));
-	connect(createButton, &QToolButton::clicked, this, &StreamLinkOffer::create);
-	h->addWidget(createButton);
-	// One line, whichever it says: the height of its buttons.
-	const int lineHeight = qMax(undoButton->sizeHint().height(), link->sizeHint().height());
-	first->setFixedHeight(lineHeight);
+	link->hide();
+	v->addWidget(link);
+	// This stream's link could not be made: in the warning colour, wrapped
+	// as the dock is wide, Try again at its end.
+	failure = muted();
+	failure->setTextFormat(Qt::RichText);
+	failure->setProperty("level", "warn");
+	failure->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+	// Whatever the error says, it wraps rather than widen the page.
+	failure->setMinimumWidth(1);
+	connect(failure, &QLabel::linkActivated, this, &StreamLinkOffer::retry);
+	failure->hide();
+	v->addWidget(failure);
+	const int lineHeight = link->sizeHint().height();
 
 	// Under a link that is there: who has it open, and its QR code.
 	second = new QWidget;
@@ -111,6 +146,7 @@ StreamLinkOffer::StreamLinkOffer(QWidget *parent) : QWidget(parent)
 	viewers->setContentsMargins(0, 1, 0, 0);
 	sh->addWidget(viewers, 1, Qt::AlignVCenter);
 	qrButton = linkButton(tr("Add QR code to scene"));
+	qrButton->setMinimumWidth(1); // showQr says it in fewer words, rather than widen the page
 	connect(qrButton, &QToolButton::clicked, this, &StreamLinkOffer::addQr);
 	sh->addWidget(qrButton);
 	second->setFixedHeight(lineHeight);
@@ -137,11 +173,10 @@ void StreamLinkOffer::showQr()
 		text = tr("No scene to add it to");
 	} else if (qr == Qr::Add) {
 		text = toProgram ? tr("Add QR code to Program") : tr("Add QR code to scene");
-		const QFontMetrics fm(qrButton->font());
-		const int chrome = qrButton->sizeHint().width() - fm.horizontalAdvance(qrButton->text());
-		int room = width() - fm.horizontalAdvance(text) - chrome;
-		if (!viewers->fullText().isEmpty())
-			room -= viewers->sizeHint().width() + second->layout()->spacing();
+		// Beside the count, or the little its empty place still takes.
+		int room = width() - wordsWidth(qrButton, text) - chromeWidth(qrButton) - second->layout()->spacing() -
+			   qMax(viewers->minimumSizeHint().width(),
+				viewers->fullText().isEmpty() ? 0 : viewers->sizeHint().width());
 		if (room < 0)
 			text = toProgram ? tr("QR to Program") : tr("Add QR code");
 	}
@@ -179,39 +214,14 @@ void StreamLinkOffer::setState(const State &s)
 	const bool ready = s.phase == Phase::Ready && !s.url.isEmpty();
 	link->setUrl(ready ? s.url : QString());
 	link->setVisible(ready);
-	status->setVisible(!ready);
-	undoButton->setVisible(s.phase == Phase::Armed);
-	retryButton->setVisible(s.phase == Phase::Failed);
-	createButton->setVisible(s.phase == Phase::Unchosen);
-	const char *level = "";
-	QString text, tip;
-	switch (s.phase) {
-	case Phase::Unchosen:
-		text = tr("No viewer link yet");
-		break;
-	case Phase::Armed:
-		// One name for every kind; which kind it will be, on hover.
-		text = tr("Viewer link · made when you start");
-		tip = kindHint(s.kind);
-		break;
-	case Phase::Making:
-		text = tr("Making the viewer link…");
-		tip = kindHint(s.kind);
-		break;
-	case Phase::Failed:
-		text = tr("Couldn't make the viewer link: %1").arg(s.error);
-		tip = text;
-		level = "warn";
-		break;
-	case Phase::Ready:
-		break;
-	}
-	status->setFullText(text);
-	status->setToolTip(tip);
-	if (status->property("level").toString() != QLatin1String(level)) {
-		status->setProperty("level", level);
-		repolish(status);
-	}
+	QString text;
+	if (s.phase == Phase::Failed)
+		text = tr("Couldn't make the viewer link: %1").arg(breakable(s.error).toHtmlEscaped()) +
+		       QStringLiteral(" <a href=\"retry\" style=\"color:%1; text-decoration:none;\">%2</a>")
+			       .arg(Theme::of(this).brand, tr("Try again"));
+	if (failure->text() != text)
+		failure->setText(text);
+	failure->setVisible(!text.isEmpty());
 
 	// A count needs no plural this way: no translator is loaded to pick one.
 	const bool counted = ready && s.viewers >= 0;

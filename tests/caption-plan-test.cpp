@@ -1,5 +1,5 @@
 // The CC button's and the link's languages (src/caption-plan.cpp): which language goes to CC,
-// when a player link is offered, and the player's address. Run with
+// which the viewer link has, and the player's address. Run with
 // tests/run.sh.
 #include "../src/caption-plan.hpp"
 
@@ -24,57 +24,75 @@ int main()
 	};
 	const QString off = QString::fromLatin1(CC_OFF);
 
-	// One language CC shows: CC in it, no offer.
+	// One language CC shows: CC in it, nothing on the link.
 	CaptionPlan p = plan_captions(choice("de"), "en");
 	check("German alone: CC in German", p.cc && p.ccLanguage == "de");
-	check("German alone: no player offered", !p.offerPlayer && !p.several && p.cantShow.isEmpty());
+	check("German alone: nothing on the link", p.extras.isEmpty() && !p.several && p.cantShow.isEmpty());
 
-	// Off, nothing else: nothing sent, nothing offered.
+	// Off, nothing else: nothing sent, nothing on the link.
 	p = plan_captions(CcChoice(), "en");
-	check("off: no CC, no offer", !p.cc && !p.offerPlayer);
+	check("off: no CC, nothing on the link", !p.cc && p.extras.isEmpty());
 
-	// The default is the one sent, whatever order the rest were chosen in.
+	// The default is the one sent, whatever the link has.
 	p = plan_captions(choice("fr", {"de"}), "en");
-	check("French default, German too: CC in French", p.cc && p.ccLanguage == "fr");
-	check("French default, German too: player offered for German",
-	      p.offerPlayer && p.several && p.extras == QStringList{"de"} && p.cantShow.isEmpty());
+	check("French default, German on the link: CC in French", p.cc && p.ccLanguage == "fr");
+	check("French default, German on the link: German on it",
+	      p.several && p.extras == QStringList{"de"} && p.cantShow.isEmpty());
 	p = plan_captions(choice("de", {"ja", "fr"}), "en");
-	check("German default, ja and fr: CC in German, Japanese can't show",
-	      p.cc && p.ccLanguage == "de" && p.cantShow == QStringList{"ja"} && p.extras == (QStringList{"ja", "fr"}));
+	check("German default, ja and fr on the link: CC in German; what the link has is nothing CC can't show",
+	      p.cc && p.ccLanguage == "de" && p.cantShow.isEmpty() && p.extras == (QStringList{"ja", "fr"}));
 
 	// CC off, languages for the link only.
 	p = plan_captions(choice(off, {"ja", "ko"}), "en");
-	check("off, ja and ko: no CC, both listed, offered", !p.cc && p.cantShow == (QStringList{"ja", "ko"}) && p.offerPlayer);
+	check("off, ja and ko: no CC, both on the link", !p.cc && p.cantShow.isEmpty() && p.extras == (QStringList{"ja", "ko"}));
 	check("off, ja and ko: not several (CC carries none)", !p.several);
 	p = plan_captions(choice(off, {"fr"}), "en");
-	check("off, French for the link: no CC, offered", !p.cc && p.offerPlayer && p.extras == QStringList{"fr"});
+	check("off, French for the link: no CC, French on it", !p.cc && p.extras == QStringList{"fr"});
 
-	// Drops some letters: still CC, noted, not offered on its own; an
-	// extra's dropped letters don't matter (the link shows them).
+	// Drops some letters: still CC, noted; a language on the link drops none.
 	p = plan_captions(choice("pl"), "en");
 	check("Polish: CC in Polish, letters dropped noted", p.cc && p.ccLanguage == "pl" && p.dropsLetters == QStringList{"pl"});
-	check("Polish alone: no offer", !p.offerPlayer);
+	check("Polish alone: nothing put on the link for it", p.extras.isEmpty());
 	p = plan_captions(choice("de", {"pl"}), "en");
-	check("Polish as an extra: no dropped letters noted", p.dropsLetters.isEmpty());
+	check("Polish on the link: no dropped letters noted", p.dropsLetters.isEmpty());
 
 	// As spoken ("") follows the spoken language.
 	p = plan_captions(choice(""), "en");
-	check("As spoken, English: CC as spoken", p.cc && p.ccLanguage.isEmpty() && !p.offerPlayer);
+	check("As spoken, English: CC as spoken", p.cc && p.ccLanguage.isEmpty() && p.extras.isEmpty());
 	p = plan_captions(choice(""), "ru");
-	check("As spoken, Russian: no CC, player offered for Russian", !p.cc && p.offerPlayer && p.cantShow == QStringList{"ru"});
+	check("As spoken, Russian: no CC, Russian is what can't show, nothing put on the link",
+	      !p.cc && p.cantShow == QStringList{"ru"} && p.extras.isEmpty());
 	p = plan_captions(choice(""), "");
-	check("As spoken, Auto detect: CC as spoken", p.cc && p.ccLanguage.isEmpty() && !p.offerPlayer);
+	check("As spoken, Auto detect: CC as spoken", p.cc && p.ccLanguage.isEmpty() && p.extras.isEmpty());
 	p = plan_captions(choice("", {"es"}), "zh");
 	check("As spoken (Chinese) and Spanish: no CC (the default can't show)", !p.cc && p.cantShow == QStringList{"zh"});
 	p = plan_captions(choice("de", {""}), "de");
-	check("As spoken among the extras, the same as the default: no offer", p.cc && !p.offerPlayer);
+	check("As spoken among the link's (earlier versions), the same as the default: adds nothing", p.cc && p.extras.isEmpty());
+
+	// One row never changes another: a language may be closed captions' and on the link too.
+	p = plan_captions(choice("fr", {"fr", "ja"}), "en");
+	check("French for CC and on the link: both", p.cc && p.ccLanguage == "fr" && p.extras == (QStringList{"fr", "ja"}));
+	p = plan_captions(choice("fr", {"fr"}), "en");
+	check("French for CC, the link's only language: still on the link", p.extras == QStringList{"fr"});
 
 	// Saved and read back: the default first, then the rest.
 	check("languages: default first", cc_languages(choice("de", {"ja", "fr"})) == (QStringList{"de", "ja", "fr"}));
 	check("languages: off has none of its own", cc_languages(choice(off, {"ja"})) == QStringList{"ja"});
+	check("languages: CC's own on the link too is there once", cc_languages(choice("fr", {"fr", "ja"})) == (QStringList{"fr", "ja"}));
 	check("read back", cc_choice(true, "de", {"de", "ja", "fr"}) == choice("de", {"ja", "fr"}));
 	check("read back: off is nothing", cc_choice(false, "de", {"de", "ja"}).none());
 	check("read back: As spoken", cc_choice(true, "", {"", "ja"}) == choice("", {"ja"}));
+
+	// The link's languages, for settings from before they were kept apart.
+	check("legacy link: those besides CC's", legacy_link_languages(choice("de", {"ja", "fr"}), false, "en") == (QStringList{"ja", "fr"}));
+	check("legacy link: none", legacy_link_languages(choice("de"), true, "en").isEmpty());
+	check("legacy link: a link made because As spoken (Russian) could not show: Russian, now chosen for it",
+	      legacy_link_languages(choice(""), true, "ru") == QStringList{"ru"});
+	check("legacy link: no link was made: nothing added", legacy_link_languages(choice(""), false, "ru").isEmpty());
+	check("legacy link: Auto detect: nothing added", legacy_link_languages(choice(""), true, "").isEmpty());
+	check("legacy link: CC off: nothing added", legacy_link_languages(choice(off), true, "ru").isEmpty());
+	check("legacy link: languages chosen already: left as they are",
+	      legacy_link_languages(choice("", {"es"}), true, "ru") == QStringList{"es"});
 
 	// Settings from before the default: the first CC can show.
 	check("legacy: first CC can show", legacy_cc_default(true, {"ja", "de", "fr"}, "en") == "de");
@@ -92,16 +110,11 @@ int main()
 	check("chosen: CC's and the link's, not As spoken",
 	      c.chosen("de") && c.chosen("ja") && !c.chosen("es") && !c.chosen("") && !c.chosen(off));
 
-	// CC and the link chosen apart.
-	check("CC picked: the old one isn't put on the link", cc_pick(choice("de", {"ja"}), "es") == choice("es", {"ja"}));
-	check("CC picked from the link: they swap", cc_pick(choice("de", {"ja", "fr"}), "fr") == choice("fr", {"ja", "de"}));
-	check("CC off: the link stays as it is", cc_pick(choice("de", {"fr"}), off) == choice(off, {"fr"}));
-	check("CC on from off, from the link", cc_pick(choice(off, {"fr", "ja"}), "fr") == choice("fr", {"ja"}));
-	check("CC can't show Japanese: refused", cc_pick(choice("de"), "ja") == choice("de"));
-	// The CC button's picker: the link left as it is.
+	// The CC button's picker: the link left exactly as it is.
 	check("CC set: the link stays", cc_set(choice("de", {"ja", "fr"}), "es") == choice("es", {"ja", "fr"}));
-	check("CC set from the link: off the link, nothing swapped",
-	      cc_set(choice("de", {"ja", "fr"}), "fr") == choice("fr", {"ja"}));
+	check("CC set to a language on the link: it stays on the link",
+	      cc_set(choice("de", {"ja", "fr"}), "fr") == choice("fr", {"ja", "fr"}));
+	check("CC set to the link's only language: the link keeps it", cc_set(choice("de", {"fr"}), "fr") == choice("fr", {"fr"}));
 	check("CC set: Off keeps the link", cc_set(choice("de", {"fr"}), off) == choice(off, {"fr"}));
 	check("CC set: As spoken", cc_set(choice("de", {"fr"}), "") == choice("", {"fr"}));
 	check("CC set: CC can't show Japanese, refused", cc_set(choice("de", {"fr"}), "ja") == choice("de", {"fr"}));
@@ -111,17 +124,11 @@ int main()
 	check("link set: in the order given", link_set(choice("de"), {"ja", "fr"}) == choice("de", {"ja", "fr"}));
 	check("link set: none", link_set(choice("de", {"ja"}), {}) == choice("de"));
 	check("link set: CC off stays off", link_set(choice(off), {"fr"}) == choice(off, {"fr"}));
-	check("link set: CC's language left out", link_set(choice("de", {"fr"}), {"de", "ja"}) == choice("de", {"ja"}));
+	check("link set: CC's language may be on the link too", link_set(choice("de", {"fr"}), {"de", "ja"}) == choice("de", {"de", "ja"}));
 	check("link set: Off and twice left out", link_set(choice(off), {off, "fr", "fr"}) == choice(off, {"fr"}));
 	check("link set: As spoken can't be added", link_set(choice("de"), {""}) == choice("de"));
 	check("link set: As spoken already there stays",
 	      link_set(choice("de", {"", "ja"}), {"", "ja"}) == choice("de", {"", "ja"}));
-
-	// Which link: a broadcast's whenever one is chosen; else by Send.
-	check("broadcast chosen: its link, whatever Send is",
-	      stream_link_kind(true, false) == StreamLink::Broadcast && stream_link_kind(true, true) == StreamLink::Broadcast);
-	check("no broadcast, Audio + video: the video player", stream_link_kind(false, true) == StreamLink::Video);
-	check("no broadcast, audio only: the transcript link", stream_link_kind(false, false) == StreamLink::Transcript);
 
 	// The address, from the share link.
 	const QJsonObject link{{"code", "k3j9x2"}, {"url", "https://share.vocalstack.com/k3j9x2"}, {"label", "OBS player"}};
@@ -183,6 +190,40 @@ int main()
 	      note(choice("pl"), "en", false, false) == CcNote::DropsLetters && note(choice("pl"), "en", false, true) == CcNote::DropsLetters);
 	check("note: dropping, measured, comes first", note(choice("pl"), "en", true, true) == CcNote::Dropping);
 	check("note: dropping in a language CC shows in full", note(choice("de"), "en", true, true) == CcNote::Dropping);
+
+	// On Auto detect with As spoken, a language heard that CC can't show: for the note alone.
+	check("heard: Russian on Auto detect, As spoken, running: named", cc_heard_cant_show(choice(""), "", "ru", true) == "ru");
+	check("heard: a spoken language is set: what is heard does not count", cc_heard_cant_show(choice(""), "en", "ru", true).isEmpty());
+	check("heard: not running: what was heard no longer counts", cc_heard_cant_show(choice(""), "", "ru", false).isEmpty());
+	check("heard: nothing yet", cc_heard_cant_show(choice(""), "", "", true).isEmpty());
+	check("heard: English, Polish (some letters dropped): CC shows them",
+	      cc_heard_cant_show(choice(""), "", "en", true).isEmpty() && cc_heard_cant_show(choice(""), "", "pl", true).isEmpty());
+	check("heard: CC in German, Russian heard: German is still sent", cc_heard_cant_show(choice("de"), "", "ru", true).isEmpty());
+	check("heard: CC off", cc_heard_cant_show(choice(off), "", "ru", true).isEmpty());
+	p = plan_captions(choice(""), "");
+	check("Auto detect, As spoken: the plan is CC as spoken whatever is heard (the sender stays set)",
+	      p.cc && p.ccLanguage.isEmpty() && p.cantShow.isEmpty());
+
+	// The first Start of a new install puts the captions on the video: once, and only with nothing else chosen.
+	{
+		FirstStart first;
+		check("first Start: a new install, nothing chosen: captions go on the video", place_captions_at_first_start(first));
+		FirstStart f = first;
+		f.placed = true;
+		check("first Start: done before (or an install from before the rule): not again", !place_captions_at_first_start(f));
+		f = first;
+		f.sourceExists = true;
+		check("first Start: a Captions source in the collection already: left alone", !place_captions_at_first_start(f));
+		f = first;
+		f.closedCaptions = true;
+		check("first Start: closed captions on: not added", !place_captions_at_first_start(f));
+		f = first;
+		f.viewerLink = true;
+		check("first Start: a viewer link chosen: not added", !place_captions_at_first_start(f));
+		f = first;
+		f.broadcast = true;
+		check("first Start: a broadcast chosen: not added", !place_captions_at_first_start(f));
+	}
 
 	// Where OBS streams to, from the service's name or a custom server's address.
 	using S = StreamService;

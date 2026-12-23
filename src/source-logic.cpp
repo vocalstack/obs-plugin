@@ -10,20 +10,40 @@ static const char *LINK_ID = "vocalstack_broadcast_link";
 static const int MAX_DEPTH = 8;
 
 namespace {
+// One item found and the items it is inside (groups, nested-scene items),
+// from the scene down.
+using ItemPath = std::vector<obs_sceneitem_t *>;
+
 struct SceneWalk {
 	// The source looked for, by its id.
 	const char *id = CAPTIONS_ID;
 	bool found = false;
 	// Hidden items too: whether it is there at all.
 	bool any = false;
+	// Every one in the scene, not the first alone.
+	bool all = false;
 	int depth = 0;
-	// The items from the scene down to the one walked now, and, once
-	// found, down to the captions item.
-	std::vector<obs_sceneitem_t *> path, foundPath;
+	// The items from the scene down to the one walked now.
+	ItemPath path;
+	// Each one found, with the items it is inside. A reference is held on
+	// every item of them until the walk is let go: they are used once the
+	// scene is no longer being walked, when an item may have left it.
+	std::vector<ItemPath> paths;
 	// Asked for: a reference to the source found, taken while the walk
 	// still holds its item.
 	bool takeSource = false;
 	obs_source_t *source = nullptr;
+
+	SceneWalk() = default;
+	SceneWalk(const SceneWalk &) = delete;
+	SceneWalk &operator=(const SceneWalk &) = delete;
+	~SceneWalk()
+	{
+		for (const ItemPath &kept : paths)
+			for (obs_sceneitem_t *item : kept)
+				obs_sceneitem_release(item);
+	}
+	bool done() const { return found && !all; }
 };
 } // namespace
 
@@ -31,7 +51,7 @@ static bool walk_item(obs_scene_t *, obs_sceneitem_t *item, void *param);
 
 static void walk_scene(obs_scene_t *scene, SceneWalk *w)
 {
-	if (!scene || w->found || w->depth >= MAX_DEPTH)
+	if (!scene || w->done() || w->depth >= MAX_DEPTH)
 		return;
 	w->depth++;
 	obs_scene_enum_items(scene, walk_item, w);
@@ -49,10 +69,12 @@ static bool walk_item(obs_scene_t *, obs_sceneitem_t *item, void *param)
 	const char *id = obs_source_get_unversioned_id(src);
 	w->path.push_back(item);
 	if (id && strcmp(id, w->id) == 0) {
-		w->found = true;
-		w->foundPath = w->path;
-		if (w->takeSource)
+		if (w->takeSource && !w->source)
 			w->source = obs_source_get_ref(src);
+		w->found = true;
+		for (obs_sceneitem_t *kept : w->path)
+			obs_sceneitem_addref(kept);
+		w->paths.push_back(w->path);
 	} else if (obs_sceneitem_is_group(item)) {
 		if (w->depth < MAX_DEPTH) {
 			w->depth++;
@@ -63,7 +85,7 @@ static bool walk_item(obs_scene_t *, obs_sceneitem_t *item, void *param)
 		walk_scene(nested, w);
 	}
 	w->path.pop_back();
-	return !w->found;
+	return !w->done();
 }
 
 static bool scene_shows(obs_source_t *scene, const char *id)
@@ -74,18 +96,37 @@ static bool scene_shows(obs_source_t *scene, const char *id)
 	return w.found;
 }
 
+// An item shown: its own eye on, and those of the items it is inside.
+static void show_path(const ItemPath &path)
+{
+	for (obs_sceneitem_t *item : path)
+		if (!obs_sceneitem_visible(item))
+			obs_sceneitem_set_visible(item, true);
+}
+
 static bool show_in_scene(obs_source_t *scene, const char *id)
 {
 	SceneWalk w;
 	w.id = id;
 	w.any = true;
 	walk_scene(obs_scene_from_source(scene), &w);
-	if (!w.found)
+	if (w.paths.empty())
 		return false;
-	for (obs_sceneitem_t *item : w.foundPath)
-		if (!obs_sceneitem_visible(item))
-			obs_sceneitem_set_visible(item, true);
+	show_path(w.paths.front());
 	return true;
+}
+
+// Where an item is: the scene or group that holds it, and its id there.
+// No holder for one that has left its scene since it was found.
+static SceneItemRef ref_of(obs_sceneitem_t *item)
+{
+	SceneItemRef ref;
+	obs_scene_t *holder = obs_sceneitem_get_scene(item);
+	const char *uuid = holder ? obs_source_get_uuid(obs_scene_get_source(holder)) : nullptr;
+	if (uuid)
+		ref.holder = uuid;
+	ref.id = obs_sceneitem_get_id(item);
+	return ref;
 }
 
 bool scene_shows_captions(obs_source_t *scene)
@@ -113,6 +154,42 @@ obs_source_t *captions_source_in_scene(obs_source_t *scene)
 bool show_captions_in_scene(obs_source_t *scene)
 {
 	return show_in_scene(scene, CAPTIONS_ID);
+}
+
+bool hide_captions_in_scene(obs_source_t *scene, std::vector<SceneItemRef> *hidden)
+{
+	SceneWalk w;
+	w.all = true;
+	walk_scene(obs_scene_from_source(scene), &w);
+	for (const ItemPath &path : w.paths) {
+		obs_sceneitem_t *item = path.back();
+		// Found twice where its scene is nested twice: hidden once.
+		if (!obs_sceneitem_visible(item))
+			continue;
+		if (hidden)
+			hidden->push_back(ref_of(item));
+		obs_sceneitem_set_visible(item, false);
+	}
+	return w.found;
+}
+
+int show_caption_items_in_scene(obs_source_t *scene, const std::vector<SceneItemRef> &items)
+{
+	if (items.empty())
+		return 0;
+	SceneWalk w;
+	w.any = true;
+	w.all = true;
+	walk_scene(obs_scene_from_source(scene), &w);
+	int shown = 0;
+	for (const ItemPath &path : w.paths) {
+		const SceneItemRef ref = ref_of(path.back());
+		if (ref.holder.empty() || std::find(items.begin(), items.end(), ref) == items.end())
+			continue;
+		show_path(path);
+		shown++;
+	}
+	return shown;
 }
 
 bool scene_shows_link(obs_source_t *scene)

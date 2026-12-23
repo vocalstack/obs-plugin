@@ -173,11 +173,6 @@ QLabel[role="scripttag"] { color: BRAND; }
 QLabel[role="chip"] { color: BRAND; background: rgba(BRANDRGB,31); border-radius: 8px; padding: 1px 7px; font-size: 10px; font-weight: 600; }
 QLabel[role="chip"][tone="mute"] { color: MUTED; background: rgba(FGRGB,18); }
 QLabel[role="chip"][tone="warn"] { color: WARN; background: rgba(WARNRGB,36); }
-/* A state in place of a button (✓ In scene): the button's pill, quiet. */
-QLabel[role="pill"] {
-	color: MUTED; background: rgba(FGRGB,13); border: 1px solid transparent; border-radius: CTRL_Rpx; padding: 0 12px;
-	min-height: CTRL_B1px; max-height: CTRL_B1px;
-}
 QFrame[role="ticketrow"] { border: 1px solid transparent; border-radius: 8px; }
 QFrame[role="ticketrow"]:hover { background: rgba(FGRGB,13); }
 QFrame[role="ticketrow"]:focus { border-color: rgba(BRANDRGB,210); }
@@ -307,6 +302,25 @@ QFrame[role="section"] { background: rgba(FGRGB,6); border: 1px solid rgba(FGRGB
 	return s;
 }
 
+int wordsWidth(const QAbstractButton *button, const QString &words)
+{
+	// As QPushButton and QToolButton size their own text.
+	return button->fontMetrics().size(Qt::TextShowMnemonic, words).width();
+}
+
+int chromeWidth(const QAbstractButton *button)
+{
+	return button->sizeHint().width() - wordsWidth(button, button->text());
+}
+
+void scaleFont(QFont &font, qreal by)
+{
+	if (font.pointSizeF() > 0)
+		font.setPointSizeF(font.pointSizeF() * by);
+	else if (font.pixelSize() > 0)
+		font.setPixelSize(qMax(1, qRound(font.pixelSize() * by)));
+}
+
 void repolish(QWidget *w)
 {
 	w->style()->unpolish(w);
@@ -370,16 +384,21 @@ void InfoButton::paintEvent(QPaintEvent *)
 	p.drawRoundedRect(QRectF(cx - 0.75, r.top() + r.height() * 0.42, 1.5, r.height() * 0.36), 0.75, 0.75);
 }
 
+// A small upper-case label's type, from the page's.
+static QFont eyebrow_font(QFont f)
+{
+	scaleFont(f, 0.78);
+	f.setCapitalization(QFont::AllUppercase);
+	f.setLetterSpacing(QFont::AbsoluteSpacing, 0.8);
+	f.setWeight(QFont::Medium);
+	return f;
+}
+
 QLabel *eyebrow(const QString &text, QWidget *parent)
 {
 	auto *l = new QLabel(text, parent);
 	l->setProperty("role", "eyebrow");
-	QFont f = l->font();
-	f.setPointSizeF(f.pointSizeF() * 0.78);
-	f.setCapitalization(QFont::AllUppercase);
-	f.setLetterSpacing(QFont::AbsoluteSpacing, 0.8);
-	f.setWeight(QFont::Medium);
-	l->setFont(f);
+	l->setFont(eyebrow_font(l->font()));
 	return l;
 }
 
@@ -395,7 +414,7 @@ QLabel *title(const QString &text, QWidget *parent)
 {
 	auto *l = new QLabel(text, parent);
 	QFont f = l->font();
-	f.setPointSizeF(f.pointSizeF() * 1.15);
+	scaleFont(f, 1.15);
 	f.setWeight(QFont::DemiBold);
 	l->setFont(f);
 	l->setWordWrap(true);
@@ -453,7 +472,7 @@ public:
 			const QColor ink = option.widget ? QColor(Theme::of(option.widget).muted)
 							 : option.palette.color(QPalette::PlaceholderText);
 			QFont f = option.font;
-			f.setPointSizeF(f.pointSizeF() * 0.85);
+			scaleFont(f, 0.85);
 			f.setWeight(QFont::DemiBold);
 			f.setCapitalization(QFont::AllUppercase);
 			f.setLetterSpacing(QFont::AbsoluteSpacing, 0.6);
@@ -748,7 +767,58 @@ void flash(QAbstractButton *button, const QString &text, int ms)
 			return;
 		b->setText(was);
 		b->setProperty("flashing", false);
+		// Its own words again, as it is wide now.
+		if (auto *fitted = qobject_cast<FitButton *>(b.data()))
+			fitted->fit();
 	});
+}
+
+namespace {
+// fitLink: the link's words chosen again whenever its row is another width.
+class LinkFit : public QObject {
+public:
+	LinkFit(QToolButton *button, const QStringList &words, QWidget *row) : QObject(button), link(button), forms(words), within(row)
+	{
+		within->installEventFilter(this);
+		fit();
+	}
+
+protected:
+	bool eventFilter(QObject *, QEvent *event) override
+	{
+		if (event->type() == QEvent::Resize)
+			fit();
+		return false;
+	}
+
+private:
+	void fit()
+	{
+		const int chrome = chromeWidth(link);
+		const QMargins around = within->layout() ? within->layout()->contentsMargins() : QMargins();
+		const int room = within->width() - around.left() - around.right();
+		QString words = forms.last();
+		for (const QString &form : forms)
+			if (wordsWidth(link, form) + chrome <= room) {
+				words = form;
+				break;
+			}
+		if (link->text() != words)
+			link->setText(words);
+	}
+	QToolButton *link;
+	QStringList forms;
+	QWidget *within;
+};
+} // namespace
+
+void fitLink(QToolButton *link, const QStringList &forms, QWidget *within)
+{
+	if (forms.isEmpty())
+		return;
+	link->setAccessibleName(forms.first());
+	link->setMinimumWidth(1);
+	new LinkFit(link, forms, within);
 }
 
 Segmented::Segmented(QWidget *parent) : QFrame(parent), group(new QButtonGroup(this))
@@ -763,6 +833,36 @@ Segmented::Segmented(QWidget *parent) : QFrame(parent), group(new QButtonGroup(t
 	// As wide as the field, its options sharing it equally, so every control
 	// on a page ends at the same right edge.
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+QSize Segmented::minimumSizeHint() const
+{
+	int widest = 0;
+	for (QAbstractButton *b : group->buttons())
+		widest = qMax(widest, b->minimumWidth());
+	const QMargins around = layout()->contentsMargins() + contentsMargins();
+	return QSize(widest + around.left() + around.right(), QFrame::minimumSizeHint().height());
+}
+
+void Segmented::resizeEvent(QResizeEvent *event)
+{
+	QFrame::resizeEvent(event);
+	fit();
+}
+
+// Side by side while every option has the width its words ask, else one
+// under the other. The frame is as high as its rows either way.
+void Segmented::fit()
+{
+	auto *box = static_cast<QBoxLayout *>(layout());
+	int sideBySide = 0;
+	for (QAbstractButton *b : group->buttons())
+		sideBySide += b->minimumWidth();
+	const QMargins around = box->contentsMargins();
+	const int room = contentsRect().width() - around.left() - around.right();
+	const QBoxLayout::Direction way = room < sideBySide ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+	if (box->direction() != way)
+		box->setDirection(way);
 }
 
 void Segmented::setDense(bool on)
@@ -785,9 +885,10 @@ void Segmented::addOption(const QString &label, const QVariant &value, const QSt
 	const int around = property("dense").toBool() ? 2 * 6 + 6 : 2 * 12 + 8;
 	b->setMinimumWidth(QFontMetrics(bold).horizontalAdvance(label) + around);
 	group->addButton(b);
-	static_cast<QHBoxLayout *>(layout())->addWidget(b, 1);
+	static_cast<QBoxLayout *>(layout())->addWidget(b, 1);
 	if (group->buttons().size() == 1)
 		b->setChecked(true);
+	fit();
 }
 
 QVariant Segmented::value() const
@@ -1198,7 +1299,7 @@ ScriptRow::ScriptRow(const QDateTime &when, const QString &preview, const QStrin
 	auto *text = new ElidedLabel;
 	QFont f = text->font();
 	f.setItalic(!preview.isEmpty());
-	f.setPointSizeF(f.pointSizeF() * 1.05);
+	scaleFont(f, 1.05);
 	text->setFont(f);
 	text->setTextInteractionFlags(Qt::NoTextInteraction);
 	text->setElideMode(Qt::ElideRight);
@@ -1206,9 +1307,16 @@ ScriptRow::ScriptRow(const QDateTime &when, const QString &preview, const QStrin
 	text->setToolTip(QString());
 	text->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 	v->addWidget(text);
-	auto *tag = eyebrow(detail);
-	if (!preview.isEmpty())
-		tag->setProperty("role", "scripttag");
+	// Under them, in the small upper-case type, cut short as they are in a
+	// narrow dock.
+	auto *tag = new ElidedLabel;
+	tag->setProperty("role", preview.isEmpty() ? "eyebrow" : "scripttag");
+	tag->setFont(eyebrow_font(tag->font()));
+	tag->setTextInteractionFlags(Qt::NoTextInteraction);
+	tag->setElideMode(Qt::ElideRight);
+	tag->setFullText(detail);
+	tag->setToolTip(QString());
+	tag->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 	v->addWidget(tag);
 	h->addLayout(v, 1);
 }
@@ -1757,11 +1865,160 @@ void IconButton::paintEvent(QPaintEvent *)
 	}
 }
 
-QWidget *settingRow(const QString &name, const QString &note, QWidget *control)
+FitButton::FitButton(const QStringList &words, QWidget *parent) : QPushButton(parent)
 {
-	auto *w = new QWidget;
-	auto *h = new QHBoxLayout(w);
-	h->setContentsMargins(0, 0, 0, 0);
+	setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+	setForms(words);
+}
+
+void FitButton::setForms(const QStringList &words)
+{
+	if (words == forms || words.isEmpty())
+		return;
+	forms = words;
+	setAccessibleName(forms.first());
+	updateGeometry();
+	fit();
+}
+
+// Its padding and border, whatever it says now (its own size hint is by
+// its forms, so the button's is asked for here).
+int FitButton::chrome() const
+{
+	return QPushButton::sizeHint().width() - wordsWidth(this, text());
+}
+
+QSize FitButton::sizeHint() const
+{
+	const QSize s = QPushButton::sizeHint();
+	return forms.isEmpty() ? s : QSize(wordsWidth(this, forms.first()) + chrome(), s.height());
+}
+
+QSize FitButton::minimumSizeHint() const
+{
+	const QSize s = QPushButton::sizeHint();
+	return forms.isEmpty() ? s : QSize(wordsWidth(this, forms.last()) + chrome(), s.height());
+}
+
+void FitButton::resizeEvent(QResizeEvent *event)
+{
+	QPushButton::resizeEvent(event);
+	fit();
+}
+
+void FitButton::changeEvent(QEvent *event)
+{
+	QPushButton::changeEvent(event);
+	if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+		fit();
+}
+
+// The first of its forms that fits; the last, where none does. Something
+// said for a moment (flash) stays until it is over.
+void FitButton::fit()
+{
+	if (forms.isEmpty() || property("flashing").toBool())
+		return;
+	if (text().isEmpty())
+		setText(forms.first()); // its padding and border are measured around words
+	const int around = chrome();
+	QString words = forms.last();
+	for (const QString &form : forms)
+		if (wordsWidth(this, form) + around <= width()) {
+			words = form;
+			break;
+		}
+	if (text() != words)
+		setText(words);
+}
+
+FoldingRow::FoldingRow(QWidget *parent) : QWidget(parent), row(new QBoxLayout(QBoxLayout::LeftToRight, this))
+{
+	row->setContentsMargins(0, 0, 0, 0);
+}
+
+void FoldingRow::setRoom(QObject *part, int width)
+{
+	rooms.insert(part, width);
+	fit();
+}
+
+void FoldingRow::setFoldedSide(QWidget *part, Qt::Alignment side)
+{
+	sides.insert(part, side);
+}
+
+bool FoldingRow::folded() const
+{
+	return row->direction() == QBoxLayout::TopToBottom;
+}
+
+// As narrow as its widest part alone.
+QSize FoldingRow::minimumSizeHint() const
+{
+	int widest = 0;
+	for (int i = 0; i < row->count(); i++)
+		if (QLayoutItem *item = row->itemAt(i); !item->isEmpty())
+			widest = qMax(widest, item->minimumSize().width());
+	const QMargins around = row->contentsMargins();
+	return QSize(widest + around.left() + around.right(), QWidget::minimumSizeHint().height());
+}
+
+void FoldingRow::resizeEvent(QResizeEvent *event)
+{
+	QWidget::resizeEvent(event);
+	fit();
+}
+
+// A part asks for another size (a button's new words), or was shown or
+// hidden: folded or not, again.
+bool FoldingRow::event(QEvent *event)
+{
+	if (event->type() == QEvent::LayoutRequest)
+		fit();
+	return QWidget::event(event);
+}
+
+void FoldingRow::fit()
+{
+	int need = 0, parts = 0;
+	for (int i = 0; i < row->count(); i++) {
+		QLayoutItem *item = row->itemAt(i);
+		if (item->isEmpty())
+			continue;
+		QObject *part = item->widget() ? static_cast<QObject *>(item->widget()) : item->layout();
+		int room = rooms.value(part, 0);
+		if (room == HINT)
+			room = item->widget() ? item->widget()->sizeHint().width() : item->sizeHint().width();
+		need += qMax(item->minimumSize().width(), room);
+		parts++;
+	}
+	// Whether it folds goes by the width alone, never by how it stands
+	// now: its gap is the same folded or not, or it could fold and unfold
+	// without end at one width.
+	need += qMax(0, parts - 1) * row->spacing();
+	const QMargins around = row->contentsMargins();
+	const bool fold = width() - around.left() - around.right() < need;
+	if (fold == folded())
+		return;
+	// Each part's place on its line: its own while side by side, the one
+	// asked for while folded.
+	for (int i = 0; i < row->count(); i++) {
+		QLayoutItem *item = row->itemAt(i);
+		QWidget *part = item->widget();
+		if (!part || !sides.contains(part))
+			continue;
+		if (fold)
+			unfolded.insert(part, item->alignment());
+		item->setAlignment(fold ? sides.value(part) : unfolded.value(part));
+	}
+	row->setDirection(fold ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+}
+
+FoldingRow *settingRow(const QString &name, const QString &note, QWidget *control)
+{
+	auto *w = new FoldingRow;
+	QBoxLayout *h = w->box();
 	h->setSpacing(12);
 	auto *texts = new QVBoxLayout;
 	texts->setSpacing(2);
@@ -1771,9 +2028,374 @@ QWidget *settingRow(const QString &name, const QString &note, QWidget *control)
 	if (!note.isEmpty())
 		texts->addWidget(muted(note));
 	h->addLayout(texts, 1);
-	if (control)
+	if (control) {
 		h->addWidget(control, 0, Qt::AlignVCenter);
+		if (control->sizePolicy().horizontalPolicy() == QSizePolicy::Fixed) {
+			// A switch: beside the words while they have any room at
+			// all; under them, its own size.
+			w->setFoldedSide(control, Qt::AlignLeft);
+		} else {
+			// A button or a list: beside the words, as wide as it asks
+			// to be, while they have room to read in; under them, as
+			// wide as the row. (It has no stretch beside them: one whose
+			// policy ignores its own hint would get no width at all.)
+			w->setRoom(texts, 110);
+			w->setRoom(control, FoldingRow::HINT);
+			w->setFoldedSide(control, Qt::Alignment());
+		}
+	}
 	return w;
+}
+
+namespace {
+// Between a row's name and what stands at its right end, between the
+// things there, and between the name and them on a line of their own.
+constexpr int NAME_GAP = 8, END_GAP = 6, LOWER_GAP = 2;
+
+// A label's words on one line, and wrapped into `width`.
+int words_width(const QLabel *l)
+{
+	return l->fontMetrics().horizontalAdvance(l->text()) + 2;
+}
+int words_height(const QLabel *l, int width)
+{
+	if (words_width(l) <= width)
+		return l->fontMetrics().lineSpacing();
+	return l->fontMetrics().boundingRect(QRect(0, 0, qMax(1, width), 100000), Qt::TextWordWrap | Qt::AlignLeft, l->text()).height();
+}
+// Its longest word: the least a wrapped label can be drawn in.
+int longest_word(const QLabel *l)
+{
+	int widest = 0;
+	for (const QString &word : l->text().split(QLatin1Char(' '), Qt::SkipEmptyParts))
+		widest = qMax(widest, l->fontMetrics().horizontalAdvance(word) + 2);
+	return widest;
+}
+// A label of plain words, which may wrap; anything else keeps its size.
+QLabel *words_of(QWidget *w)
+{
+	auto *l = qobject_cast<QLabel *>(w);
+	return l && !qobject_cast<ElidedLabel *>(w) && l->textFormat() != Qt::RichText ? l : nullptr;
+}
+// What a part takes on one line (a label's own hint is another once it wraps).
+QSize one_line(QWidget *w)
+{
+	if (const QLabel *l = words_of(w))
+		return QSize(words_width(l), l->fontMetrics().lineSpacing());
+	return w->sizeHint().expandedTo(w->minimumSize()).boundedTo(w->maximumSize());
+}
+} // namespace
+
+NameLine::NameLine(const QString &name, QWidget *parent) : QWidget(parent), label(new QLabel(name, this))
+{
+	QFont f = label->font();
+	f.setWeight(QFont::DemiBold);
+	label->setFont(f);
+	QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+	policy.setHeightForWidth(true);
+	setSizePolicy(policy);
+}
+
+void NameLine::add(QWidget *w)
+{
+	w->setParent(this);
+	end << w;
+	w->installEventFilter(this);
+	updateGeometry();
+}
+
+void NameLine::setLowerAlignment(Qt::Alignment side)
+{
+	lower = side;
+	place(width(), true);
+}
+
+void NameLine::setEndStays(bool on)
+{
+	endStays = on;
+	updateGeometry();
+	place(width(), true);
+}
+
+int NameLine::nameWidth() const
+{
+	return words_width(label);
+}
+
+// Everything at the right end, shown or not.
+int NameLine::endWidth() const
+{
+	int w = 0;
+	for (QWidget *e : end)
+		w += (w ? END_GAP : 0) + one_line(e).width();
+	return w;
+}
+
+int NameLine::heightForWidth(int width) const
+{
+	return place(width, false);
+}
+
+QSize NameLine::sizeHint() const
+{
+	const int ends = endWidth();
+	return QSize(nameWidth() + (ends ? NAME_GAP + ends : 0), place(100000, false));
+}
+
+QSize NameLine::minimumSizeHint() const
+{
+	int w = longest_word(label);
+	if (endStays) {
+		const int ends = endWidth();
+		return QSize(w + (ends ? NAME_GAP + ends : 0), place(100000, false));
+	}
+	for (QWidget *e : end)
+		w = qMax(w, words_of(e) ? longest_word(words_of(e)) : one_line(e).width());
+	return QSize(w, place(100000, false));
+}
+
+void NameLine::resizeEvent(QResizeEvent *event)
+{
+	QWidget::resizeEvent(event);
+	place(width(), true);
+}
+
+// One of its parts asks for another size (new words), or was shown or
+// hidden: placed again.
+bool NameLine::event(QEvent *event)
+{
+	if (event->type() == QEvent::LayoutRequest) {
+		updateGeometry();
+		place(width(), true);
+	}
+	return QWidget::event(event);
+}
+
+bool NameLine::eventFilter(QObject *watched, QEvent *event)
+{
+	if (event->type() == QEvent::ShowToParent || event->type() == QEvent::HideToParent)
+		place(width(), true);
+	return QWidget::eventFilter(watched, event);
+}
+
+int NameLine::place(int width, bool move) const
+{
+	auto wrap = [move](QLabel *l, bool on) {
+		if (move && l->wordWrap() != on)
+			l->setWordWrap(on);
+	};
+	const int name = nameWidth(), ends = endWidth();
+	int tallest = label->fontMetrics().lineSpacing();
+	for (QWidget *e : end)
+		tallest = qMax(tallest, one_line(e).height());
+	if (name + (ends ? NAME_GAP + ends : 0) <= width || endStays) {
+		// One line: the name at the left, the rest at the right end. Where
+		// the rest stays there in a narrow dock, the name wraps beside it,
+		// its first line where its only line is.
+		const int beside = qMax(1, width - (ends ? NAME_GAP + ends : 0));
+		const bool wraps = name > beside;
+		const int line = label->fontMetrics().lineSpacing();
+		const int inset = qMax(0, (CONTROL_H - line) / 2);
+		const int high = wraps ? qMax(qMax(CONTROL_H, tallest), 2 * inset + words_height(label, beside))
+				       : qMax(CONTROL_H, tallest);
+		const int first = qMax(CONTROL_H, tallest);
+		int left = width;
+		bool any = false;
+		for (int i = int(end.size()) - 1; i >= 0; i--) {
+			QWidget *e = end[i];
+			if (e->isHidden())
+				continue;
+			const QSize s = one_line(e);
+			left -= s.width() + (any ? END_GAP : 0);
+			any = true;
+			if (move) {
+				if (QLabel *l = words_of(e))
+					wrap(l, false);
+				e->setGeometry(left, (first - s.height()) / 2, s.width(), s.height());
+			}
+		}
+		if (move) {
+			wrap(label, wraps);
+			if (wraps)
+				label->setGeometry(0, inset, beside, high - 2 * inset);
+			else
+				label->setGeometry(0, 0, qBound(0, any ? left - NAME_GAP : width, width), high);
+		}
+		return high;
+	}
+	// Two: the name where it stands on one line, the rest under it.
+	const int line = label->fontMetrics().lineSpacing();
+	const int inset = qMax(0, (CONTROL_H - line) / 2);
+	int y = inset;
+	const int nameHigh = words_height(label, width);
+	if (move) {
+		wrap(label, name > width);
+		label->setGeometry(0, y, width, nameHigh);
+	}
+	y += nameHigh;
+	if (end.isEmpty())
+		return y + inset;
+	y += LOWER_GAP;
+	// The rest in rows, each as many as fit; words wider than the row wrap.
+	struct Part {
+		QWidget *w;
+		QSize size;
+	};
+	QList<Part> row;
+	int rowWide = 0, rowHigh = 0;
+	auto flush = [&]() {
+		int x = lower.testFlag(Qt::AlignRight) ? width - rowWide : 0;
+		for (const Part &p : row) {
+			if (move && !p.w->isHidden())
+				p.w->setGeometry(x, y + (rowHigh - p.size.height()) / 2, p.size.width(), p.size.height());
+			x += p.size.width() + END_GAP;
+		}
+		y += rowHigh;
+		row.clear();
+		rowWide = rowHigh = 0;
+	};
+	for (QWidget *e : end) {
+		QSize s = one_line(e);
+		if (QLabel *l = words_of(e)) {
+			const bool wraps = s.width() > width;
+			wrap(l, wraps);
+			if (wraps)
+				s = QSize(width, words_height(l, width));
+		}
+		if (!row.isEmpty() && rowWide + END_GAP + s.width() > width) {
+			flush();
+			y += LOWER_GAP;
+		}
+		rowWide += (row.isEmpty() ? 0 : END_GAP) + s.width();
+		rowHigh = qMax(rowHigh, s.height());
+		row << Part{e, s};
+	}
+	flush();
+	return y + inset;
+}
+
+OptionsLine::OptionsLine(QWidget *c, QWidget *parent) : QWidget(parent), chip(c)
+{
+	chip->setParent(this);
+	chip->installEventFilter(this);
+	QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+	policy.setHeightForWidth(true);
+	setSizePolicy(policy);
+}
+
+void OptionsLine::add(QWidget *w)
+{
+	w->setParent(this);
+	end << w;
+	w->installEventFilter(this);
+	updateGeometry();
+}
+
+void OptionsLine::setEndRoom(int width)
+{
+	if (endRoom == width)
+		return;
+	endRoom = width;
+	updateGeometry();
+	place(this->width(), true);
+}
+
+int OptionsLine::heightForWidth(int width) const
+{
+	return place(width, false);
+}
+
+QSize OptionsLine::sizeHint() const
+{
+	int ends = 0;
+	for (QWidget *e : end)
+		ends += (ends ? END_GAP : 0) + e->sizeHint().width();
+	return QSize(chip->sizeHint().width() + (ends ? NAME_GAP + ends : 0), place(100000, false));
+}
+
+QSize OptionsLine::minimumSizeHint() const
+{
+	return QSize(chip->minimumSizeHint().width(), place(100000, false));
+}
+
+void OptionsLine::resizeEvent(QResizeEvent *event)
+{
+	QWidget::resizeEvent(event);
+	place(width(), true);
+}
+
+bool OptionsLine::event(QEvent *event)
+{
+	if (event->type() == QEvent::LayoutRequest) {
+		updateGeometry();
+		place(width(), true);
+	}
+	return QWidget::event(event);
+}
+
+bool OptionsLine::eventFilter(QObject *watched, QEvent *event)
+{
+	if (event->type() == QEvent::ShowToParent || event->type() == QEvent::HideToParent)
+		place(width(), true);
+	return QWidget::eventFilter(watched, event);
+}
+
+int OptionsLine::place(int width, bool move) const
+{
+	const QSize chipAsks = chip->sizeHint();
+	const int chipLeast = qMin(chip->minimumSizeHint().width(), chipAsks.width()), chipHigh = chipAsks.height();
+	// As wide as its words, in the room it has.
+	auto chipWide = [&](int room) {
+		const auto *hugging = qobject_cast<const LanguageChip *>(chip);
+		return qBound(0, hugging ? hugging->hugWidth(room) : qMin(chipAsks.width(), room), width);
+	};
+	// Everything at the right end, shown or not, and what shows of it.
+	int all = 0, shown = 0, count = 0, tallest = 0;
+	for (QWidget *e : end) {
+		const QSize s = e->sizeHint();
+		all += (all ? END_GAP : 0) + s.width();
+		tallest = qMax(tallest, s.height());
+		if (!e->isHidden()) {
+			shown += (count ? END_GAP : 0) + s.width();
+			count++;
+		}
+	}
+	const bool two = !end.isEmpty() && chipLeast + NAME_GAP + qMax(all, endRoom) > width;
+	if (move)
+		twoLines = two;
+	// The right end from the right edge, in `room`: each thing its own
+	// width, or all a little narrower where the line is that short of them
+	// (a link is drawn whole in less than it asks for). Returns where the
+	// first begins.
+	auto placeEnd = [&](int y, int high, int room) {
+		const int over = qMax(0, shown - qMax(0, room));
+		int left = width, n = count, cut = over;
+		for (int i = int(end.size()) - 1; i >= 0; i--) {
+			QWidget *e = end[i];
+			if (e->isHidden())
+				continue;
+			const QSize s = e->sizeHint();
+			const int less = n > 0 ? (cut + n - 1) / n : 0;
+			cut -= less;
+			n--;
+			const int w = qMax(1, s.width() - less);
+			left -= w + (left < width ? END_GAP : 0);
+			if (move)
+				e->setGeometry(left, y + (high - s.height()) / 2, w, s.height());
+		}
+		return left;
+	};
+	if (!two) {
+		const int high = qMax(chipHigh, tallest);
+		const int left = placeEnd(0, high, width - chipLeast - NAME_GAP);
+		if (move)
+			chip->setGeometry(0, (high - chipHigh) / 2, chipWide(count ? left - NAME_GAP : width), chipHigh);
+		return high;
+	}
+	if (move)
+		chip->setGeometry(0, 0, chipWide(width), chipHigh);
+	placeEnd(chipHigh + LOWER_GAP, tallest, width);
+	return chipHigh + LOWER_GAP + tallest;
 }
 
 void ReloadingCombo::showPopup()
@@ -1797,8 +2419,67 @@ void ReloadingCombo::showPopup()
 		popup->setGeometry(g);
 }
 
+namespace {
+
+// To a screen reader a chip is what the dock names it ("Translate: Polish",
+// with its row as the description). Qt's own interface for a combo box
+// gives its current item's text as the name on macOS and Linux, whatever
+// name was set: two chips that both show As spoken read the same.
+class ChipAccessible : public QAccessibleWidget {
+public:
+	explicit ChipAccessible(QWidget *w) : QAccessibleWidget(w, QAccessible::ComboBox) {}
+
+	QString text(QAccessible::Text t) const override
+	{
+		auto *chip = static_cast<LanguageChip *>(widget());
+		switch (t) {
+		case QAccessible::Name:
+			return chip->accessibleName().isEmpty() ? chip->currentText() : chip->accessibleName();
+		case QAccessible::Description:
+			return chip->accessibleDescription();
+		case QAccessible::Value:
+			// Its name says what it is set to (or, for one the dock
+			// names by its field, its description does).
+			return QString();
+		default:
+			return QAccessibleWidget::text(t);
+		}
+	}
+
+	QAccessible::State state() const override
+	{
+		QAccessible::State s = QAccessibleWidget::state();
+		s.hasPopup = true;
+		return s;
+	}
+
+	// The list it opens is a window of its own, or a picker.
+	int childCount() const override { return 0; }
+	QAccessibleInterface *child(int) const override { return nullptr; }
+	int indexOfChild(const QAccessibleInterface *) const override { return -1; }
+
+	QStringList actionNames() const override { return {showMenuAction(), pressAction()}; }
+
+	void doAction(const QString &action) override
+	{
+		if (action == showMenuAction() || action == pressAction())
+			static_cast<LanguageChip *>(widget())->showPopup();
+	}
+};
+
+QAccessibleInterface *chipAccessible(const QString &className, QObject *object)
+{
+	if (className == QLatin1String("ui::LanguageChip") && object && object->isWidgetType())
+		return new ChipAccessible(static_cast<QWidget *>(object));
+	return nullptr;
+}
+
+} // namespace
+
 LanguageChip::LanguageChip(QWidget *parent) : ReloadingCombo(parent), mark(QStringLiteral("文A"))
 {
+	static const bool registered = (QAccessible::installFactory(chipAccessible), true);
+	(void)registered;
 	setCursor(Qt::PointingHandCursor);
 	setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 	setAttribute(Qt::WA_Hover);
@@ -1830,6 +2511,8 @@ void LanguageChip::setMore(int n)
 
 void LanguageChip::setSentence(const Sentence &s)
 {
+	if (s == sentence)
+		return;
 	sentence = s;
 	updateGeometry();
 	update();
@@ -1950,11 +2633,62 @@ QString LanguageChip::codeText() const
 
 static const int CHIP_H = CONTROL_H, CHIP_PAD = 14, CHIP_GAP = 8, CHEVRON_W = 10;
 
-QSize LanguageChip::sizeHint() const
+// The sentence's value in full: its flag and name, or every one of several.
+int LanguageChip::valueWidth() const
+{
+	QFont strong = font(), big = font();
+	strong.setWeight(QFont::Bold);
+	scaleFont(strong, 1.1);
+	scaleFont(big, 1.25);
+	const QFontMetrics fm(font()), sm(strong), bm(big);
+	if (sentence.several.isEmpty())
+		return (sentence.flag.isEmpty() ? 0 : bm.horizontalAdvance(sentence.flag) + 6) +
+		       sm.horizontalAdvance(sentence.name);
+	const int comma = fm.horizontalAdvance(QStringLiteral(", "));
+	int w = 0;
+	for (const QPair<QString, QString> &one : sentence.several) {
+		if (w > 0)
+			w += comma;
+		if (!one.first.isEmpty())
+			w += bm.horizontalAdvance(one.first) + 6;
+		w += sm.horizontalAdvance(one.second);
+	}
+	return w;
+}
+
+int LanguageChip::sentenceWidth(bool withLead) const
 {
 	const QFontMetrics fm(font());
+	int w = CHIP_PAD + fm.horizontalAdvance(mark) + CHIP_GAP;
+	if (withLead && !sentence.lead.isEmpty())
+		w += fm.horizontalAdvance(sentence.lead) + 6;
+	if (!sentence.tail.isEmpty() && sentence.several.isEmpty())
+		w += 8 + fm.horizontalAdvance(sentence.tail);
+	return w + valueWidth() + 2 + CHIP_GAP + CHEVRON_W + CHIP_PAD;
+}
+
+int LanguageChip::hugWidth(int room) const
+{
+	const int all = sentenceWidth(true);
+	if (all <= room)
+		return all;
+	// Without the word before its value; then without the flag of a single
+	// value too, which gives way before the name is cut short.
+	const int bare = sentenceWidth(false);
+	if (bare <= room || !sentence.several.isEmpty() || sentence.flag.isEmpty())
+		return qMin(room, bare);
 	QFont big = font();
-	big.setPointSizeF(big.pointSizeF() * 1.25);
+	scaleFont(big, 1.25);
+	return qMin(room, bare - QFontMetrics(big).horizontalAdvance(sentence.flag) - 6);
+}
+
+QSize LanguageChip::sizeHint() const
+{
+	if (sentence.hug && !sentence.name.isEmpty())
+		return QSize(sentenceWidth(true), CHIP_H);
+	const QFontMetrics fm(font());
+	QFont big = font();
+	scaleFont(big, 1.25);
 	const QFontMetrics bm(big);
 	int w = CHIP_PAD + fm.horizontalAdvance(mark) + CHIP_GAP + bm.horizontalAdvance(flagText());
 	if (!codeText().isEmpty()) {
@@ -1970,6 +2704,10 @@ QSize LanguageChip::sizeHint() const
 
 QSize LanguageChip::minimumSizeHint() const
 {
+	// As wide as its words: its mark and its value at least, a long value
+	// cut short.
+	if (sentence.hug && !sentence.name.isEmpty())
+		return QSize(qMin(sentenceWidth(false), 132), CHIP_H);
 	// Said in full, it takes the width it is given.
 	return sentence.name.isEmpty() ? sizeHint() : QSize(120, CHIP_H);
 }
@@ -1979,8 +2717,8 @@ void LanguageChip::paintSentence(QPainter &p, const QColor &fg, int x, int end)
 {
 	QFont strong = font(), big = font();
 	strong.setWeight(QFont::Bold);
-	strong.setPointSizeF(strong.pointSizeF() * 1.1);
-	big.setPointSizeF(big.pointSizeF() * 1.25);
+	scaleFont(strong, 1.1);
+	scaleFont(big, 1.25);
 	const QFontMetrics fm(font()), sm(strong), bm(big);
 	QColor ink = fg, full = fg;
 	ink.setAlpha(isEnabled() ? 170 : 90);
@@ -1991,8 +2729,18 @@ void LanguageChip::paintSentence(QPainter &p, const QColor &fg, int x, int end)
 		p.drawText(QRect(x, 0, w + 2, height()), Qt::AlignVCenter, text);
 		x += w;
 	};
-	if (!sentence.flag.isEmpty()) {
-		put(sentence.flag, big, full, bm.horizontalAdvance(sentence.flag));
+	// The word before the value, where the chip has room for it with all
+	// that follows in full.
+	const int after = valueWidth() + (sentence.tail.isEmpty() ? 0 : 8 + fm.horizontalAdvance(sentence.tail));
+	if (!sentence.lead.isEmpty() && x + fm.horizontalAdvance(sentence.lead) + 6 + after <= end) {
+		put(sentence.lead, font(), ink, fm.horizontalAdvance(sentence.lead));
+		x += 6;
+	}
+	// In a chip as wide as its words, the flag gives way before the name
+	// is cut short.
+	const int flagW = sentence.flag.isEmpty() ? 0 : bm.horizontalAdvance(sentence.flag) + 6;
+	if (flagW && (!sentence.hug || x + flagW + sm.horizontalAdvance(sentence.name) <= end)) {
+		put(sentence.flag, big, full, flagW - 6);
 		x += 6;
 	}
 	const QString name = sm.elidedText(sentence.name, Qt::ElideRight, qMax(0, end - x));
@@ -2006,16 +2754,38 @@ void LanguageChip::paintSentence(QPainter &p, const QColor &fg, int x, int end)
 
 void LanguageChip::paintSeveral(QPainter &p, const QColor &fg, int x, int end)
 {
-	QFont big = font();
-	big.setPointSizeF(big.pointSizeF() * 1.25);
-	const QFontMetrics fm(font()), bm(big);
+	QFont big = font(), strong = font();
+	scaleFont(big, 1.25);
+	// With a word before them, the languages are its value: in bold, as a
+	// single one is.
+	const bool valued = !sentence.lead.isEmpty();
+	if (valued) {
+		strong.setWeight(QFont::Bold);
+		scaleFont(strong, 1.1);
+	}
+	const QFontMetrics fm(font()), bm(big), nm(strong);
 	const int total = int(sentence.several.size());
 	auto width = [&](int i) {
 		const auto &[flag, name] = sentence.several[i];
-		return (flag.isEmpty() ? 0 : bm.horizontalAdvance(flag) + 6) + fm.horizontalAdvance(name);
+		return (flag.isEmpty() ? 0 : bm.horizontalAdvance(flag) + 6) + nm.horizontalAdvance(name);
 	};
 	const QString comma = QStringLiteral(", ");
 	auto more = [](int n) { return n > 0 ? QStringLiteral("+%1").arg(n) : QString(); };
+	QColor ink = fg, full = fg;
+	ink.setAlpha(isEnabled() ? 170 : 90);
+	full.setAlpha(isEnabled() ? 240 : 110);
+	// The word before them first, where it fits with the first of them and
+	// the "+n" for the rest: it says what they are.
+	if (valued) {
+		const int leadW = fm.horizontalAdvance(sentence.lead);
+		const int least = width(0) + (total > 1 ? 8 + fm.horizontalAdvance(more(total - 1)) : 0);
+		if (x + leadW + 6 + least <= end) {
+			p.setFont(font());
+			p.setPen(ink);
+			p.drawText(QRect(x, 0, leadW + 2, height()), Qt::AlignVCenter, sentence.lead);
+			x += leadW + 6;
+		}
+	}
 	// As many as fit with the "+n" for the rest; always the first.
 	int shown = 1;
 	for (int n = total; n > 1; n--) {
@@ -2029,25 +2799,28 @@ void LanguageChip::paintSeveral(QPainter &p, const QColor &fg, int x, int end)
 	}
 	const QString rest = more(total - shown);
 	const int restW = rest.isEmpty() ? 0 : 8 + fm.horizontalAdvance(rest);
-	QColor ink = fg, full = fg;
-	ink.setAlpha(isEnabled() ? 170 : 90);
-	full.setAlpha(isEnabled() ? 240 : 110);
 	p.setPen(full);
+	// Only the first shows, and not whole: its flag gives way before its
+	// name is cut short.
+	const bool bare = sentence.hug && shown == 1 && width(0) + restW > end - x;
 	for (int i = 0; i < shown; i++) {
 		const auto &[flag, name] = sentence.several[i];
-		if (!flag.isEmpty()) {
+		if (!flag.isEmpty() && !bare) {
 			const int w = bm.horizontalAdvance(flag);
 			p.setFont(big);
 			p.drawText(QRect(x, 0, w + 2, height()), Qt::AlignVCenter, flag);
 			x += w + 6;
 		}
-		p.setFont(font());
-		QString text = shown == 1 ? fm.elidedText(name, Qt::ElideRight, qMax(0, end - x - restW)) : name;
-		if (i + 1 < shown)
-			text += comma;
-		const int w = fm.horizontalAdvance(text);
+		p.setFont(strong);
+		QString text = shown == 1 ? nm.elidedText(name, Qt::ElideRight, qMax(0, end - x - restW)) : name;
+		const int w = nm.horizontalAdvance(text);
 		p.drawText(QRect(x, 0, w + 2, height()), Qt::AlignVCenter, text);
 		x += w;
+		if (i + 1 < shown) {
+			p.setFont(font());
+			p.drawText(QRect(x, 0, fm.horizontalAdvance(comma) + 2, height()), Qt::AlignVCenter, comma);
+			x += fm.horizontalAdvance(comma);
+		}
 	}
 	if (!rest.isEmpty()) {
 		p.setPen(ink);
@@ -2141,7 +2914,7 @@ void LanguageChip::paintEvent(QPaintEvent *)
 	}
 
 	QFont big = font();
-	big.setPointSizeF(big.pointSizeF() * 1.25);
+	scaleFont(big, 1.25);
 	p.setFont(big);
 	const int flagW = QFontMetrics(big).horizontalAdvance(flagText());
 	p.drawText(QRect(x, 0, flagW, height()), Qt::AlignVCenter, flagText());

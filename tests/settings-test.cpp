@@ -175,6 +175,92 @@ int main()
 		check("an icon removed", Settings::loadWorkspaceIcon("w1").isEmpty());
 	}
 
+	{
+		// Captions put on the video at the first Start: still to do only
+		// for a new install, which has no settings file.
+		for (const char *name : {"/settings.json", "/settings.json.bak", "/settings.json.tmp"})
+			QFile::remove(dir + name);
+		check("no file: the captions were never placed", !Settings::load().captionsPlaced);
+		Settings fresh = Settings::load();
+		fresh.apiKey = "vs_new";
+		fresh.save();
+		check("a new install's own file: still never placed", !Settings::load().captionsPlaced);
+		fresh.captionsPlaced = true;
+		fresh.save();
+		check("placed: read back", Settings::load().captionsPlaced);
+		check("sign-out keeps that they were placed", fresh.signedOut().captionsPlaced);
+		Settings never;
+		check("sign-out keeps that they never were", !never.signedOut().captionsPlaced);
+		QFile h(dir + "/settings.json");
+		h.open(QIODevice::WriteOnly);
+		h.write(R"({"apiKey":"vs_old","dockShown":true})");
+		h.close();
+		check("a file from before the first-Start rule: taken as placed", Settings::load().captionsPlaced);
+		// A file that is there but can't be read (and no backup that can) is still an install in use.
+		for (const char *name : {"/settings.json", "/settings.json.bak", "/settings.json.tmp"})
+			QFile::remove(dir + name);
+		QFile bad(dir + "/settings.json");
+		bad.open(QIODevice::WriteOnly);
+		bad.write("{\"apiKey\": \"vs_cut_sho");
+		bad.close();
+		check("a file that can't be read: taken as placed", Settings::load().captionsPlaced);
+		bad.open(QIODevice::WriteOnly | QIODevice::Truncate);
+		bad.close();
+		check("an empty file: taken as placed", Settings::load().captionsPlaced);
+		QFile::remove(dir + "/settings.json");
+		QFile bak(dir + "/settings.json.bak");
+		bak.open(QIODevice::WriteOnly);
+		bak.write("not json");
+		bak.close();
+		check("only a backup that can't be read: taken as placed", Settings::load().captionsPlaced);
+		// (libobs puts a backup it tries in the file's place.)
+		for (const char *name : {"/settings.json", "/settings.json.bak", "/settings.json.tmp"})
+			QFile::remove(dir + name);
+		check("no file again: never placed", !Settings::load().captionsPlaced);
+	}
+
+	{
+		// The viewer link's languages are kept apart from closed captions': a language may be both.
+		for (const char *name : {"/settings.json", "/settings.json.bak", "/settings.json.tmp"})
+			QFile::remove(dir + name);
+		Settings both;
+		both.apiKey = "vs_key";
+		both.streamCaptions = true;
+		both.streamCaptionDefault = "fr";
+		both.streamCaptionLanguages = {"fr", "ja"};
+		both.linkLanguages = {"fr", "ja"};
+		both.streamCaptionWas = "de";
+		both.playerLink = true;
+		both.save();
+		Settings back = Settings::load();
+		check("link languages: read back, closed captions' own among them", back.linkLanguages == (QStringList{"fr", "ja"}));
+		check("the language closed captions had: read back", back.streamCaptionWas == "de");
+		check("sign-out keeps both", back.signedOut().linkLanguages == (QStringList{"fr", "ja"}) && back.signedOut().streamCaptionWas == "de");
+		both.linkLanguages.clear();
+		both.save();
+		check("no link languages, saved so: none read back (not taken from the older list)", Settings::load().linkLanguages.isEmpty());
+		// A file from before they were kept apart: those besides closed captions' language.
+		QFile old(dir + "/settings.json");
+		old.open(QIODevice::WriteOnly | QIODevice::Truncate);
+		old.write(R"({"apiKey":"vs_old","streamCaptions":true,"streamCaptionDefault":"de",)"
+			  R"("streamCaptionLanguages":[{"code":"de"},{"code":"ja"},{"code":"fr"}],"playerLink":true})");
+		old.close();
+		back = Settings::load();
+		check("older file: the link's languages are those besides closed captions'", back.linkLanguages == (QStringList{"ja", "fr"}));
+		check("older file: closed captions as they were", back.streamCaptions && back.streamCaptionDefault == "de" && back.playerLink);
+		// Its link was made because As spoken (Russian) could not show: Russian is now the link's language.
+		old.open(QIODevice::WriteOnly | QIODevice::Truncate);
+		old.write(R"({"apiKey":"vs_old","spokenLanguage":"ru","streamCaptions":true,"streamCaptionDefault":"",)"
+			  R"("streamCaptionLanguages":[{"code":""}],"playerLink":true})");
+		old.close();
+		check("older file, a link made for a spoken language closed captions can't show: on the link", Settings::load().linkLanguages == QStringList{"ru"});
+		old.open(QIODevice::WriteOnly | QIODevice::Truncate);
+		old.write(R"({"apiKey":"vs_old","spokenLanguage":"ru","streamCaptions":true,"streamCaptionDefault":"",)"
+			  R"("streamCaptionLanguages":[{"code":""}],"playerLink":false})");
+		old.close();
+		check("older file, no link was made: none on the link", Settings::load().linkLanguages.isEmpty());
+	}
+
 	QDir(dir).removeRecursively();
 	std::printf("%d failure(s)\n", failures);
 	return failures ? 1 : 0;

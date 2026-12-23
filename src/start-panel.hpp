@@ -22,8 +22,7 @@ class QVBoxLayout;
 //   Running          (  ● CAPTIONING  12:34             [■ Stop] )
 //   Stopping         (  ◌ Stopping… )
 //
-// then what the dock puts under the row (addUnderRow: what viewers get)
-// and its own notes (addNote), if any. The row is a filled well
+// then the dock's notes (addNote), if any. The row is a filled well
 // without a border (a tint of its tone) wherever it is not the button, so
 // there is one shape and no outline stacked on another. Every idle and
 // running state is the same height, in both modes. The mode is
@@ -50,8 +49,6 @@ public:
 	// level's weight and spacing, so nothing in the row moves and its
 	// height stays.
 	void setAlert(const char *tone);
-	// Directly under the row, in every state, above the notes.
-	void addUnderRow(QWidget *w);
 	// A note under the panel (the dock's errors and links).
 	void addNote(QWidget *w);
 

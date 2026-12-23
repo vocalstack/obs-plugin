@@ -47,7 +47,15 @@ signals:
 	// A row added, changed or taken away (already in the settings).
 	void edited();
 
+protected:
+	void resizeEvent(QResizeEvent *event) override;
+
 private:
+	// + Add field in the words its heading's line has room for.
+	void fitHead();
+	QWidget *headRow = nullptr;
+	QLabel *headName = nullptr;
+
 	struct Field {
 		QString id, key, label, type;
 		QStringList options;

@@ -168,7 +168,7 @@ QWidget *AuthPanel::buildForms()
 	termsRow->addWidget(upTerms, 0, Qt::AlignTop);
 	termsRow->addWidget(termsText, 1);
 	cv->addLayout(termsRow);
-	createSubmit = new QPushButton(tr("Create account"));
+	createSubmit = new ui::FitButton({tr("Create account")});
 	createSubmit->setProperty("role", "primary");
 	connect(createSubmit, &QPushButton::clicked, this, &AuthPanel::submitCreate);
 	cv->addWidget(createSubmit);
@@ -203,6 +203,7 @@ QWidget *AuthPanel::buildVerify()
 	auto *back = ui::linkButton(tr("Use a different email"));
 	connect(back, &QToolButton::clicked, this, [this]() { reset(); });
 	v->addWidget(back, 0, Qt::AlignLeft);
+	ui::fitLink(back, {tr("Use a different email"), tr("Different email")}, w);
 	return w;
 }
 
@@ -220,7 +221,8 @@ QWidget *AuthPanel::buildTerms()
 	text->setText(tr("Read the updated %1 and %2, then accept them to continue.")
 			      .arg(link(this, TERMS_URL, tr("Terms")), link(this, PRIVACY_URL, tr("Privacy Policy"))));
 	v->addWidget(text);
-	termsSubmit = new QPushButton(tr("Accept and continue"));
+	// In a dock too narrow for its words: Accept.
+	termsSubmit = new ui::FitButton({tr("Accept and continue"), tr("Accept")});
 	termsSubmit->setProperty("role", "primary");
 	connect(termsSubmit, &QPushButton::clicked, this, [this]() {
 		setBusy(true, termsSubmit, tr("Accepting…"));
@@ -285,16 +287,26 @@ void AuthPanel::say(const QString &text, const char *level)
 	status->setVisible(!text.isEmpty());
 }
 
-void AuthPanel::setBusy(bool on, QPushButton *button, const QString &busyText)
+void AuthPanel::setBusy(bool on, QPushButton *button, const QString &busyText, const QString &busyBrief)
 {
+	// A button that fits its words to its width says the busy ones the same
+	// way, and takes its own back after.
 	if (busyButton) {
-		busyButton->setText(busyRestore);
+		if (auto *fitted = qobject_cast<ui::FitButton *>(busyButton))
+			fitted->setForms(busyForms);
+		else
+			busyButton->setText(busyRestore);
 		busyButton = nullptr;
 	}
 	if (on && button) {
 		busyButton = button;
-		busyRestore = button->text();
-		button->setText(busyText);
+		if (auto *fitted = qobject_cast<ui::FitButton *>(button)) {
+			busyForms = fitted->words();
+			fitted->setForms(busyBrief.isEmpty() ? QStringList{busyText} : QStringList{busyText, busyBrief});
+		} else {
+			busyRestore = button->text();
+			button->setText(busyText);
+		}
 	}
 	if (on)
 		status->hide();
@@ -326,7 +338,7 @@ void AuthPanel::submitCreate()
 {
 	if (auth->busy() || !createSubmit->isEnabled())
 		return;
-	setBusy(true, createSubmit, tr("Creating your account…"));
+	setBusy(true, createSubmit, tr("Creating your account…"), tr("Creating…"));
 	const QString password = upPassword->text();
 	upPassword->clear();
 	auth->signUp(upName->text(), upEmail->text(), password);

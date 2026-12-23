@@ -230,12 +230,13 @@ MetadataPanel::MetadataPanel(Api *api_, Settings *settings_, QWidget *parent)
 
 	// As tall folded as open (the chevron and + Add field come and go), so
 	// the heading does not move.
-	auto *headRow = new QWidget;
+	headRow = new QWidget;
 	headRow->setFixedHeight(28);
 	auto *head = new QHBoxLayout(headRow);
 	head->setContentsMargins(0, 0, 0, 0);
 	head->setSpacing(6);
-	head->addWidget(ui::eyebrow(tr("Metadata")));
+	headName = ui::eyebrow(tr("Metadata"));
+	head->addWidget(headName);
 	// Folded, the fields are one line under the heading, its chevron
 	// inside; open, this one beside the heading folds them again.
 	// Remembered between runs.
@@ -249,6 +250,8 @@ MetadataPanel::MetadataPanel(Api *api_, Settings *settings_, QWidget *parent)
 	// Adding a field is for the open fields (or the first one).
 	addButton = ui::linkButton(tr("+ Add field"));
 	addButton->setToolTip(tr("Add a detail saved with each stream on this broadcast"));
+	addButton->setAccessibleName(tr("Add field"));
+	addButton->setMinimumWidth(1); // fitHead says it in fewer words, rather than cut the heading
 	connect(addButton, &QToolButton::clicked, this, &MetadataPanel::openAddMenu);
 	head->addWidget(addButton);
 	v->addWidget(headRow);
@@ -930,7 +933,7 @@ void MetadataPanel::rebuild()
 			QLabel *help = ui::muted(f.description);
 			help->setWordWrap(true);
 			QFont small = help->font();
-			small.setPointSizeF(small.pointSizeF() * 0.9);
+			ui::scaleFont(small, 0.9);
 			help->setFont(small);
 			rv->addWidget(help);
 		}
@@ -976,6 +979,35 @@ void MetadataPanel::showFolded()
 	rowsLayout->parentWidget()->setVisible(open || !any);
 	summary->setVisible(any && !open);
 	showSummary();
+	fitHead();
+}
+
+void MetadataPanel::resizeEvent(QResizeEvent *event)
+{
+	QWidget::resizeEvent(event);
+	fitHead();
+}
+
+// + Add field in full where the heading's line has room for it beside the
+// heading (and the chevron, while the fields are open); in a narrower dock
+// + Add, then + alone. The tooltip says the rest.
+void MetadataPanel::fitHead()
+{
+	if (!headRow || !addButton)
+		return;
+	const int gap = headRow->layout()->spacing();
+	int room = width() - headName->sizeHint().width() - gap;
+	if (!foldButton->isHidden())
+		room -= foldButton->width() + gap;
+	const int chrome = ui::chromeWidth(addButton);
+	QString words;
+	for (const QString &form : {tr("+ Add field"), tr("+ Add"), QStringLiteral("+")}) {
+		words = form;
+		if (ui::wordsWidth(addButton, form) + chrome <= room)
+			break;
+	}
+	if (addButton->text() != words)
+		addButton->setText(words);
 }
 
 // Filled in first, as they are sent; then those left empty.

@@ -355,14 +355,6 @@ void StartPanel::setAlert(const char *tone)
 	refresh();
 }
 
-void StartPanel::addUnderRow(QWidget *w)
-{
-	auto *v = static_cast<QVBoxLayout *>(layout());
-	const int at = v->indexOf(notesBox);
-	v->insertSpacing(at, 8);
-	v->insertWidget(at + 1, w);
-}
-
 void StartPanel::addNote(QWidget *w)
 {
 	notes->addWidget(w);

@@ -38,6 +38,7 @@ void StreamCaptions::configure(bool on, const QString &language)
 	enabled = on;
 	lang = language;
 	pending.clear();
+	looked.clear();
 	lastSpeaker.clear();
 	if (watch.dropping()) {
 		watch.reset();
@@ -115,13 +116,20 @@ void StreamCaptions::onCaption(const QString &language, const QString &speaker, 
 
 void StreamCaptions::flush()
 {
-	if (pending.isEmpty() || pending == sent)
+	if (pending.isEmpty() || pending == looked)
 		return;
 	OBSOutputAutoRelease out = obs_frontend_get_streaming_output();
 	if (!out || !obs_output_active(out))
 		return; // kept: sent once OBS streams
-	obs_output_output_caption_text2(out, pending.toUtf8().constData(), SHOW_S);
-	sent = pending;
+	looked = pending;
+	// A caption in a script CC has no letters for would reach viewers as
+	// its digits and punctuation alone: a blank goes instead, which takes
+	// the last caption off their screen.
+	const QString shown = cc608_unreadable(pending) ? QStringLiteral(" ") : pending;
+	if (shown != sent) {
+		obs_output_output_caption_text2(out, shown.toUtf8().constData(), SHOW_S);
+		sent = shown;
+	}
 	if (watch.add(pending))
 		emit droppingChanged(watch.dropping());
 }

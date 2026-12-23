@@ -2,6 +2,10 @@
 
 #include <obs.h>
 
+#include <cstdint>
+#include <string>
+#include <vector>
+
 // The scene sources' logic that needs only libobs, so it can be tested
 // alone (tests/run.sh).
 
@@ -16,6 +20,24 @@ bool scene_holds_captions(obs_source_t *scene);
 // walks) shown: its eye on, and the eyes of the groups and nested-scene
 // items it is inside. False when there is none.
 bool show_captions_in_scene(obs_source_t *scene);
+// A scene item by where it is: its id in the scene or group that holds it,
+// and that one's source by its UUID. It names an item once the walk that
+// found it is over, without holding it.
+struct SceneItemRef {
+	std::string holder;
+	int64_t id = 0;
+	bool operator==(const SceneItemRef &o) const { return id == o.id && holder == o.holder; }
+};
+// Every VocalStack Captions item `scene` shows (as scene_shows_captions
+// walks) hidden: its eye off, where it is. The source, its place and its
+// look stay. False when the scene showed none. `hidden`, when given, gets
+// each one hidden, for show_caption_items_in_scene to show the same ones
+// again: one whose eye was off already is not among them.
+bool hide_captions_in_scene(obs_source_t *scene, std::vector<SceneItemRef> *hidden = nullptr);
+// Those of `items` that are VocalStack Captions items still in `scene`, at
+// any depth, shown again, each with the groups and nested-scene items it
+// is inside. How many were: 0 when none of them is there any more.
+int show_caption_items_in_scene(obs_source_t *scene, const std::vector<SceneItemRef> &items);
 // That item's source, shown or not: a reference of its own, taken while
 // the scene was walked, for the caller to release (an item may leave the
 // scene the moment the walk is over). Null when the scene has none.
@@ -43,7 +65,7 @@ int caption_hide_after_ms(obs_data_t *settings);
 // after that. At the default, and under it, the caption is gone by then.
 bool caption_outlasts_silence(int hideAfterMs);
 
-// A VocalStack Captions source that Add to scene makes, sized to the
+// A VocalStack Captions source that On video's switch makes, sized to the
 // canvas: two thirds of its width where it is wider than tall, nine tenths
 // where it is square or upright (a phone's video); letters a 22.5th of its
 // shorter side. 1920 × 1080 gives 1280 and 48 px, the source's defaults.

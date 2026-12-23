@@ -45,16 +45,17 @@ struct LinkPick;
 class StreamCaptions;
 class TranscriptPanel;
 class Updater;
-class ViewersLine;
 class WarmPing;
 
 namespace ui {
 class Callout;
 class Disclosure;
 class ElidedLabel;
+class FitButton;
 class IconButton;
 class LanguageChip;
 class LinkLine;
+class OptionsLine;
 class ReloadingCombo;
 class StreamLinkOffer;
 class Segmented;
@@ -95,8 +96,7 @@ public:
 	// right of the main window.
 	void showFirstTime(QMainWindow *mainWindow);
 	void setOverlay(CaptionOverlay *overlay);
-	// The transcript panel's dock: fed by the session, popped out from the
-	// line under Start (Transcript ↗) while captions run.
+	// The transcript panel's dock: fed by the session.
 	void setTranscriptPanel(TranscriptPanel *panel);
 	// Start when idle, else stop: the dock's button, and the
 	// "VocalStack: Start/Stop captions" hotkey. No start while Start is
@@ -118,7 +118,6 @@ protected:
 	void showEvent(QShowEvent *event) override;
 	void hideEvent(QHideEvent *event) override;
 	void changeEvent(QEvent *event) override;
-	void resizeEvent(QResizeEvent *event) override;
 
 private:
 	enum Page { SignedOut, SettingsPage, Main, Editor, SupportPage };
@@ -210,8 +209,8 @@ private:
 	void restartObs();
 	// A broadcast was chosen: its capture settings become the dock's.
 	void applyBroadcastDefaults(const QString &id);
-	// The broadcast `id` ("" for none) chosen, in the BROADCAST list or the
-	// Link row: saved, its defaults, its link and scripts follow.
+	// The broadcast `id` ("" for none) chosen in the BROADCAST list: saved,
+	// its defaults, its link and scripts follow.
 	void chooseBroadcast(const QString &id);
 	// The chosen broadcast's scripts not yet recorded, and which one Start
 	// follows (by default the one due nearest to now within 12 h).
@@ -275,8 +274,9 @@ private:
 	// Continue with Google, Apple, Microsoft, GitHub.
 	class SocialButtons *socialButtons;
 	QString signInWaiting;
-	QToolButton *cancelSignIn, *keyToggle;
-	QWidget *keyRow;
+	QToolButton *cancelSignIn, *keyToggle = nullptr;
+	QWidget *keyRow = nullptr, *signedOutContent = nullptr;
+	void fitKeyToggle();
 	QLineEdit *keyEdit;
 	QLabel *signInStatus;
 	QTimer *signInSpin;
@@ -301,22 +301,21 @@ private:
 	QToolButton *copyBroadcastButton, *broadcastAction;
 	QWidget *spokenBlock, *sendBlock, *audioBlock, *inputBlock;
 	ui::ReloadingCombo *audioTrackBox;
-	// Captions in OBS's stream: Off, or On in a language.
+	// Closed captions' Translate: the language they carry in OBS's stream.
 	ui::LanguageChip *streamLangBox;
-	// The languages on the viewer link: a row of its own under Closed
-	// captions. What a viewer link is, is said on hover.
+	// The viewer link's Translate: its languages. What a viewer link is, is
+	// said on hover.
 	ui::LanguageChip *linkBox;
-	// Under it, when anything goes on a link: which link viewers get, this
-	// stream's or a broadcast's (src/caption-plan.hpp LinkPick).
-	QWidget *linkShareRow = nullptr;
-	ui::ReloadingCombo *linkShareBox = nullptr;
-	void showLinkShare();
+	// Which link it is follows the BROADCAST panel: the chosen broadcast's,
+	// or with none this stream's own (src/caption-plan.hpp LinkPick).
 	void applyLinkPick(const LinkPick &pick, bool onLink);
 	QLabel *liveSummary;
-	// The main page's scrolling part, and the Last transcript panel's two
-	// buttons in it (resizeEvent).
+	// The main page's scrolling part, and the Last transcript panel's
+	// buttons in it, in the words their width has room for (fitTranscript).
 	QScrollArea *mainPage = nullptr;
+	QWidget *transcriptActions = nullptr;
 	QBoxLayout *transcriptButtons;
+	void fitTranscript();
 	qint64 lastDurationS = -1;
 	// The transcription that ended since OBS started, until ✕ or the next
 	// Start: what Last transcript is shown for, never one from before.
@@ -324,14 +323,8 @@ private:
 	QWidget *transcriptHead;
 	ui::ElidedLabel *broadcastLink;
 	// Pinned at the bottom: how it starts (by hand or with OBS), Start or
-	// where it is, and Stop. Under that row, in every state, what viewers
-	// get by each route that is on (src/viewers-get.hpp); the viewer link
-	// as showStreamLink last found it, with the languages chosen for it.
+	// where it is, and Stop; under that row, the dock's notes.
 	StartPanel *startPanel;
-	ViewersLine *viewersLine = nullptr;
-	bool viewerLink = false;
-	QStringList viewerLinkLanguages;
-	void showViewersGet();
 	QPushButton *openButton, *copyLinkButton, *youtubeButton;
 	QLabel *idleStatus;
 	MetadataPanel *metadataPanel = nullptr;
@@ -339,7 +332,7 @@ private:
 	QWidget *transcriptBlock;
 	QLabel *transcriptEyebrow;
 	// The card under Stop for while captions run: kept hidden, its facts
-	// shown by the start row, the line under it and the Viewer link row.
+	// shown by the start row and the OUTPUT panel's rows.
 	QWidget *liveCard;
 	QLabel *liveDot, *liveWord, *liveClock, *liveListeners, *liveStatus;
 	// Right of SPOKEN LANGUAGE while live on Auto detect: "Heard 🇫🇷 French
@@ -349,12 +342,10 @@ private:
 	QVariantAnimation *heardFlash;
 	HeardLanguages heard;
 	ui::Switch *captionsToggle;
-	QToolButton *popOutButton;
 	// Captions: in the video (a VocalStack Captions source in the program
 	// scene), the viewer's CC button, the preview overlay. The overlay is
 	// not drawn while the preview's scene shows the source (auto off).
-	QLabel *inVideoPill, *previewNote, *viewersVideo, *viewersCc, *ccNote;
-	QPushButton *addSceneButton;
+	QLabel *viewersVideo, *viewersCc, *ccNote;
 	void showCcNote();
 	// OBS has finished loading: its streaming service is there to be read
 	// (showCcNote names it).
@@ -370,7 +361,7 @@ private:
 	void openLinkPicker();
 	ui::LanguagePickerSetup linkPickerSetup() const;
 	QPointer<QDialog> linkPicker;
-	void saveCcChoice(const CcChoice &c);
+	void saveCcChoice(const CcChoice &c, bool forLink = false);
 	void openSpokenPicker();
 	ui::LanguagePickerSetup spokenPickerSetup() const;
 	QPointer<QDialog> spokenPicker;
@@ -379,11 +370,11 @@ private:
 	void showCcChoice();
 	void applyCcLanguages();
 	QString languageName(const QString &code) const;
-	// Under CC, when its languages go on a link: how viewers get them, as
-	// chosen under the Link row (src/stream-link.hpp): the broadcast's link
-	// when one is chosen, else the live transcription's, made at Start.
-	// With a broadcast's link: how many have it open (-1: not known), and
-	// whether its QR code (VocalStack Broadcast Link) is in the scene.
+	// Under the Viewer link row's Translate, the link once there is one
+	// (src/stream-link.hpp): the broadcast's when one is chosen, else the
+	// live transcription's, made at Start. With a broadcast's link: how
+	// many have it open (-1: not known), and whether its QR code
+	// (VocalStack Broadcast Link) is in the scene.
 	ui::StreamLinkOffer *linkOffer = nullptr;
 	int linkViewers = -1;
 	bool linkInProgram = false;
@@ -392,8 +383,6 @@ private:
 	// The link made for the transcription `linkFor`; being made; why not.
 	QString linkUrl, linkFor, linkError;
 	bool linkMaking = false;
-	// A link asked for from the note on letters CC drops.
-	bool offerAsked = false;
 	QString broadcastUrl() const;
 	void showStreamLink();
 	void makeStreamLink(const QString &transcriptionId);
@@ -403,23 +392,38 @@ private:
 	bool previewCaptionsShown() const { return settings.showCaptions && !captionsInPreview; }
 	void showPreviewToggle();
 	void showViewersSee();
-	// The CAPTIONS strip over Start (src/captions-strip.hpp). On video:
-	// whether the captions are on the video over the session (timed by
-	// onVideoClock), the item there with its eye off, and Add to scene
-	// finding no scene. The rows' names are one width: what Translate to
-	// asks, or Translate in a narrow dock.
-	QLabel *onVideoLabel = nullptr, *translateLabel = nullptr;
-	int stripNameWide = 0, stripNameNarrow = 0;
-	QList<QBoxLayout *> stripRows;
-	OnVideoView::Action onVideoAction = OnVideoView::Action::Add;
-	OnVideoWatch onVideoWatch;
-	QElapsedTimer onVideoClock;
-	bool captionsHiddenInProgram = false, addSceneFailed = false;
+	// The rows of OUTPUT, the places captions go: each a switch and, under
+	// its name while it is on, what it is set to (a box that comes and goes
+	// with it). On video follows the program scene (the captions in it and
+	// showing; the item there with its eye off is shown again rather than
+	// a second added) and its switch puts them there or hides them. Closed
+	// captions' switch stands for a Default CC other than none; the
+	// language they had is kept in the settings while they are off. The
+	// viewer link's stands for this stream's link with languages chosen
+	// for it (or a chosen broadcast's, which is there while the broadcast
+	// is chosen). No row's switch is changed by another row.
+	ui::Switch *onVideoSwitch = nullptr, *ccSwitch = nullptr, *linkSwitch = nullptr;
+	QWidget *onVideoBox = nullptr, *ccBox = nullptr, *linkRowBox = nullptr;
+	ui::OptionsLine *onVideoOptions = nullptr;
+	QLabel *ccName = nullptr;
+	bool captionsHiddenInProgram = false;
 	void showOnVideo();
-	// Translate: the language chosen (the sources keep it, Add to scene
-	// uses it) apart from what VocalStack allows this transcription
+	void fitOnVideo();
+	void setOnVideo(bool on);
+	void setClosedCaptions(bool on);
+	void setViewerLink(bool on);
+	// The first Start of an install that never had the captions on the
+	// video puts them there (src/caption-plan.hpp).
+	void placeCaptionsAtFirstStart();
+	void markCaptionsPlaced();
+	// On video's Translate: the language chosen (the sources keep it, a
+	// source added takes it) apart from what VocalStack allows this transcription
 	// (settings.captionLanguage, which the session clears on a refusal).
 	ui::LanguageChip *translateBox = nullptr;
+	// The same choice under My preview, shown while that row is on and On
+	// video (whose chip it is otherwise) is off.
+	ui::LanguageChip *previewTranslateBox = nullptr;
+	QWidget *previewOptions = nullptr;
 	TranslateState translate;
 	QString translateDescription;
 	void applyTranslate(TranslateEvent ev, const QString &lang = QString());
@@ -497,6 +501,8 @@ private:
 	QToolButton *changeTrackButton;
 	ui::Disclosure *moreCaptionsButton;
 	QWidget *moreCaptions;
+	QVBoxLayout *moreBody = nullptr;
+	void fitMoreCaptions();
 	QHash<QString, QString> languageFlags; // by code, from /v1/languages
 	QWidget *trackRowWidget;
 	bool trackOpen = false;
@@ -509,15 +515,11 @@ private:
 	void readTrack();
 	void showMeter();
 
-	// Show sample caption: a sample line in every VocalStack Captions
-	// source and on the preview, for a minute, to place the box for free.
-	// Beside it in the CAPTIONS heading, Style…: OBS's Properties for the
-	// source in the scene.
-	QWidget *stripHead = nullptr;
+	// Sample: a sample line in every VocalStack Captions source and on the
+	// preview, for a minute, to place the box for free. Beside it on the
+	// On video row, Style: OBS's Properties for the source in the scene.
 	QToolButton *styleButton = nullptr;
-	void fitStrip();
 	QToolButton *sampleButton = nullptr;
-	ui::ElidedLabel *sampleNote;
 	bool sampleOn = false;
 	QTimer *sampleTimer;
 	void setSample(bool on);
@@ -562,7 +564,7 @@ private:
 	QLineEdit *nameEdit;
 	ui::Segmented *speakersSwitch;
 	ui::Switch *lockBox, *autoUpdateBox;
-	QPushButton *checkUpdatesButton;
+	ui::FitButton *checkUpdatesButton;
 	QLabel *checkUpdatesResult, *settingsAccount, *settingsLiveNote;
 	QPushButton *signOutButton;
 	// The plan (settings.plan) from /v1/billing, when this sign-in may read

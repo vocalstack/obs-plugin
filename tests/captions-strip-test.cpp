@@ -177,71 +177,18 @@ static void ccFollow()
 static void onVideo()
 {
 	using A = OnVideoView::Action;
-	using N = OnVideoView::Note;
 	OnVideoIn in;
-	OnVideoView v = on_video_view(in);
-	check("idle, missing: Add, no warning", v.action == A::Add && !v.warn && v.note == N::None);
+	check("no captions in the scene: Add", on_video_view(in).action == A::Add);
 	in.inProgram = true;
-	in.running = true;
-	v = on_video_view(in);
-	check("live, in scene: In scene", v.action == A::InScene && !v.warn && v.note == N::None);
-	in = OnVideoIn{};
-	in.running = true;
-	in.missingWarn = true;
-	v = on_video_view(in);
-	check("live, missing past the grace: not on your video yet", v.warn && v.note == N::NotOnVideo);
-	in.wasOnVideo = true;
-	v = on_video_view(in);
-	check("on the video before: not on this scene", v.warn && v.note == N::NotOnScene);
-	in.running = false;
-	v = on_video_view(in);
-	check("idle again: no warning", !v.warn && v.note == N::None);
+	check("in the scene, showing: In scene", on_video_view(in).action == A::InScene);
 	in = OnVideoIn{};
 	in.hiddenInProgram = true;
 	in.studio = true;
-	v = on_video_view(in);
-	check("hidden: Show, before studio mode's Add to Program", v.action == A::Show);
+	check("hidden: Show, before studio mode's Add to Program", on_video_view(in).action == A::Show);
 	in.hiddenInProgram = false;
-	v = on_video_view(in);
-	check("studio mode: Add to Program", v.action == A::AddToProgram);
-	in.addFailed = true;
-	in.running = true;
-	in.missingWarn = true;
-	v = on_video_view(in);
-	check("no scene: its note before the warning's", v.warn && v.note == N::NoScene);
+	check("studio mode: Add to Program", on_video_view(in).action == A::AddToProgram);
 	in.inProgram = true;
-	v = on_video_view(in);
-	check("in scene after all: no note", v.note == N::None && v.action == A::InScene);
-
-	// The grace, in real time.
-	OnVideoWatch w;
-	w.update(true, false, 1000);
-	check("Start, missing: no warning at once", !w.warn(1000));
-	check("  2.9 s: none yet", !w.warn(3900));
-	check("  3 s: warning", w.warn(4000));
-	w = OnVideoWatch{};
-	w.update(true, false, 1000);
-	w.caption(false);
-	check("the session's first caption, nowhere to show: warning at once", w.warn(1100));
-	w.update(true, true, 2000);
-	check("on the video: no warning", !w.warn(2000) && w.wasOnVideo);
-	w.update(true, false, 5000);
-	check("a scene without them: grace again", !w.warn(5000) && !w.warn(7900));
-	w.caption(false);
-	check("  a later caption doesn't skip it", !w.warn(7900));
-	check("  3 s on: warning", w.warn(8000));
-	w.update(true, false, 9000);
-	check("  still missing: since the scene change", w.warn(9000));
-	w = OnVideoWatch{};
-	w.update(true, true, 0);
-	w.caption(true);
-	w.update(true, false, 100);
-	w.caption(false);
-	check("first caption on the video, then a scene without: grace", !w.warn(200));
-	w.update(false, false, 10000);
-	check("Stop: nothing, and forgotten", !w.warn(10000) && !w.wasOnVideo && !w.captionYet);
-	w.caption(false);
-	check("idle captions: nothing", !w.captionYet);
+	check("studio mode, showing: In scene", on_video_view(in).action == A::InScene);
 }
 
 int main()

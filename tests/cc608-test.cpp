@@ -108,6 +108,23 @@ int main()
 	check("empty text drops nothing", cc608_dropped_share(QString()) == 0.0);
 	check("spaces are not counted", cc608_dropped_share(QStringLiteral("   ")) == 0.0);
 	check("half dropped", cc608_dropped_share(QString::fromUtf8("ab日本")) == 0.5);
+	// What CC would show of a caption in a script it has no letters for is
+	// not a caption: it is not sent.
+	check("Russian is unreadable", cc608_unreadable(QString::fromUtf8("Около 5 градусов ниже нуля.")));
+	check("Japanese is unreadable", cc608_unreadable(QString::fromUtf8("今日は 9:15 に出発します。")));
+	check("English is readable", !cc608_unreadable(QStringLiteral("The ferry leaves at 9:15.")));
+	check("Polish with a few dropped letters is readable",
+	      !cc608_unreadable(QString::fromUtf8("Prom odpływa o dziewiątej piętnaście, proszę się nie spóźnić.")));
+	check("half dropped is still sent", !cc608_unreadable(QString::fromUtf8("ab日本")));
+	check("a blank is readable", !cc608_unreadable(QStringLiteral(" ")));
+	check("mostly another script is unreadable", cc608_unreadable(QString::fromUtf8("Привет, John")));
+	// Figures do not make a caption readable: its letters decide.
+	check("Russian with many figures is unreadable",
+	      cc608_unreadable(QString::fromUtf8("Счёт 3:2, 45 минута, 2024 год, 100%")));
+	check("figures alone are readable", !cc608_unreadable(QStringLiteral("3:2, 45, 2024, 100%")));
+	check("English with figures is readable", !cc608_unreadable(QStringLiteral("The score is 3:2 after 45 minutes.")));
+	check("a few foreign letters among English are readable",
+	      !cc608_unreadable(QString::fromUtf8("He said привет and then left the room.")));
 
 	// The live check: most of the last few captions dropped.
 	CcDropWatch w;

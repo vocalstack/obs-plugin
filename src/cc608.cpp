@@ -36,6 +36,21 @@ double cc608_dropped_share(const QString &text)
 	return seen ? double(dropped) / seen : 0.0;
 }
 
+bool cc608_unreadable(const QString &text)
+{
+	// By its letters: figures and punctuation come through in any script,
+	// and alone they are what must not be sent ("3:2, 45, 2024").
+	int letters = 0, dropped = 0;
+	for (char32_t c : text.toUcs4()) {
+		if (!QChar::isLetter(c))
+			continue;
+		letters++;
+		if (!cc608_encodable(c))
+			dropped++;
+	}
+	return dropped * 2 > letters;
+}
+
 CcSupport cc_support(const QString &code)
 {
 	// Every letter of the alphabet in CC's sets (rare ones aside: French œ ÿ).

@@ -6,13 +6,15 @@
 
 #include <algorithm>
 
-// The CAPTIONS strip over Start: what its two rows say and do. Pure: no
-// widgets, no OBS (tests/captions-strip-test.cpp).
+// On video, the first row of the dock's OUTPUT panel, and its Translate:
+// what they say and do. Pure: no widgets, no OBS
+// (tests/captions-strip-test.cpp).
 
 // ------------------------------------------------------------- Translate
 
-// Translate: the language the VocalStack Captions sources show ("" as
-// spoken). With no source, the choice; sources that disagree are Mixed.
+// On video's Translate: the language the VocalStack Captions sources show
+// ("" as spoken). With no source, the choice; sources that disagree are
+// Mixed.
 struct TranslateShown {
 	QString lang;
 	bool mixed = false;
@@ -38,7 +40,7 @@ inline TranslateShown translate_shown(const QStringList &sources, const QString 
 }
 
 // One VocalStack Captions source's language, and whether anything set it
-// (Properties, Translate, Add to scene). One added from OBS's Add Source
+// (Properties, Translate, On video's switch). One added from OBS's Add Source
 // menu has never been set: it takes Translate's language. One the scene
 // collection brought (1.2.18's Add to scene saved none) shows as spoken,
 // and is set so: see TranslateEvent::Loaded.
@@ -48,7 +50,7 @@ struct CaptionsSourceLang {
 };
 
 // What Translate is set to, apart from what VocalStack allows: a refused
-// language stays the choice (the sources keep it, Add to scene uses it)
+// language stays the choice (the sources keep it, a source added takes it)
 // while this transcription shows as spoken.
 struct TranslateState {
 	QString choice;
@@ -208,78 +210,21 @@ inline bool cc_follows_translate(bool ccOff, const QString &ccDefault, const QSt
 
 // -------------------------------------------------------------- On video
 
-// Scene changes and the 1 s poll don't flash the warning: missing this
-// long first, except while the session's very first caption came with
-// nowhere to show.
-static constexpr qint64 ON_VIDEO_GRACE_MS = 3000;
-
-// Whether the captions are on the video, over a session: when they went
-// missing, whether they have been on, the first caption.
-struct OnVideoWatch {
-	bool running = false;
-	bool missing = false;
-	qint64 missingSince = 0;
-	// On the video at some point this session.
-	bool wasOnVideo = false;
-	bool captionYet = false;
-	// The session's first caption came while missing: no grace until
-	// they are on the video.
-	bool firstMissed = false;
-
-	void update(bool isRunning, bool inProgram, qint64 nowMs)
-	{
-		if (!isRunning) {
-			*this = OnVideoWatch{};
-			return;
-		}
-		running = true;
-		if (inProgram) {
-			missing = false;
-			firstMissed = false;
-			wasOnVideo = true;
-		} else if (!missing) {
-			missing = true;
-			missingSince = nowMs;
-		}
-	}
-	void caption(bool inProgram)
-	{
-		if (!running)
-			return;
-		if (!captionYet && !inProgram && missing)
-			firstMissed = true;
-		captionYet = true;
-	}
-	bool warn(qint64 nowMs) const
-	{
-		return running && missing && (firstMissed || nowMs - missingSince >= ON_VIDEO_GRACE_MS);
-	}
-};
-
-// On video: the row's control, whether its name turns warn, and the line
-// under the rows.
+// On video: what its switch does when it is off (`action`; InScene: it is
+// on). That captions run with none on the video, the switch being off says
+// by itself.
 struct OnVideoIn {
+	// Viewers see the captions: an item of them in the scene on the
+	// program output, its eye on.
 	bool inProgram = false;
-	// A captions item in the program scene, its eye (or a group's) off.
+	// A captions item in that scene, its eye (or a group's) off.
 	bool hiddenInProgram = false;
 	bool studio = false;
-	// Starting or Live.
-	bool running = false;
-	// OnVideoWatch::warn, and whether they were on the video this session.
-	bool missingWarn = false;
-	bool wasOnVideo = false;
-	// Add to scene found no scene.
-	bool addFailed = false;
 };
 
 struct OnVideoView {
 	enum class Action { InScene, Add, AddToProgram, Show };
-	// NotOnVideo: not on the video yet; NotOnScene: they were, and this
-	// scene has none.
-	enum class Note { None, NotOnVideo, NotOnScene, NoScene };
 	Action action = Action::Add;
-	bool warn = false;
-	Note note = Note::None;
 };
 
 inline OnVideoView on_video_view(const OnVideoIn &in)
@@ -287,10 +232,5 @@ inline OnVideoView on_video_view(const OnVideoIn &in)
 	OnVideoView v;
 	using A = OnVideoView::Action;
 	v.action = in.inProgram ? A::InScene : in.hiddenInProgram ? A::Show : in.studio ? A::AddToProgram : A::Add;
-	v.warn = in.running && !in.inProgram && in.missingWarn;
-	if (in.addFailed && !in.inProgram)
-		v.note = OnVideoView::Note::NoScene;
-	else if (v.warn)
-		v.note = in.wasOnVideo ? OnVideoView::Note::NotOnScene : OnVideoView::Note::NotOnVideo;
 	return v;
 }

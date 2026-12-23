@@ -15,9 +15,9 @@
 extern const char *const CC_OFF;
 
 // The CC button's and the link's choice: the Default CC (the one language the CC button
-// carries: a code, "" for As spoken, or CC_OFF for none) and the other
-// languages chosen, in the order chosen, for a link with every language.
-// The default is never among the extras.
+// carries: a code, "" for As spoken, or CC_OFF for none) and the viewer
+// link's languages, in the order chosen. The two are chosen apart, each in
+// its own row: a language may be closed captions' and on the link too.
 struct CcChoice {
 	QString ccDefault = QString::fromLatin1(CC_OFF);
 	QStringList extras;
@@ -31,11 +31,19 @@ struct CcChoice {
 	bool operator!=(const CcChoice &o) const { return !(*this == o); }
 };
 
-// The choice as saved: CC on or off, the default, and the languages,
-// default first (as earlier versions read them: they send the first CC
-// can show).
+// The choice as earlier versions saved it, and still read it: CC on or
+// off, the default, and the languages, default first, each once (they send
+// the first CC can show). Read back, the link's languages are those but
+// the default; a file that keeps the link's own list has them from it
+// (src/settings.cpp).
 CcChoice cc_choice(bool on, const QString &ccDefault, const QStringList &languages);
 QStringList cc_languages(const CcChoice &c);
+// The link's languages for settings from before they were kept apart:
+// those of `legacy` (cc_choice); and, where this stream's link was being
+// made (`playerLink`) only because closed captions As spoken could not
+// show the language spoken, that language, now chosen for the link like
+// any other, so the link those versions made is still made.
+QStringList legacy_link_languages(const CcChoice &legacy, bool playerLink, const QString &spoken);
 
 // Settings from before the Default CC was kept: the first chosen language
 // CC can show, as those versions sent; CC_OFF when off or none can.
@@ -46,37 +54,57 @@ QString legacy_cc_default(bool on, const QStringList &chosen, const QString &spo
 // language when CC can show it, some letters dropped or not.
 bool cc_can_default(const QString &code);
 
-// The CC button's language picked: CC and the link are chosen apart, so
-// the one it replaces isn't put on the link, unless the two swap (the new
-// one was on the link). Refused, unchanged, when CC can't show it.
-CcChoice cc_pick(const CcChoice &c, const QString &code);
 // The CC button's picker: `code` (a language, As spoken or CC_OFF) for
-// the CC button, the link's languages left as they are, but for the one
-// now on CC (never both). Refused, unchanged, when CC can't show it.
+// the CC button. The link's languages stay exactly as they are, that one
+// among them too: one row never changes another. Refused, unchanged, when
+// CC can't show it.
 CcChoice cc_set(const CcChoice &c, const QString &code);
 // The link's picker: the link's languages are `codes`, in that order. The
-// CC button is left as it is; its language, Off and a code twice are left
-// out, and As spoken only stays when it was on the link already.
+// CC button is left as it is. Off and a code twice are left out, and As
+// spoken only stays when it was on the link already.
 CcChoice link_set(const CcChoice &c, const QStringList &codes);
 
 struct CaptionPlan {
 	// Whether CC is sent, and in which language (the default).
 	bool cc = false;
 	QString ccLanguage;
-	// The other languages, for a link; and whether CC carries a language
-	// and more are chosen.
+	// The viewer link's languages; and whether CC carries a language and
+	// the link has some too.
 	QStringList extras;
 	bool several = false;
-	// The default can't go to CC, or more languages are chosen: a link
-	// shows them all.
-	bool offerPlayer = false;
-	// The chosen languages, As spoken resolved to the spoken one where it
-	// is set, that CC can't show at all; and the default's, when CC drops
-	// some of its letters.
+	// The default's language (As spoken resolved to the spoken one where
+	// it is set) when CC can't show it at all, or drops some of its
+	// letters.
 	QStringList cantShow, dropsLetters;
 };
 
 CaptionPlan plan_captions(const CcChoice &choice, const QString &spoken);
+
+// On Auto detect (no spoken language `set`) with closed captions As spoken,
+// the language `heard` while captions run may be one they can't show at
+// all: its code then, for the note under Closed captions to name; empty
+// otherwise. The note alone goes by it. What is sent stays as chosen (the
+// plan goes by the language set): the sender leaves out each caption it
+// can't show by itself, and the next one it can show goes out at once.
+QString cc_heard_cant_show(const CcChoice &choice, const QString &set, const QString &heard, bool running);
+
+// The first Start of a new install puts the captions on the video, as On
+// video's switch does: a new install has My preview on and everything else
+// off, so its first captions would show to the streamer alone, with
+// nothing in the stream. Only while this install has never had them there
+// (`placed`: put there by the switch or by this rule, or found in the
+// scene collection; a settings file from before the rule counts as
+// placed), the scene collection has no VocalStack Captions source, and
+// nothing else is set to carry them: closed captions off, no viewer link,
+// no broadcast.
+struct FirstStart {
+	bool placed = false;
+	bool sourceExists = false;
+	bool closedCaptions = false;
+	bool viewerLink = false;
+	bool broadcast = false;
+};
+bool place_captions_at_first_start(const FirstStart &first);
 
 // Where OBS streams to, as far as closed captions care: YouTube shows them
 // only once its own stream setting is changed, Twitch needs nothing.
@@ -105,17 +133,11 @@ CcNote cc_note(const CcChoice &choice, const CaptionPlan &plan, bool dropping, b
 // NotStreaming), so the line is as high then as while it streams.
 CcNote cc_how(StreamService service);
 
-// Which link the offer shares. A broadcast's link stays the same from
-// stream to stream, so it is offered whenever one is chosen; else the
-// transcription's share link, new each stream: the video player when Send
-// is Audio + video, the transcript page (captions to read) when audio only.
-enum class StreamLink { Broadcast, Video, Transcript };
-StreamLink stream_link_kind(bool broadcastChosen, bool sendVideo);
-
 // How viewers get the languages on a link: this stream's own link (the
 // player, or captions to read with audio only), made when transcribing
 // starts and new each stream; or a broadcast's, the same every stream.
-// Chosen under the Link row.
+// Which one follows the BROADCAST panel: its chosen broadcast's, or with
+// none this stream's own.
 struct LinkPick {
 	enum Kind { StreamLink, Broadcast };
 	Kind kind = StreamLink;
@@ -144,9 +166,13 @@ LinkPick link_pick_from(const LinkSettings &s);
 // chosen, and no stream link of its own.
 LinkSettings apply_link_pick(const LinkSettings &now, bool onLink, const LinkPick &pick);
 
-// What the dock says under the CC button: nothing (nothing goes on a
-// link), the link not chosen yet (settings from before it was asked),
-// this stream's link, or the broadcast's.
+// The Viewer link row as things stand: nothing (no language chosen for a
+// link: `onLink` false), languages chosen and this stream's link not asked
+// for (the row's switch off), this stream's link, or the broadcast's.
+// `onLink` is whether languages are chosen for the link, and nothing else:
+// not closed captions' language, nor the one spoken or heard. So the row's
+// switch changes only when the person flicks it, picks its languages, or
+// chooses a broadcast.
 enum class LinkState { Nothing, Unchosen, StreamLink, Broadcast };
 LinkState link_state(bool onLink, const LinkSettings &s);
 

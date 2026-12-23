@@ -18,11 +18,12 @@ Read more about the [VocalStack live transcription plugin for OBS Studio](https:
   recording (**Start with stream or recording**, on by default). OBS lists three hotkeys under Settings →
   Hotkeys: *VocalStack: Start captions*, *VocalStack: Stop captions* and *VocalStack: Start/Stop captions*.
   Each session asks for the longest length your plan allows.
-- **What viewers get**: a line under Start says which of the three ways are on, such as *Viewers will get:
-  on video · closed captions (English) · viewer link (3 languages)*, and *Viewers get: …* once captions
-  run. With none on it says *Viewers get no captions yet.* and offers a link for each way. While captions
-  run, **Transcript ↗** on the same line opens the live transcript in a dock of its own, *VocalStack
-  Transcript*, which you can float and move to another monitor.
+- **Output**: the dock's Output panel lists the places captions go, one row each with a switch: **On
+  video**, **Closed captions**, **Viewer link** and **My preview**. A row that is on shows **Translate**
+  under its name: *Off* sends the captions as spoken, or pick a language (several for the viewer link).
+  Each row is set by itself: turning one on or off, or changing its language, never changes another.
+- **Live transcript**: the running transcript in large type, in a dock of its own, *VocalStack Transcript*
+  (OBS's Docks menu). **Pop out ↗** floats it, to move to another monitor.
 - **Credit**: before you start, the dock says when your workspace's credit covers less than a full session
   (*Your credit covers about 1 h 20 min of captions.*) or is not enough to start. While captions run it
   warns ten minutes before they would stop for it (*Captions stop in about 9 min*) and again in the last
@@ -38,24 +39,36 @@ Read more about the [VocalStack live transcription plugin for OBS Studio](https:
   recording, the replay buffer, the virtual camera or captions are running). Turn that off under
   Settings → Updates and an **Update now** button appears instead. A version a minor behind is marked
   old; one a major behind no longer starts.
-- **On video** (the dock's Captions strip): **Add to scene** puts the *VocalStack Captions* source in your
-  scene, so captions are drawn into your picture, in the stream and in recordings (open captions). A new
-  source is sized to your canvas: two thirds of its width (nine tenths on a square or upright canvas),
-  with letters to match, at the bottom centre. **Style…** opens its font, colours, width and lines.
-  **Translate to** sets their language; a session has at most ten languages, and captions fall back to
-  the spoken language when VocalStack refuses a translation.
-- **Closed captions (CC)** (the dock's Output panel, off by default): CEA-608 closed captions in OBS's own
-  stream, spoken or translated, which viewers turn on with the CC button of their player. On YouTube, set
-  Closed captions to Embedded 608/708 in the stream settings. The stream only, not recordings; CEA-608
-  only carries Latin letters, so languages in other scripts can't be chosen, and the dock says when
-  letters are dropped.
-- **Viewer link** (the dock's Output panel): a page viewers open from a link or QR code, on any phone or
-  browser, where each picks one of up to ten languages. A broadcast's link stays the same every stream;
-  without a broadcast, each stream gets a link of its own. For a broadcast's link the dock shows how many
-  have it open while captions run (*12 on the link now*), and **Add QR code to scene** puts its QR code
-  in your scene (**Add QR code to Program** in Studio mode, where it shows at once).
+- **On video**: turning it on puts the *VocalStack Captions* source in your scene (in Studio mode, on the
+  Program scene), so captions are drawn into your picture, in the stream and in recordings (open
+  captions). A new source is sized to your canvas: two thirds of its width (nine tenths on a square or
+  upright canvas), with letters to match, at the bottom centre. Turning it off hides the source in that
+  scene and keeps its place and its look; turning it on again shows what it hid. The switch follows what
+  viewers see, so it also shows what you add, hide or remove in OBS itself (in Studio mode with Duplicate
+  scene, by the scene on air). **Style** opens its font, colours, width and lines; **Sample** shows a
+  sample caption for a minute, to place the box. A session has at most ten languages, and captions fall
+  back to the spoken language when VocalStack refuses a translation.
+- **The first Start of a new install** turns On video on by itself once captions run, so the first
+  captions are in the stream and not only over your own preview. It happens once, and only when closed
+  captions are off and no viewer link or broadcast is chosen; the plugin never adds the source again
+  after you remove it.
+- **Closed captions (CC)** (off by default): CEA-608 closed captions in OBS's own stream, spoken or
+  translated into one language, which viewers turn on with the CC button of their player. On YouTube,
+  set Closed captions to Embedded 608/708 in the stream settings. The stream only, not recordings;
+  CEA-608 only carries Latin letters, so languages in other scripts can't be chosen, and the dock says
+  when closed captions can't show the language spoken or drop some of its letters. With Auto detect, a
+  caption in a language they can't show is left out and the next one they can show goes out as usual.
+  Turned off and on again, they carry the language they had.
+- **Viewer link**: a page viewers open from a link or QR code, on any phone or browser, where each picks
+  one of up to ten languages. Turning it on asks for its languages; a language can be closed captions'
+  and on the link too. Which link it is follows the Broadcast panel: a chosen broadcast's link, the same
+  every stream, or with *No broadcast* a link of its own for each stream, made when captions start. The
+  row shows the link (**Copy**, **Open ↗**) once there is one. For a broadcast's link the dock shows how
+  many have it open while captions run (*12 on the link now*), and **Add QR code to scene** puts its QR
+  code in your scene (**Add QR code to Program** in Studio mode, where it shows at once).
 - **My preview**: captions over OBS's preview, for you alone. They follow corrections made in the
-  dashboard and are never in the stream or recordings.
+  dashboard and are never in the stream or recordings. While On video is off, **Translate** is under
+  this row.
 - **Audio track** (the dock's Input panel, under Audio → Change): send one of OBS's six audio tracks, such
   as a microphone-only track, so game audio and music stay out of the transcript.
 - **Scene sources**: *VocalStack Captions* (live captions in any language, styled as you like, with speaker
@@ -100,7 +113,7 @@ cp -R build_macos/RelWithDebInfo/vocalstack-obs.plugin \
 `VOCALSTACK_API` and `VOCALSTACK_APP` point the plugin at another VocalStack environment.
 
 `tests/run.sh` (macOS, with OBS Studio in `/Applications`) builds and runs the tests that need only libobs
-and QtCore, against OBS's own libraries: the scene check behind the dock's Captions strip, the captions
+and QtCore, against OBS's own libraries: the scene check behind On video's switch, the captions
 source's settings, the dock's settings and the logic behind its rows.
 
 ## Releasing

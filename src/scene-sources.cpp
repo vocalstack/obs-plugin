@@ -29,8 +29,10 @@
 #include <atomic>
 #include <cmath>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <vector>
 
 // ---------------------------------------------------------------- the hub
@@ -990,34 +992,13 @@ void register_scene_sources()
 static const char *CAPTIONS_ID = "vocalstack_captions";
 static const char *LINK_ID = "vocalstack_broadcast_link";
 
-bool captions_in_program_scene()
-{
-	OBSSourceAutoRelease scene = obs_frontend_get_current_scene();
-	return scene && scene_shows_captions(scene);
-}
-
-bool captions_in_preview_scene()
-{
-	if (obs_frontend_preview_program_mode_active()) {
-		OBSSourceAutoRelease preview = obs_frontend_get_current_preview_scene();
-		if (preview)
-			return scene_shows_captions(preview);
-	}
-	return captions_in_program_scene();
-}
-
-bool captions_hidden_in_program_scene()
-{
-	OBSSourceAutoRelease scene = obs_frontend_get_current_scene();
-	return scene && !scene_shows_captions(scene) && scene_holds_captions(scene);
-}
-
 // Studio mode with "Duplicate scene" on (OBS's default): the program
 // output shows a private copy of the program scene, made at each
 // transition, and obs_frontend_get_current_scene gives the original. An
 // item added to (or shown in) the original reaches the output only at the
-// next transition, so the copy gets the same change. Null when there is
-// no copy (studio mode off, duplication off), or while a transition runs.
+// next transition, so the copy gets the same change, and what viewers see
+// is read from the copy. Null when there is no copy (studio mode off,
+// duplication off), or while a transition runs.
 static obs_source_t *program_output_copy(obs_source_t *programScene)
 {
 	if (!programScene || !obs_frontend_preview_program_mode_active())
@@ -1037,15 +1018,97 @@ static obs_source_t *program_output_copy(obs_source_t *programScene)
 	return obs_source_get_ref(active);
 }
 
-bool show_captions_in_program_scene()
+// The scene viewers see (a reference the caller releases): the copy on the
+// program output where there is one, else the program scene. Null with no
+// scene.
+static obs_source_t *on_air_scene()
 {
 	OBSSourceAutoRelease scene = obs_frontend_get_current_scene();
-	if (!scene || !show_captions_in_scene(scene))
+	if (!scene)
+		return nullptr;
+	if (obs_source_t *copy = program_output_copy(scene))
+		return copy;
+	return obs_source_get_ref(scene);
+}
+
+bool captions_in_program_scene()
+{
+	OBSSourceAutoRelease scene = on_air_scene();
+	return scene && scene_shows_captions(scene);
+}
+
+bool captions_in_preview_scene()
+{
+	if (obs_frontend_preview_program_mode_active()) {
+		OBSSourceAutoRelease preview = obs_frontend_get_current_preview_scene();
+		if (preview)
+			return scene_shows_captions(preview);
+	}
+	return captions_in_program_scene();
+}
+
+bool captions_hidden_in_program_scene()
+{
+	OBSSourceAutoRelease scene = on_air_scene();
+	return scene && !scene_shows_captions(scene) && scene_holds_captions(scene);
+}
+
+// The caption items On video's switch hid, by the scene it hid them in (its
+// source's UUID): turned on again, it shows those, not one the person had
+// hidden themselves. Kept until then, or until another scene collection.
+static std::map<std::string, std::vector<SceneItemRef>> hiddenBySwitch;
+
+static std::string scene_key(obs_source_t *scene)
+{
+	const char *uuid = scene ? obs_source_get_uuid(scene) : nullptr;
+	return uuid ? uuid : "";
+}
+
+static bool hide_and_remember(obs_source_t *scene)
+{
+	std::vector<SceneItemRef> hidden;
+	if (!hide_captions_in_scene(scene, &hidden))
 		return false;
-	OBSSourceAutoRelease copy = program_output_copy(scene);
-	if (copy)
-		show_captions_in_scene(copy);
+	const std::string key = scene_key(scene);
+	if (!key.empty() && !hidden.empty()) {
+		// A copy on the program output is a new scene at each transition:
+		// what was kept for the earlier ones is of no use.
+		if (hiddenBySwitch.size() > 32)
+			hiddenBySwitch.clear();
+		hiddenBySwitch[key] = hidden;
+	}
 	return true;
+}
+
+// The captions `scene` holds shown again where they are: the items the
+// switch hid, where any is still there; else the first one the scene has.
+// False when it holds none.
+static bool show_held_captions(obs_source_t *scene)
+{
+	const auto kept = hiddenBySwitch.find(scene_key(scene));
+	if (kept != hiddenBySwitch.end()) {
+		const std::vector<SceneItemRef> items = kept->second;
+		hiddenBySwitch.erase(kept);
+		if (show_caption_items_in_scene(scene, items) > 0)
+			return true;
+	}
+	return show_captions_in_scene(scene);
+}
+
+void forget_hidden_captions()
+{
+	hiddenBySwitch.clear();
+}
+
+bool hide_captions_in_program_scene()
+{
+	OBSSourceAutoRelease scene = obs_frontend_get_current_scene();
+	if (!scene)
+		return false;
+	// The copy on the program output first: found by the scene's name.
+	OBSSourceAutoRelease copy = program_output_copy(scene);
+	const bool onAir = copy && hide_and_remember(copy);
+	return hide_and_remember(scene) || onAir;
 }
 
 // Each VocalStack Captions source in the collection.
@@ -1059,6 +1122,13 @@ static void each_captions_source(const std::function<void(obs_source_t *)> &f)
 			return true;
 		},
 		const_cast<std::function<void(obs_source_t *)> *>(&f));
+}
+
+bool captions_source_exists()
+{
+	bool any = false;
+	each_captions_source([&any](obs_source_t *) { any = true; });
+	return any;
 }
 
 QList<CaptionsSourceLang> captions_languages()
@@ -1123,8 +1193,9 @@ static bool put_in_scene(obs_scene_t *scene, obs_source_t *source, Place where)
 {
 	struct Find {
 		obs_source_t *source;
-		obs_sceneitem_t *item = nullptr;
-	} find{source};
+		// Held: it is used once the scene is no longer being walked.
+		OBSSceneItem item;
+	} find{source, nullptr};
 	obs_scene_enum_items(
 		scene,
 		[](obs_scene_t *, obs_sceneitem_t *it, void *param) {
@@ -1188,6 +1259,19 @@ bool add_captions_to_scene(const QString &lang)
 	obs_scene_t *scene = obs_scene_from_source(sceneSource);
 	if (!scene)
 		return false;
+	OBSSourceAutoRelease copy = program_output_copy(sceneSource);
+	// In the scene already, as it is now (hidden, in a group or a nested
+	// scene too): shown where it is, never a second on top.
+	if (show_held_captions(sceneSource)) {
+		// The copy on the program output: the same; one made before the
+		// captions were in the scene gets them now.
+		if (copy && !show_held_captions(copy)) {
+			OBSSourceAutoRelease held = captions_source_in_scene(sceneSource);
+			if (obs_scene_t *copyScene = obs_scene_from_source(copy); copyScene && held)
+				put_in_scene(copyScene, held, captions_position);
+		}
+		return true;
+	}
 	// The collection's own, if it has one: the same captions, not a second.
 	obs_source_t *found = collection_source(CAPTIONS_ID);
 	if (!found) {
@@ -1212,8 +1296,7 @@ bool add_captions_to_scene(const QString &lang)
 	if (!source || !put_in_scene(scene, source, captions_position))
 		return false;
 	// Studio mode: on the program output now, not at the next transition.
-	OBSSourceAutoRelease copy = program_output_copy(sceneSource);
-	if (obs_scene_t *copyScene = obs_scene_from_source(copy))
+	if (obs_scene_t *copyScene = obs_scene_from_source(copy); copyScene && !show_held_captions(copy))
 		put_in_scene(copyScene, source, captions_position);
 	return true;
 }
@@ -1221,14 +1304,10 @@ bool add_captions_to_scene(const QString &lang)
 bool open_captions_properties()
 {
 	// Held while its window opens: a reference taken as the scene was
-	// walked, not after.
-	OBSSourceAutoRelease scene = obs_frontend_get_current_scene();
+	// walked, not after. The scene viewers see has it (the link to here
+	// shows only then).
+	OBSSourceAutoRelease scene = on_air_scene();
 	OBSSourceAutoRelease source = scene ? captions_source_in_scene(scene) : nullptr;
-	if (!source && obs_frontend_preview_program_mode_active()) {
-		// Studio mode: the scene being prepared may be the one that has it.
-		OBSSourceAutoRelease preview = obs_frontend_get_current_preview_scene();
-		source = preview ? captions_source_in_scene(preview) : nullptr;
-	}
 	if (!source)
 		return false;
 	obs_frontend_open_source_properties(source);
@@ -1237,7 +1316,7 @@ bool open_captions_properties()
 
 bool link_in_program_scene()
 {
-	OBSSourceAutoRelease scene = obs_frontend_get_current_scene();
+	OBSSourceAutoRelease scene = on_air_scene();
 	return scene && scene_shows_link(scene);
 }
 

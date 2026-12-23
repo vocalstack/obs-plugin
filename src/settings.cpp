@@ -44,8 +44,12 @@ Settings Settings::load()
 {
 	Settings s;
 	OBSDataAutoRelease d = obs_data_create_from_json_file_safe(path().toUtf8().constData(), "bak");
-	if (!d)
+	if (!d) {
+		// No file: a new install. One that is there and can't be read
+		// (nor its backup) is still an install already in use.
+		s.captionsPlaced = QFile::exists(path()) || QFile::exists(path() + QStringLiteral(".bak"));
 		return s;
+	}
 	obs_data_set_default_bool(d, "followObs", true);
 	obs_data_set_default_bool(d, "showCaptions", true);
 	obs_data_set_default_bool(d, "autoUpdate", true);
@@ -96,13 +100,30 @@ Settings Settings::load()
 	s.streamCaptionDefault = obs_data_has_user_value(d, "streamCaptionDefault")
 					 ? str(d, "streamCaptionDefault")
 					 : legacy_cc_default(s.streamCaptions, s.streamCaptionLanguages, s.spokenLanguage);
+	s.streamCaptionWas = str(d, "streamCaptionWas");
 	s.playerLink = obs_data_get_bool(d, "playerLink");
+	if (obs_data_has_user_value(d, "linkLanguages")) {
+		OBSDataArrayAutoRelease langs = obs_data_get_array(d, "linkLanguages");
+		for (size_t i = 0, n = obs_data_array_count(langs); i < n; i++) {
+			OBSDataAutoRelease item = obs_data_array_item(langs, i);
+			const QString code = str(item, "code");
+			if (!s.linkLanguages.contains(code))
+				s.linkLanguages << code;
+		}
+	} else {
+		// From before the link's languages were kept apart.
+		s.linkLanguages = legacy_link_languages(
+			cc_choice(s.streamCaptions, s.streamCaptionDefault, s.streamCaptionLanguages), s.playerLink,
+			s.spokenLanguage);
+	}
 	s.subtitles = str(d, "subtitles");
 	s.subtitleLanguage = str(d, "subtitleLanguage");
 	s.followObs = obs_data_get_bool(d, "followObs");
 	s.autoUpdate = obs_data_get_bool(d, "autoUpdate");
 	s.showCaptions = obs_data_get_bool(d, "showCaptions");
 	s.dockShown = obs_data_get_bool(d, "dockShown");
+	// A file from before it was kept: an install already in use.
+	s.captionsPlaced = !obs_data_has_user_value(d, "captionsPlaced") || obs_data_get_bool(d, "captionsPlaced");
 	s.captionBackground = str(d, "captionBackground");
 	s.cutLine1 = str(d, "cutLine1");
 	s.cutLine2 = str(d, "cutLine2");
@@ -173,6 +194,17 @@ void Settings::save() const
 		}
 		obs_data_set_array(d, "streamCaptionLanguages", langs);
 	}
+	set("streamCaptionWas", streamCaptionWas);
+	{
+		// Set even when empty: a file without it is from before.
+		OBSDataArrayAutoRelease langs = obs_data_array_create();
+		for (const QString &code : linkLanguages) {
+			OBSDataAutoRelease item = obs_data_create();
+			obs_data_set_string(item, "code", code.toUtf8().constData());
+			obs_data_array_push_back(langs, item);
+		}
+		obs_data_set_array(d, "linkLanguages", langs);
+	}
 	obs_data_set_bool(d, "playerLink", playerLink);
 	set("subtitles", subtitles);
 	set("subtitleLanguage", subtitleLanguage);
@@ -180,6 +212,7 @@ void Settings::save() const
 	obs_data_set_bool(d, "autoUpdate", autoUpdate);
 	obs_data_set_bool(d, "showCaptions", showCaptions);
 	obs_data_set_bool(d, "dockShown", dockShown);
+	obs_data_set_bool(d, "captionsPlaced", captionsPlaced);
 	set("captionBackground", captionBackground);
 	set("cutLine1", cutLine1);
 	set("cutLine2", cutLine2);
@@ -207,11 +240,14 @@ Settings Settings::signedOut() const
 	s.streamCaptionLanguage = streamCaptionLanguage;
 	s.streamCaptionLanguages = streamCaptionLanguages;
 	s.streamCaptionDefault = streamCaptionDefault;
+	s.streamCaptionWas = streamCaptionWas;
+	s.linkLanguages = linkLanguages;
 	s.playerLink = playerLink;
 	s.subtitles = subtitles;
 	s.subtitleLanguage = subtitleLanguage;
 	s.captionBackground = captionBackground;
 	s.showCaptions = showCaptions;
+	s.captionsPlaced = captionsPlaced;
 	s.metadataOpen = metadataOpen;
 	for (const SavedWorkspace &w : saved_list(*this))
 		if (w.workspace.id != workspace.id)

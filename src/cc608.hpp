@@ -13,6 +13,11 @@ bool cc608_encodable(char32_t c);
 // 0 to 1; 0 for an empty one.
 double cc608_dropped_share(const QString &text);
 
+// Whether CC would drop most of a caption's letters (more than half): what
+// is left of it, stray figures and punctuation, is not a caption, so it is
+// not sent. A caption with no letters at all is readable.
+bool cc608_unreadable(const QString &text);
+
 // How well a language (a code such as "pl" or "pt-BR") comes through CC:
 // fully; with some letters dropped; or not at all (a script CC has no
 // letters for). A code not in the table may drop letters.
