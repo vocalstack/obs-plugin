@@ -13,6 +13,13 @@ would have left it, and does what somebody at the dock does:
   new-install        an install that never had the captions on the video, a
                      scene without them: the first Start puts them there by
                      itself, and the caption shows on the video and in the stream
+  stream-first       a new install whose first use is going live: OBS's stream
+                     starts no captions and nothing is added to the scene; the
+                     first Start by hand puts the captions on the video; from
+                     then on captions stop and start with the stream
+  starts-with-stream an install in use, set to start with OBS, that never had
+                     the captions on the video: the stream starts the captions
+                     and nothing is put into the picture going out
   existing-install   an install from before that rule, the same scene: Start
                      adds nothing
   russian            Auto detect with closed captions as spoken: Russian is
@@ -583,18 +590,20 @@ class Stage:
 
     # -- captions
 
-    def start_captions(self, feeds):
-        """Start, as the dock's button and its hotkey do. `feeds`: how many
-        caption feeds must open in each language ("" as spoken)."""
+    def start_captions(self, feeds, by_hand=True):
+        """Start, as the dock's button and its hotkey do (`by_hand` False:
+        nothing is pressed, OBS's stream is to have started them). `feeds`:
+        how many caption feeds must open in each language ("" as spoken)."""
         report, fake = self.report, self.fake
-        self.obs.call("TriggerHotkeyByName", hotkeyName="vocalstack.start")
+        if by_hand:
+            self.obs.call("TriggerHotkeyByName", hotkeyName="vocalstack.start")
 
         def live():
             s = fake.state()
             states = {tid: t["state"] for tid, t in s["transcriptions"].items()}
             return "live" in states.values(), "transcriptions: %s; last requests: %s" % (states or "none", ", ".join("%s %s %d" % (r["method"], r["path"], r["status"]) for r in s["requests"][-4:]))
 
-        wait_until(report, "Start made a live transcription at the API", live, 45)
+        wait_until(report, "Start made a live transcription at the API" if by_hand else "OBS streaming started a live transcription at the API, with nothing pressed", live, 45)
 
         def hearing():
             s = fake.state()
@@ -621,9 +630,19 @@ class Stage:
     def press_stop(self):
         self.obs.call("TriggerHotkeyByName", hotkeyName="vocalstack.stop")
 
-    def stop_captions(self, pressed=False):
-        """Stop, as the dock's Stop and its hotkey do (`pressed`: already done),
-        through to the end of everything Start began."""
+    def captions_running(self):
+        """What of a captions session there is at VocalStack right now:
+        (live transcriptions, streams to the ingest, caption feeds open)."""
+        s = self.fake.state()
+        live = [tid for tid, t in s["transcriptions"].items() if t["state"] == "live"]
+        publishing = [p for p in s["ingestPublishers"] if p["publishing"]]
+        feeds = [x for x in s["sockets"] if x["open"] and x["kind"] in ("subscribe", "events")]
+        return live, publishing, feeds
+
+    def stop_captions(self, pressed=False, what="Stop ended the transcription at the API, the stream to VocalStack and the feeds"):
+        """Stop, as the dock's Stop and its hotkey do (`pressed`: already done,
+        or it is to happen by itself), through to the end of everything
+        Start began."""
         if not pressed:
             self.press_stop()
 
@@ -635,7 +654,7 @@ class Stage:
             good = states and all(state == "ended" for state, _ in states.values()) and not publishing and not open_now
             return good, "transcriptions: %s; ingest publishers: %d; feeds open: %d" % (states, len(publishing), len(open_now))
 
-        wait_until(self.report, "Stop ended the transcription at the API, the stream to VocalStack and the feeds", ended, 60)
+        wait_until(self.report, what, ended, 60)
 
 
 def describe(items):
@@ -763,6 +782,79 @@ def new_install_after(report, args, state, out, config):
     report.check("the install now counts as one that has had the captions on the video", saved.get("captionsPlaced") is True, "captionsPlaced: %r" % saved.get("captionsPlaced"))
 
 
+def stream_first(stage):
+    """A new install whose first use is going live: nothing starts by
+    itself; the first Start by hand puts the captions on the video; from
+    then on captions stop and start with the stream."""
+    report, camera = stage.report, stage.camera
+    stage.make_scene(captions=False)
+    stage.start_stream()
+    stage.stream_goes_on(150, "the stream runs for a few seconds")
+    live, publishing, feeds = stage.captions_running()
+    transcriptions = stage.fake.state()["transcriptions"]
+    report.check("a. on a new install, OBS going live starts no captions by itself", not transcriptions and not publishing and not feeds, "transcriptions: %d; streams to VocalStack: %d; feeds open: %d" % (len(transcriptions), len(publishing), len(feeds)))
+    items, inputs = stage.captions_in_scene()
+    report.check("a. and nothing was added to the scene", not items and not inputs, "in the scene: %s; in OBS: %s" % (describe(items), describe(inputs)))
+    look = camera.look()
+    report.check("a. the video going out shows no caption", look.shows_nothing(), str(look))
+
+    stage.start_captions({"": 2})
+    items, inputs = stage.captions_in_scene()
+    report.check("b. the first Start by hand put VocalStack Captions in the scene, showing", len(items) == 1 and len(inputs) == 1 and items[0].get("sceneItemEnabled"), "in the scene: %s" % describe(items))
+    stage.say(FIRST)
+    wait_until(report, "b. a line is heard and the video shows it", stage.caption_shown, 20)
+    camera.keep("first-caption")
+
+    # c. Started by hand once: captions now stop and start with the stream.
+    stage.stop_stream()
+    stage.stop_captions(pressed=True, what="c. the stream stopping ended the captions, with nothing pressed")
+    wait_until(report, "the caption is gone from the video", stage.nothing_shown, 20)
+    stage.start_stream()
+    stage.start_captions({"": 2}, by_hand=False)
+    items, inputs = stage.captions_in_scene()
+    report.check("c. the captions source is in the scene once, as it was left", len(items) == 1 and len(inputs) == 1, describe(items))
+    stage.stop_stream()
+    stage.stop_captions(pressed=True, what="c. and they ended with that stream too")
+
+
+def stream_first_after(report, args, state, out, config):
+    saved = saved_settings(config)
+    report.check("the install now counts as one where captions were started by hand", saved.get("startedByHand") is True, "startedByHand: %r" % saved.get("startedByHand"))
+    report.check("and as one that has had the captions on the video", saved.get("captionsPlaced") is True, "captionsPlaced: %r" % saved.get("captionsPlaced"))
+    report.check("the mode is as it was: captions start with OBS", saved.get("followObs") is True, "followObs: %r" % saved.get("followObs"))
+
+
+def starts_with_stream(stage):
+    """An install in use, set to start with OBS, that never had the
+    captions on the video: the stream starts the captions, and nothing is
+    put into the picture going out."""
+    report = stage.report
+    stage.make_scene(captions=False)
+    stage.start_stream()
+    stage.start_captions({"": 1}, by_hand=False)
+    stage.say(FIRST)
+    heard = [p for p in stage.fake.state()["ingestPublishers"] if p["publishing"]][0]["audioTags"]
+
+    def a_while():
+        got = [p for p in stage.fake.state()["ingestPublishers"] if p["publishing"]]
+        more = (got[0]["audioTags"] if got else 0) - heard
+        return more >= 90, "%d more audio packets reached VocalStack" % more
+
+    wait_until(report, "captions run for a couple of seconds", a_while, 30)
+    items, inputs = stage.captions_in_scene()
+    report.check("d. captions that started with the stream add no VocalStack Captions source", not items and not inputs, "in the scene: %s; in OBS: %s" % (describe(items), describe(inputs)))
+    look = stage.camera.look()
+    report.check("d. and the video going out shows no caption", look.shows_nothing(), str(look))
+    stage.camera.keep("captions-running")
+    stage.stop_stream()
+    stage.stop_captions(pressed=True, what="the stream stopping ended the captions, with nothing pressed")
+
+
+def starts_with_stream_after(report, args, state, out, config):
+    saved = saved_settings(config)
+    report.check("putting the captions on the video is still to come, at a Start by hand", saved.get("captionsPlaced") is False, "captionsPlaced: %r" % saved.get("captionsPlaced"))
+
+
 def existing_install(stage):
     report = stage.report
     stage.make_scene(captions=False)
@@ -859,9 +951,26 @@ SCENARIOS = [
         "name": "new-install",
         "title": "a new install: the first Start puts the captions on the video by itself",
         # As the dock saves them at the first sign-in: nothing chosen yet.
-        "settings": dict(SIGNED_IN, captionsPlaced=False),
+        "settings": dict(SIGNED_IN, captionsPlaced=False, startedByHand=False),
         "run": new_install,
         "after": new_install_after,
+    },
+    {
+        "name": "stream-first",
+        "title": "a new install that goes live first: no captions by themselves; Start by hand; then they follow the stream",
+        # As the dock saves them at a new install's first sign-in.
+        "settings": dict(SIGNED_IN, captionsPlaced=False, startedByHand=False),
+        "run": stream_first,
+        "after": stream_first_after,
+    },
+    {
+        "name": "starts-with-stream",
+        "title": "captions that start with the stream put nothing on the video",
+        # In use since before startedByHand was kept (so captions start
+        # with OBS), and the captions were never on its video.
+        "settings": dict(SIGNED_IN, captionsPlaced=False),
+        "run": starts_with_stream,
+        "after": starts_with_stream_after,
     },
     {
         "name": "existing-install",

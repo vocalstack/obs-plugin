@@ -1336,8 +1336,11 @@ QWidget *Dock::buildSignedIn()
 			makeStreamLink(id);
 		else
 			showStreamLink();
-		// A new install's first captions go on the video: now that they
-		// run, not when Start was asked for (it may be refused, or fail).
+		// Started by hand, and running (not when Start was asked for: it
+		// may be refused, or fail): from now on captions may start with
+		// OBS, and a new install's first captions go on the video.
+		if (startByHand)
+			markStartedByHand();
 		placeCaptionsAtFirstStart();
 	});
 	// My preview: the overlay on OBS's preview, for the streamer alone
@@ -1473,9 +1476,11 @@ QWidget *Dock::buildSignedIn()
 	// Start, or where it is and Stop, and over it the "Start with stream or
 	// recording" switch: pinned at the bottom of the dock, under the page
 	// that scrolls (added after it, below). The mode is settings.followObs,
-	// set here only.
+	// set here only; in force, and its switch there, once captions were
+	// started by hand on this install (updateFollowHint).
 	startPanel = new StartPanel;
-	startPanel->setFollow(settings.followObs);
+	startPanel->setFollowOffered(settings.startedByHand);
+	startPanel->setFollow(startview::follows(settings.followObs, settings.startedByHand));
 	connect(startPanel, &StartPanel::startClicked, this, &Dock::toggle);
 	connect(startPanel, &StartPanel::stopClicked, this, &Dock::toggle);
 	connect(startPanel, &StartPanel::followChanged, this, [this](bool on) {
@@ -2597,15 +2602,26 @@ void Dock::markCaptionsPlaced()
 	settings.save();
 }
 
-// Captions running (started by the button, a hotkey, or with OBS's stream
-// or recording: the session is live, so the start was not refused and did
-// not fail) on an install that never had them on the video, with nothing
+void Dock::markStartedByHand()
+{
+	if (settings.startedByHand)
+		return;
+	settings.startedByHand = true;
+	settings.save();
+	updateFollowHint();
+}
+
+// Captions running, started by hand (the button, Start now or a hotkey;
+// never with OBS's stream or recording, which nobody asked for just then:
+// the session is live, so the start was not refused and did not fail) on
+// an install that never had them on the video, with nothing
 // else set to carry them (src/caption-plan.hpp): put in the program scene,
 // as On video's switch does. Only then is it done for good: with no scene
 // to add to, or a start that came to nothing, it is still to do.
 void Dock::placeCaptionsAtFirstStart()
 {
 	FirstStart first;
+	first.byHand = startByHand;
 	first.placed = settings.captionsPlaced;
 	first.sourceExists = captions_source_exists();
 	first.closedCaptions = !ccChoice().off();
@@ -3507,13 +3523,13 @@ void Dock::toggle()
 	else if (!startPanel->isBlocked())
 		// An unsupported version does not start: Start is disabled, and
 		// the hotkey does no more than the button.
-		startSession();
+		startSession(true);
 }
 
 void Dock::startCaptions()
 {
 	if (!settings.apiKey.isEmpty() && !startPanel->isBlocked() && session->state() == Session::State::Idle)
-		startSession();
+		startSession(true);
 }
 
 void Dock::stopCaptions()
@@ -3540,8 +3556,9 @@ static bool obs_busy()
 
 void Dock::obsOutputStarted()
 {
-	if (settings.followObs && !settings.apiKey.isEmpty() && session->state() == Session::State::Idle)
-		startSession();
+	if (startview::follows(settings.followObs, settings.startedByHand) && !settings.apiKey.isEmpty() &&
+	    session->state() == Session::State::Idle)
+		startSession(false);
 	updateFollowHint();
 	obsActivityChanged();
 	showCcNote(); // closed captions go out with the stream only
@@ -3549,7 +3566,7 @@ void Dock::obsOutputStarted()
 
 void Dock::obsOutputStopped()
 {
-	if (settings.followObs && !obs_busy())
+	if (startview::follows(settings.followObs, settings.startedByHand) && !obs_busy())
 		session->stop();
 	updateFollowHint();
 	obsActivityChanged();
@@ -3558,7 +3575,8 @@ void Dock::obsOutputStopped()
 
 void Dock::updateFollowHint()
 {
-	startPanel->setFollow(settings.followObs);
+	startPanel->setFollowOffered(settings.startedByHand);
+	startPanel->setFollow(startview::follows(settings.followObs, settings.startedByHand));
 	startPanel->setObsBusy(obs_busy());
 }
 
@@ -4840,8 +4858,9 @@ void Dock::updateScriptHint()
 }
 
 // Start, following the script picked.
-void Dock::startSession()
+void Dock::startSession(bool byHand)
 {
+	startByHand = byHand;
 	metadataPanel->commitPending(); // a value still being typed goes too
 	session->setScript(chosenScript);
 	session->start();

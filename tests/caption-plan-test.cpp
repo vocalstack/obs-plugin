@@ -204,10 +204,13 @@ int main()
 	check("Auto detect, As spoken: the plan is CC as spoken whatever is heard (the sender stays set)",
 	      p.cc && p.ccLanguage.isEmpty() && p.cantShow.isEmpty());
 
-	// The first Start of a new install puts the captions on the video: once, and only with nothing else chosen.
+	// The first Start by hand of a new install puts the captions on the video: once, and only with nothing else chosen.
 	{
 		FirstStart first;
-		check("first Start: a new install, nothing chosen: captions go on the video", place_captions_at_first_start(first));
+		check("first Start: captions that started with OBS's stream or recording: nothing is put on the video",
+		      !place_captions_at_first_start(first));
+		first.byHand = true;
+		check("first Start: a new install, by hand, nothing chosen: captions go on the video", place_captions_at_first_start(first));
 		FirstStart f = first;
 		f.placed = true;
 		check("first Start: done before (or an install from before the rule): not again", !place_captions_at_first_start(f));

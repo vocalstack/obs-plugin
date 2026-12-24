@@ -27,7 +27,15 @@ struct View {
 	bool obsAlreadyOn = false;
 };
 
-// `follow`: settings.followObs. `obsBusy`: OBS streams or records.
+// Whether captions start and stop with OBS's stream or recording: the mode
+// (settings.followObs), and only once captions were started by hand on this
+// install (settings.startedByHand). Until then nothing starts by itself: a
+// new install's first captions are the ones the person asked for, never a
+// surprise on air. The panel is the manual one meanwhile, and the switch is
+// not offered (it would say what does not happen yet).
+bool follows(bool mode, bool startedByHand);
+
+// `follow`: follows() above. `obsBusy`: OBS streams or records.
 // `blocked`: this version may not start (unsupported).
 View view(bool follow, Phase phase, bool obsBusy, bool blocked);
 

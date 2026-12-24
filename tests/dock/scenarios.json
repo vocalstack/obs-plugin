@@ -109,6 +109,7 @@
       "says": [
         "Waiting for OBS to stream or record",
         "Start now",
+        "Start with stream or recording",
         "Closed captions",
         "Viewer link",
         "On video",
@@ -118,6 +119,34 @@
         "Start captions",
         "Translate to",
         "Add to scene"
+      ]
+    },
+    {
+      "name": "new-install",
+      "//": "As the dock saves its settings at a new install's first sign-in: captions were never started by hand, so nothing starts with OBS yet and the switch is not there.",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": true,
+        "captionsPlaced": false,
+        "startedByHand": false
+      },
+      "says": [
+        "Start captions",
+        "Closed captions",
+        "Viewer link",
+        "On video",
+        "My preview"
+      ],
+      "saysNot": [
+        "Start with stream or recording",
+        "Start with OBS",
+        "Waiting for OBS to stream or record",
+        "Start now"
       ]
     },
     {

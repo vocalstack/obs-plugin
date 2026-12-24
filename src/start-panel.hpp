@@ -26,7 +26,10 @@ class QVBoxLayout;
 // without a border (a tint of its tone) wherever it is not the button, so
 // there is one shape and no outline stacked on another. Every idle and
 // running state is the same height, in both modes. The mode is
-// settings.followObs: the switch shows it and says when it changes.
+// settings.followObs: the switch shows it and says when it changes. On a
+// new install the switch is not there until captions were started by hand
+// once (setFollowOffered): nothing starts by itself before that, so the
+// panel is the manual one, and no switch says otherwise.
 class StartPanel : public QWidget {
 	Q_OBJECT
 
@@ -35,6 +38,8 @@ public:
 
 	void setFollow(bool on); // no followChanged
 	bool follow() const { return following; }
+	// Whether the switch is there to see and change (startview::follows).
+	void setFollowOffered(bool on);
 	void setPhase(startview::Phase p);
 	void setObsBusy(bool on);
 	// An unsupported version: Start is disabled, `why` its tooltip.
@@ -70,12 +75,13 @@ private:
 	class Beacon;
 	class ModeSwitch;
 
-	bool following = true, obsBusy = false, blocked = false;
+	bool following = true, offered = true, obsBusy = false, blocked = false;
 	startview::Phase phase = startview::Phase::Idle;
 	QString level = QStringLiteral("live"), alert, blockedWhy;
 	long long secs = -1;
 
 	ModeSwitch *mode;
+	QWidget *modeRow; // the switch and the gap under it: gone together
 	QPushButton *startButton;
 	Well *well;
 	Beacon *beacon;

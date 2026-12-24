@@ -48,6 +48,7 @@ Settings Settings::load()
 		// No file: a new install. One that is there and can't be read
 		// (nor its backup) is still an install already in use.
 		s.captionsPlaced = QFile::exists(path()) || QFile::exists(path() + QStringLiteral(".bak"));
+		s.startedByHand = s.captionsPlaced;
 		return s;
 	}
 	obs_data_set_default_bool(d, "followObs", true);
@@ -124,6 +125,7 @@ Settings Settings::load()
 	s.dockShown = obs_data_get_bool(d, "dockShown");
 	// A file from before it was kept: an install already in use.
 	s.captionsPlaced = !obs_data_has_user_value(d, "captionsPlaced") || obs_data_get_bool(d, "captionsPlaced");
+	s.startedByHand = !obs_data_has_user_value(d, "startedByHand") || obs_data_get_bool(d, "startedByHand");
 	s.captionBackground = str(d, "captionBackground");
 	s.cutLine1 = str(d, "cutLine1");
 	s.cutLine2 = str(d, "cutLine2");
@@ -213,6 +215,7 @@ void Settings::save() const
 	obs_data_set_bool(d, "showCaptions", showCaptions);
 	obs_data_set_bool(d, "dockShown", dockShown);
 	obs_data_set_bool(d, "captionsPlaced", captionsPlaced);
+	obs_data_set_bool(d, "startedByHand", startedByHand);
 	set("captionBackground", captionBackground);
 	set("cutLine1", cutLine1);
 	set("cutLine2", cutLine2);
@@ -248,6 +251,7 @@ Settings Settings::signedOut() const
 	s.captionBackground = captionBackground;
 	s.showCaptions = showCaptions;
 	s.captionsPlaced = captionsPlaced;
+	s.startedByHand = startedByHand;
 	s.metadataOpen = metadataOpen;
 	for (const SavedWorkspace &w : saved_list(*this))
 		if (w.workspace.id != workspace.id)

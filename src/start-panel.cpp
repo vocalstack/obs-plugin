@@ -294,12 +294,13 @@ StartPanel::StartPanel(QWidget *parent) : QWidget(parent)
 		refresh();
 		emit followChanged(on);
 	});
-	auto *mh = new QHBoxLayout;
-	mh->setContentsMargins(0, 0, 0, 0);
+	modeRow = new QWidget(this);
+	auto *mh = new QHBoxLayout(modeRow);
+	// 16 px under it: clear of the row, so a click meant for one never lands on the other.
+	mh->setContentsMargins(0, 0, 0, 16);
 	mh->addStretch(1);
 	mh->addWidget(mode);
-	v->insertLayout(0, mh);
-	v->insertSpacing(1, 16); // clear of the row, so a click meant for one never lands on the other
+	v->insertWidget(0, modeRow);
 
 	// Under it, the dock's notes: 8 px below, and nothing at all (no gap)
 	// while none shows.
@@ -317,6 +318,14 @@ void StartPanel::setFollow(bool on)
 {
 	following = on;
 	refresh();
+}
+
+void StartPanel::setFollowOffered(bool on)
+{
+	if (offered == on)
+		return;
+	offered = on;
+	modeRow->setVisible(on);
 }
 
 void StartPanel::setPhase(Phase p)

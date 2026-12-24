@@ -220,6 +220,43 @@ int main()
 	}
 
 	{
+		// Captions start with OBS only once they were started by hand:
+		// still to come only for a new install, which has no settings file.
+		for (const char *name : {"/settings.json", "/settings.json.bak", "/settings.json.tmp"})
+			QFile::remove(dir + name);
+		check("no file: captions were never started by hand", !Settings::load().startedByHand);
+		Settings fresh = Settings::load();
+		check("a new install keeps the mode it starts in: with OBS, once started by hand", fresh.followObs);
+		fresh.apiKey = "vs_new";
+		fresh.save();
+		check("a new install's own file: still never started by hand", !Settings::load().startedByHand);
+		check("and its mode is as it was", Settings::load().followObs);
+		fresh.startedByHand = true;
+		fresh.save();
+		check("started by hand: read back", Settings::load().startedByHand);
+		check("sign-out keeps that they were started by hand", fresh.signedOut().startedByHand);
+		Settings never;
+		check("sign-out keeps that they never were", !never.signedOut().startedByHand);
+		QFile h(dir + "/settings.json");
+		h.open(QIODevice::WriteOnly);
+		h.write(R"({"apiKey":"vs_old","dockShown":true,"captionsPlaced":false})");
+		h.close();
+		check("a file from before the rule: an install in use, captions start with OBS as before",
+		      Settings::load().startedByHand && Settings::load().followObs);
+		check("and what it says of the captions on the video stays its own", !Settings::load().captionsPlaced);
+		for (const char *name : {"/settings.json", "/settings.json.bak", "/settings.json.tmp"})
+			QFile::remove(dir + name);
+		QFile bad(dir + "/settings.json");
+		bad.open(QIODevice::WriteOnly);
+		bad.write("{\"apiKey\": \"vs_cut_sho");
+		bad.close();
+		check("a file that can't be read: an install in use", Settings::load().startedByHand);
+		for (const char *name : {"/settings.json", "/settings.json.bak", "/settings.json.tmp"})
+			QFile::remove(dir + name);
+		check("no file again: never started by hand", !Settings::load().startedByHand);
+	}
+
+	{
 		// The viewer link's languages are kept apart from closed captions': a language may be both.
 		for (const char *name : {"/settings.json", "/settings.json.bak", "/settings.json.tmp"})
 			QFile::remove(dir + name);

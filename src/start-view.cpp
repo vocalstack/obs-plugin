@@ -4,6 +4,11 @@
 
 namespace startview {
 
+bool follows(bool mode, bool startedByHand)
+{
+	return mode && startedByHand;
+}
+
 View view(bool follow, Phase phase, bool obsBusy, bool blocked)
 {
 	View v;

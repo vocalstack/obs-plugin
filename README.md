@@ -15,7 +15,9 @@ Read more about the [VocalStack live transcription plugin for OBS Studio](https:
   the plugin works in; its menu switches between the workspaces signed in to on this computer, adds
   another and signs out.
 - **Start captions** from the dock or a hotkey, or let them start and stop with OBS's own streaming or
-  recording (**Start with stream or recording**, on by default). OBS lists three hotkeys under Settings →
+  recording (**Start with stream or recording**, on by default). On a new install nothing starts by
+  itself until you have started captions by hand once: the switch appears then, and from the next
+  stream or recording on captions follow OBS. OBS lists three hotkeys under Settings →
   Hotkeys: *VocalStack: Start captions*, *VocalStack: Stop captions* and *VocalStack: Start/Stop captions*.
   Each session asks for the longest length your plan allows.
 - **Output**: the dock's Output panel lists the places captions go, one row each with a switch: **On
@@ -49,9 +51,10 @@ Read more about the [VocalStack live transcription plugin for OBS Studio](https:
   sample caption for a minute, to place the box. A session has at most ten languages, and captions fall
   back to the spoken language when VocalStack refuses a translation.
 - **The first Start of a new install** turns On video on by itself once captions run, so the first
-  captions are in the stream and not only over your own preview. It happens once, and only when closed
-  captions are off and no viewer link or broadcast is chosen; the plugin never adds the source again
-  after you remove it.
+  captions are in the stream and not only over your own preview. Only a Start by hand does this (the
+  button or a hotkey), never captions that started with OBS's stream or recording. It happens once,
+  and only when closed captions are off and no viewer link or broadcast is chosen; the plugin never
+  adds the source again after you remove it.
 - **Closed captions (CC)** (off by default): CEA-608 closed captions in OBS's own stream, spoken or
   translated into one language, which viewers turn on with the CC button of their player. On YouTube,
   set Closed captions to Embedded 608/708 in the stream settings. The stream only, not recordings;

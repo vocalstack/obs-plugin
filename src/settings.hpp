@@ -114,6 +114,13 @@ struct Settings {
 	// kept reads as true, so nobody who already uses the plugin gets
 	// captions put on their video.
 	bool captionsPlaced = false;
+	// Captions were started by hand on this install once (the button, Start
+	// now or a hotkey) and ran: only from then on do they start and stop
+	// with OBS's stream or recording (followObs), so a new install's first
+	// captions never come unasked, on air (src/start-view.hpp follows).
+	// False only for a new install: a settings file from before this was
+	// kept reads as true, so nothing changes for an install already in use.
+	bool startedByHand = false;
 	// Why the last transcription stopped at its longest length, shown in the
 	// dock until the next Start or until dismissed (empty cutLine1: none),
 	// so it is there after OBS restarts too. cutButton: "upgrade",

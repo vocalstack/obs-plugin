@@ -91,13 +91,17 @@ QString cc_heard_cant_show(const CcChoice &choice, const QString &set, const QSt
 // The first Start of a new install puts the captions on the video, as On
 // video's switch does: a new install has My preview on and everything else
 // off, so its first captions would show to the streamer alone, with
-// nothing in the stream. Only while this install has never had them there
-// (`placed`: put there by the switch or by this rule, or found in the
-// scene collection; a settings file from before the rule counts as
+// nothing in the stream. Only a Start by hand (`byHand`: the button, Start
+// now or a hotkey): captions that started with OBS's stream or recording
+// were not asked for just then, and nothing is drawn into a picture that
+// is going out because of them. Only while this install has never had them
+// there (`placed`: put there by the switch or by this rule, or found in
+// the scene collection; a settings file from before the rule counts as
 // placed), the scene collection has no VocalStack Captions source, and
 // nothing else is set to carry them: closed captions off, no viewer link,
 // no broadcast.
 struct FirstStart {
+	bool byHand = false;
 	bool placed = false;
 	bool sourceExists = false;
 	bool closedCaptions = false;

@@ -216,7 +216,9 @@ private:
 	// follows (by default the one due nearest to now within 12 h).
 	void loadScripts();
 	void showScripts();
-	void startSession();
+	// `byHand`: the button, Start now or a hotkey; not OBS's stream or
+	// recording starting it.
+	void startSession(bool byHand);
 	void openBroadcastEditor(const QString &id);
 	void updateBroadcastEditor();
 	void saveBroadcast();
@@ -416,6 +418,10 @@ private:
 	// video puts them there (src/caption-plan.hpp).
 	void placeCaptionsAtFirstStart();
 	void markCaptionsPlaced();
+	// Captions started by hand are running: from now on they start and stop
+	// with OBS as the switch says, which is there to see from now on
+	// (src/start-view.hpp follows).
+	void markStartedByHand();
 	// On video's Translate: the language chosen (the sources keep it, a
 	// source added takes it) apart from what VocalStack allows this transcription
 	// (settings.captionLanguage, which the session clears on a refusal).
@@ -512,6 +518,8 @@ private:
 	bool advAudioLooked = false;
 	// OBS is exiting: the meter must not read the audio again.
 	bool shuttingDown = false;
+	// How the session running (or the last one) was started: startSession.
+	bool startByHand = false;
 	void readTrack();
 	void showMeter();
 

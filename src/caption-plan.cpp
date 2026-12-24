@@ -127,7 +127,8 @@ QString cc_heard_cant_show(const CcChoice &choice, const QString &set, const QSt
 
 bool place_captions_at_first_start(const FirstStart &first)
 {
-	return !first.placed && !first.sourceExists && !first.closedCaptions && !first.viewerLink && !first.broadcast;
+	return first.byHand && !first.placed && !first.sourceExists && !first.closedCaptions && !first.viewerLink &&
+	       !first.broadcast;
 }
 
 StreamService stream_service(const QString &name, const QString &server)
