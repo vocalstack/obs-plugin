@@ -337,19 +337,20 @@ MetadataPanel::MetadataPanel(Api *api_, Settings *settings_, QWidget *parent)
 	newError->setWordWrap(true);
 	newError->hide();
 	fv->addWidget(newError);
-	auto *buttons = new QHBoxLayout;
-	buttons->setSpacing(8);
-	buttons->addStretch(1);
+	auto *buttons = new ui::FoldingRow; // one over the other where both are too wide
+	buttons->box()->setSpacing(8);
 	auto *cancel = ui::linkButton(tr("Cancel"), nullptr, "muted");
 	connect(cancel, &QToolButton::clicked, this, [this]() { newForm->hide(); });
-	buttons->addWidget(cancel);
+	buttons->box()->addWidget(cancel, 1, Qt::AlignRight);
+	buttons->setRoom(cancel, ui::FoldingRow::HINT);
 	newCreate = new QPushButton(tr("Add field"));
 	newCreate->setProperty("role", "secondary");
 	newCreate->setCursor(Qt::PointingHandCursor);
 	connect(newCreate, &QPushButton::clicked, this, &MetadataPanel::createField);
 	connect(newName, &QLineEdit::returnPressed, this, &MetadataPanel::createField);
-	buttons->addWidget(newCreate);
-	fv->addLayout(buttons);
+	buttons->box()->addWidget(newCreate);
+	buttons->setRoom(newCreate, ui::FoldingRow::HINT);
+	fv->addWidget(buttons);
 	newForm->hide();
 	v->addWidget(newForm);
 	v->addLayout(closeRow);

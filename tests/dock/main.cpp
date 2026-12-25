@@ -363,10 +363,11 @@ static void resizeTo(int width, int height)
 }
 
 // A thing to click before looking: by its words or its accessible name.
-static bool click(const QString &words)
+static bool click(const QString &asked)
 {
+	const QString words = plain(asked); // "+  New request" has two spaces
 	for (QAbstractButton *b : dock->findChildren<QAbstractButton *>())
-		if (b->isVisible() && (plain(b->text()) == words || b->accessibleName() == words || b->toolTip() == words)) {
+		if (b->isVisible() && (plain(b->text()) == words || plain(b->accessibleName()) == words || plain(b->toolTip()) == words)) {
 			b->click();
 			// Until what it opened has finished turning or sliding: the
 			// pictures show it at rest.
@@ -404,7 +405,16 @@ static int run(const QJsonObject &all, const QJsonObject &scenario)
 	// The narrowest the dock must fit in: on a system whose letters come out
 	// wider (minimumWidthOn, by QSysInfo::kernelType(): "linux", "darwin"),
 	// the width given for it.
-	const int minimum = all.value("minimumWidthOn").toObject().value(QSysInfo::kernelType()).toInt(all.value("minimumWidth").toInt(228));
+	int minimum = all.value("minimumWidthOn").toObject().value(QSysInfo::kernelType()).toInt(all.value("minimumWidth").toInt(228));
+	// And in a language whose letters are not in the test's own typeface,
+	// drawn in whichever one this system has for them: `allowance` px more.
+	// Not where the languages are named by hand: there it is measured as is.
+	if (!qEnvironmentVariableIsSet("DOCK_TEST_LANGUAGES"))
+		for (const QJsonValue v : all.value("languages").toArray())
+			if (v.toObject().value("locale").toString() == language) {
+				minimum += v.toObject().value("allowance").toInt();
+				break;
+			}
 	const int tall = all.value("height").toInt(1500);
 	QList<int> widths;
 	for (const QJsonValue v : all.value("widths").toArray())

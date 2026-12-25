@@ -9,7 +9,8 @@
     "open (things clicked first, by their words or accessible name), says / saysNot (words a visible label, button or list shows, or a visible widget's accessible name),",
     "startRow (start: the Start button's words; states: words the row must show in a state: idle, waiting for OBS, connecting, running, 0:07, running, 1:02:03, stopping).",
     "overlay: the captions over OBS's preview are pictured too (for previews 480 and 1280 px wide), and the tag over them that says only the streamer sees them must fit both.",
-    "languages: OBS locales the scenarios of inLanguages are run in again, the dock drawn in that language (data/translations) and, with rightToLeft, laid out right to left: the same measurements; of what a scenario says, the words the language translates must show in it and not in English."
+    "languages: OBS locales the scenarios of inLanguages are run in again, the dock drawn in that language (data/translations) and, with rightToLeft, laid out right to left: the same measurements; of what a scenario says, the words the language translates must show in it and not in English.",
+    "allowance: px a language may take beyond minimumWidth where its letters come from the system's typeface, which differs between machines (GitHub's macOS draws one Tamil word 1 px wider than another macOS). Languages named by DOCK_TEST_LANGUAGES are held to minimumWidth itself."
   ],
   "widths": [
     228,
@@ -32,17 +33,21 @@
       "locale": "de-DE"
     },
     {
-      "locale": "ja-JP"
+      "locale": "ja-JP",
+      "allowance": 4
     },
     {
-      "locale": "ta-IN"
-    },
-    {
-      "locale": "ar-SA"
+      "locale": "ta-IN",
+      "allowance": 4
     },
     {
       "locale": "ar-SA",
-      "rightToLeft": true
+      "allowance": 4
+    },
+    {
+      "locale": "ar-SA",
+      "rightToLeft": true,
+      "allowance": 4
     }
   ],
   "inLanguages": [
@@ -54,6 +59,7 @@
     "more-options",
     "broadcast-editor",
     "support",
+    "support-new-request",
     "settings",
     "longest-session-reached",
     "upgrade-offered",
@@ -395,6 +401,28 @@
       "says": [
         "Support",
         "No requests yet"
+      ]
+    },
+    {
+      "name": "support-new-request",
+      "//": "The form's two buttons, side by side or one over the other.",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false
+      },
+      "open": [
+        "Settings",
+        "Open",
+        "+  New request"
+      ],
+      "says": [
+        "Send request",
+        "Cancel"
       ]
     },
     {

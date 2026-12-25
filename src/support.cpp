@@ -451,17 +451,21 @@ QWidget *SupportPanel::buildNew()
 	newError->hide();
 	v->addWidget(newError);
 
-	auto *acts = new QHBoxLayout;
-	acts->addStretch(1);
+	// Side by side at the right, or one over the other in a dock too
+	// narrow for both.
+	auto *acts = new ui::FoldingRow;
 	auto *cancel = new QPushButton(tr("Cancel"));
 	cancel->setProperty("role", "secondary");
 	connect(cancel, &QPushButton::clicked, this, [this]() { setPane(List); });
-	acts->addWidget(cancel);
+	acts->box()->addWidget(cancel, 1, Qt::AlignRight);
+	acts->setRoom(cancel, ui::FoldingRow::HINT);
+	acts->setFoldedSide(cancel, Qt::Alignment());
 	sendNewButton = new QPushButton(tr("Send request"));
 	sendNewButton->setProperty("role", "primary");
 	connect(sendNewButton, &QPushButton::clicked, this, &SupportPanel::sendNew);
-	acts->addWidget(sendNewButton);
-	v->addLayout(acts);
+	acts->box()->addWidget(sendNewButton);
+	acts->setRoom(sendNewButton, ui::FoldingRow::HINT);
+	v->addWidget(acts);
 
 	auto valid = [this]() {
 		const QString s = subjectEdit->text().trimmed(), m = messageEdit->toPlainText().trimmed();
