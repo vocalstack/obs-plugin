@@ -10,6 +10,7 @@
 #include "captions-guide.hpp"
 #include "connect-login.hpp"
 #include "connect-url.hpp"
+#include "counted.hpp"
 #include "cc-languages.hpp"
 #include "language-picker.hpp"
 #include "cc608.hpp"
@@ -19,6 +20,7 @@
 #include "stream-link.hpp"
 #include "subtitles.hpp"
 #include "transcript-panel.hpp"
+#include "translator.hpp"
 #include "start-panel.hpp"
 #include "ui.hpp"
 #include "updater.hpp"
@@ -99,7 +101,7 @@ static QFrame *section_panel(const QString &title, QVBoxLayout *&body)
 	name->setProperty("role", "sectiontitle");
 	QFont f = name->font();
 	f.setWeight(QFont::Bold);
-	f.setLetterSpacing(QFont::AbsoluteSpacing, 1.2);
+	f.setLetterSpacing(QFont::AbsoluteSpacing, letter_space(1.2));
 	name->setFont(f);
 	pv->addWidget(name);
 	body = pv;
@@ -170,7 +172,7 @@ static const char *level_name(Session::Level level)
 // What Detect speakers' "When needed" means, on hover.
 static QString speakers_tip()
 {
-	return QObject::tr("When needed: speaker names appear once more than one speaker is heard.");
+	return Dock::tr("When needed: speaker names appear once more than one speaker is heard.");
 }
 
 // Detect speakers' three choices as pills, in the dock and as a broadcast's
@@ -179,9 +181,9 @@ static ui::Segmented *speakers_switch()
 {
 	auto *pills = new ui::Segmented;
 	pills->setDense(true);
-	pills->addOption(QObject::tr("When needed"), QStringLiteral("auto"), speakers_tip());
-	pills->addOption(QObject::tr("Always"), QStringLiteral("on"));
-	pills->addOption(QObject::tr("Off"), QStringLiteral("off"));
+	pills->addOption(Dock::tr("When needed"), QStringLiteral("auto"), speakers_tip());
+	pills->addOption(Dock::tr("Always"), QStringLiteral("on"));
+	pills->addOption(Dock::tr("Off"), QStringLiteral("off"));
 	return pills;
 }
 
@@ -195,7 +197,7 @@ static void set_speakers(ui::Segmented *pills, const QString &value)
 // On video's Translate, on hover: what it sets.
 static QString translate_tip()
 {
-	return QObject::tr("Translates the captions on your video and in My preview.");
+	return Dock::tr("Translates the captions on your video and in My preview.");
 }
 
 // A page that scrolls when the dock is short, and is as wide whether or not
@@ -244,10 +246,12 @@ private:
 	void follow()
 	{
 		const int gutter = bar->sizeHint().width();
-		if (viewportMargins().right() != gutter)
-			setViewportMargins(0, 0, gutter, 0);
+		// At the page's end: its left where the interface runs right to left.
+		const bool atLeft = layoutDirection() == Qt::RightToLeft;
+		if (viewportMargins() != QMargins(atLeft ? gutter : 0, 0, atLeft ? 0 : gutter, 0))
+			setViewportMargins(atLeft ? gutter : 0, 0, atLeft ? 0 : gutter, 0);
 		const QScrollBar *own = verticalScrollBar();
-		bar->setGeometry(width() - gutter, 0, gutter, height());
+		bar->setGeometry(atLeft ? 0 : width() - gutter, 0, gutter, height());
 		bar->setRange(own->minimum(), own->maximum());
 		bar->setPageStep(own->pageStep());
 		bar->setSingleStep(own->singleStep());
@@ -316,7 +320,7 @@ private:
 				row = 0;
 			}
 			if (move)
-				b->setGeometry(x, y, s.width(), s.height());
+				b->setGeometry(layoutDirection() == Qt::RightToLeft ? width - x - s.width() : x, y, s.width(), s.height());
 			x += s.width() + GAP;
 			row = qMax(row, s.height());
 		}
@@ -350,10 +354,10 @@ static QString host_name()
 static QString duration_text(qint64 secs)
 {
 	if (secs < 60)
-		return QObject::tr("%1 s").arg(secs);
+		return Dock::tr("%1 s").arg(secs);
 	if (secs < 3600)
-		return QObject::tr("%1 min").arg(secs / 60);
-	return QObject::tr("%1 h %2 min").arg(secs / 3600).arg((secs / 60) % 60, 2, 10, QChar('0'));
+		return Dock::tr("%1 min").arg(secs / 60);
+	return Dock::tr("%1 h %2 min").arg(secs / 3600).arg((secs / 60) % 60, 2, 10, QChar('0'));
 }
 
 // Where the session is, as the start panel shows it.
@@ -1511,7 +1515,7 @@ QWidget *Dock::buildSignedIn()
 	endCallout = new ui::Callout;
 	endCallout->setTone("warn");
 	endCallout->setDismissible(true);
-	endButton = new QPushButton;
+	endButton = new ui::FitButton({});
 	endButton->setProperty("role", "secondary");
 	connect(endButton, &QPushButton::clicked, this, [this]() { followCutLink(settings.cutButton); });
 	endCallout->addAction(endButton);
@@ -1577,7 +1581,7 @@ QWidget *Dock::buildSignedIn()
 	suspendedCallout = new ui::Callout;
 	suspendedCallout->setTone("error");
 	{
-		auto *mail = new QPushButton(tr("Contact support"));
+		auto *mail = new ui::FitButton({tr("Contact support"), tr("Support")});
 		mail->setProperty("role", "secondary");
 		connect(mail, &QPushButton::clicked, this, &Dock::contactSupport);
 		suspendedCallout->addAction(mail);
@@ -1662,7 +1666,7 @@ QWidget *Dock::buildSignedIn()
 	// The cut at the plan's longest session: a countdown, or that an
 	// upgrade moved it. In the dock only, never in the stream.
 	cutoffCallout = new ui::Callout;
-	cutoffButton = new QPushButton;
+	cutoffButton = new ui::FitButton({});
 	cutoffButton->setProperty("role", "secondary");
 	connect(cutoffButton, &QPushButton::clicked, this, [this]() { followCutLink(cutoffLink); });
 	cutoffCallout->addAction(cutoffButton);
@@ -1692,7 +1696,7 @@ QWidget *Dock::buildSignedIn()
 	{
 		QFont f = transcriptEyebrow->font();
 		f.setWeight(QFont::Bold);
-		f.setLetterSpacing(QFont::AbsoluteSpacing, 1.2);
+		f.setLetterSpacing(QFont::AbsoluteSpacing, letter_space(1.2));
 		transcriptEyebrow->setFont(f);
 		transcriptEyebrow->setProperty("role", "sectiontitle");
 	}
@@ -1726,7 +1730,9 @@ QWidget *Dock::buildSignedIn()
 	openButton = new ui::FitButton({tr("Open transcript ↗"), tr("Open ↗")});
 	openButton->setProperty("role", "secondary");
 	connect(openButton, &QPushButton::clicked, this, &Dock::openTranscription);
-	copyLinkButton = new ui::FitButton({tr("Copy transcript link"), tr("Copy link")});
+	// The last form of each is one word: two words of a language whose words
+	// are long are wider than the narrowest dock.
+	copyLinkButton = new ui::FitButton({tr("Copy transcript link"), tr("Copy link"), tr("Copy")});
 	copyLinkButton->setProperty("role", "secondary");
 	copyLinkButton->setToolTip(tr("Copy a link anyone can read the transcript with"));
 	connect(copyLinkButton, &QPushButton::clicked, this, &Dock::copyTranscriptLink);
@@ -1735,7 +1741,7 @@ QWidget *Dock::buildSignedIn()
 	// The buttons as wide as the title above them, not the ✕'s inset.
 	transcriptButtons->setContentsMargins(0, 0, 4, 0);
 	actions->addLayout(transcriptButtons);
-	youtubeButton = new ui::FitButton({tr("Copy for YouTube"), tr("For YouTube")});
+	youtubeButton = new ui::FitButton({tr("Copy for YouTube"), tr("For YouTube"), QStringLiteral("YouTube")});
 	youtubeButton->setProperty("role", "secondary");
 	youtubeButton->setToolTip(tr("Copy the title, summary and chapters, for a video's description. Chapter times "
 				     "count from the start of the session."));
@@ -1865,7 +1871,7 @@ QWidget *Dock::buildSettings()
 	auto *tx = section(tr("Transcript"));
 	auto *nameBlock = new QVBoxLayout;
 	nameBlock->setSpacing(GAP_LABEL);
-	nameBlock->addWidget(new QLabel(tr("Name")));
+	nameBlock->addWidget(new QLabel(tr("Name", "of a transcript")));
 	nameEdit = new QLineEdit;
 	nameEdit->setPlaceholderText(tr("OBS on %1").arg(host_name()));
 	nameEdit->setText(settings.transcriptionName);
@@ -2110,6 +2116,24 @@ void Dock::tickLive()
 	showCredit();
 }
 
+// What the button of a notice about the longest session says: in full, else
+// as much of it as a narrow dock has room for (ui::FitButton), so no
+// language's longer words make the dock wider when the notice comes.
+static QStringList upgrade_words(const QString &plan)
+{
+	const QString premium = Dock::tr("Premium");
+	const QString name = plan.isEmpty() ? premium : plan;
+	QStringList words{Dock::tr("Upgrade to %1").arg(name)};
+	if (name == premium)
+		words << Dock::tr("Get Premium");
+	return words << name;
+}
+
+static QStringList longer_words()
+{
+	return {Dock::tr("Need longer? Talk to us"), Dock::tr("Talk to us")};
+}
+
 void Dock::showCutoff()
 {
 	const CutoffText t = session->cutoffText();
@@ -2120,10 +2144,10 @@ void Dock::showCutoff()
 	cutoffCallout->setTone(t.extended ? "info" : "warn");
 	cutoffCallout->setBalancedText(t.line1, t.line2);
 	if (t.button == CutoffText::Button::Upgrade) {
-		cutoffButton->setText(tr("Upgrade to %1").arg(t.upgradePlan.isEmpty() ? tr("Premium") : t.upgradePlan));
+		cutoffButton->setForms(upgrade_words(t.upgradePlan));
 		cutoffLink = QStringLiteral("upgrade");
 	} else if (t.button == CutoffText::Button::TalkToUs) {
-		cutoffButton->setText(tr("Need longer? Talk to us"));
+		cutoffButton->setForms(longer_words());
 		cutoffLink = QStringLiteral("support");
 	} else {
 		cutoffLink.clear();
@@ -2152,11 +2176,9 @@ void Dock::showEndNotice()
 	}
 	endCallout->setBalancedText(settings.cutLine1, settings.cutLine2);
 	if (settings.cutButton == QLatin1String("upgrade"))
-		endButton->setText(
-			tr("Upgrade to %1")
-				.arg(settings.cutUpgradePlan.isEmpty() ? tr("Premium") : settings.cutUpgradePlan));
+		endButton->setForms(upgrade_words(settings.cutUpgradePlan));
 	else if (settings.cutButton == QLatin1String("support"))
-		endButton->setText(tr("Need longer? Talk to us"));
+		endButton->setForms(longer_words());
 	endButton->setVisible(!settings.cutButton.isEmpty());
 	endCallout->show();
 }
@@ -3774,7 +3796,7 @@ void Dock::showUpdate()
 		else if (checkWanted)
 			about = tr("You have the latest version.");
 		else
-			about = checkUpdatesResult->text().startsWith(tr("You have")) ? checkUpdatesResult->text() : QString();
+			about = checkUpdatesResult->text() == tr("You have the latest version.") ? checkUpdatesResult->text() : QString();
 		if (step != Updater::Step::Checking)
 			checkWanted = false;
 		checkUpdatesResult->setText(about);
@@ -4324,8 +4346,7 @@ void Dock::showSupportUnread(int count)
 	settingsGear->setBadge(count > 0);
 	settingsGear->setAccessibleDescription(count > 0 ? tr("Support replied") : QString());
 	supportNote->setText(count == 0   ? tr("Contact the team or follow a request.")
-			     : count == 1 ? tr("The team replied to a request.")
-					  : tr("The team replied to %1 requests.").arg(count));
+			     : counted("The team replied to a request.", "The team replied to %n requests.", count));
 }
 
 void Dock::addWorkspace()
@@ -4638,7 +4659,7 @@ void Dock::loadLists()
 		QHash<QString, QString> names, flags;
 		for (const QJsonValue v : o.value("languages").toArray()) {
 			const QJsonObject l = v.toObject();
-			names.insert(l.value("code").toString(), l.value("name").toString());
+			names.insert(l.value("code").toString(), language_name(l.value("name").toString()));
 			flags.insert(l.value("code").toString(), l.value("flag").toString());
 		}
 		spokenBox->setFlags(flags);
@@ -4646,14 +4667,14 @@ void Dock::loadLists()
 		spokenLanguages.clear();
 		for (const QJsonValue c : o.value("transcription").toArray())
 			spokenLanguages.append({names.value(c.toString(), c.toString()), c.toString()});
-		std::sort(spokenLanguages.begin(), spokenLanguages.end());
+		sort_by_name(spokenLanguages);
 		for (const auto &[name, code] : spokenLanguages)
 			spokenBox->addItem(name, code);
 		ui::setLanguageFlags(spokenBox, languageFlags, {{QString(), QStringLiteral("🌐")}});
 		translationLanguages.clear();
 		for (const QJsonValue c : o.value("translation").toArray())
 			translationLanguages.append({names.value(c.toString(), c.toString()), c.toString()});
-		std::sort(translationLanguages.begin(), translationLanguages.end());
+		sort_by_name(translationLanguages);
 		SceneHub::instance()->setTranslationLanguages(translationLanguages);
 		fillLanguageBoxes();
 		spokenBox->setCurrentIndex(qMax(0, spokenBox->findData(settings.spokenLanguage)));
@@ -4819,7 +4840,7 @@ void Dock::showScripts()
 		const int words = o.value("wordCount").toInt();
 		add(scriptRows,
 		    new ui::ScriptRow(at, script_preview(o.value("text").toString()),
-				      words == 1 ? tr("Script · 1 word") : tr("Script · %1 words").arg(QLocale().toString(words))),
+				      counted("Script · 1 word", "Script · %Ln words", words)),
 		    o.value("id").toString());
 	}
 	scriptRows->addStretch(1);
@@ -4829,7 +4850,7 @@ void Dock::showScripts()
 	const int shown = qMin<int>(SCRIPTS_SHOWN, int(scripts.size()));
 	const int rowH = scriptRows->itemAt(0)->widget()->sizeHint().height();
 	scriptScroll->setFixedHeight(shown * rowH + (shown - 1) * scriptRows->spacing());
-	scriptCount->setText(scripts.size() > SCRIPTS_SHOWN ? tr("%1 scripts").arg(scripts.size()) : QString());
+	scriptCount->setText(scripts.size() > SCRIPTS_SHOWN ? tr("%n scripts", nullptr, int(scripts.size())) : QString());
 	scriptScroll->verticalScrollBar()->setValue(0);
 	if (chosenRow)
 		QTimer::singleShot(0, this, [this, chosenRow]() { scriptScroll->ensureWidgetVisible(chosenRow, 0, 0); });
@@ -5080,6 +5101,12 @@ QWidget *Dock::buildBroadcastEditor()
 	});
 	linkRow->addWidget(edLinkPrefix);
 	linkRow->addWidget(edCode, 1);
+	// An address reads left to right in every language: its two halves keep
+	// that order where the rest of the page is mirrored.
+	if (isRightToLeft()) {
+		linkRow->setDirection(QBoxLayout::RightToLeft);
+		edCode->setLayoutDirection(Qt::LeftToRight);
+	}
 	lv->addLayout(linkRow);
 	edLinkNote = ui::muted();
 	edLinkNote->setTextFormat(Qt::RichText);

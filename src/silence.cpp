@@ -1,5 +1,7 @@
 #include "silence.hpp"
 
+#include "counted.hpp"
+
 #include <QCoreApplication>
 #include <QtMath>
 
@@ -14,7 +16,7 @@ QString silence_span(double seconds)
 	if (s <= 60)
 		return tr("%1 s").arg(s);
 	if (s % 3600 == 0)
-		return s == 3600 ? tr("1 hour") : tr("%1 hours").arg(s / 3600);
+		return counted("1 hour", "%n hours", s / 3600);
 	return tr("%1 min").arg((s + 59) / 60);
 }
 

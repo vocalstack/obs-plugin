@@ -7,7 +7,9 @@
     "cardsFitAtMinimum: once the cards fit the dock at minimumWidth, set true: nothing in the scrolling page may then be cut, shortened or past its edge at that width. Until then what is cut is only listed.",
     "A scenario: settings (the plugin's settings.json; none: signed out; apiKey is replaced by the test's own), api (broadcasts and routes the made-up VocalStack answers with),",
     "open (things clicked first, by their words or accessible name), says / saysNot (words a visible label, button or list shows, or a visible widget's accessible name),",
-    "startRow (start: the Start button's words; states: words the row must show in a state: idle, waiting for OBS, connecting, running, 0:07, running, 1:02:03, stopping)."
+    "startRow (start: the Start button's words; states: words the row must show in a state: idle, waiting for OBS, connecting, running, 0:07, running, 1:02:03, stopping).",
+    "overlay: the captions over OBS's preview are pictured too (for previews 480 and 1280 px wide), and the tag over them that says only the streamer sees them must fit both.",
+    "languages: OBS locales the scenarios of inLanguages are run in again, the dock drawn in that language (data/translations) and, with rightToLeft, laid out right to left: the same measurements; of what a scenario says, the words the language translates must show in it and not in English."
   ],
   "widths": [
     228,
@@ -22,6 +24,41 @@
   "height": 1500,
   "fontPixelSize": 16,
   "cardsFitAtMinimum": false,
+  "languages": [
+    {
+      "locale": "ru-RU"
+    },
+    {
+      "locale": "de-DE"
+    },
+    {
+      "locale": "ja-JP"
+    },
+    {
+      "locale": "ta-IN"
+    },
+    {
+      "locale": "ar-SA"
+    },
+    {
+      "locale": "ar-SA",
+      "rightToLeft": true
+    }
+  ],
+  "inLanguages": [
+    "signed-out",
+    "idle",
+    "follows-obs",
+    "translated-with-viewer-link",
+    "broadcast-chosen",
+    "more-options",
+    "broadcast-editor",
+    "support",
+    "settings",
+    "longest-session-reached",
+    "upgrade-offered",
+    "credit-low"
+  ],
   "scenarios": [
     {
       "name": "signed-out",
@@ -35,6 +72,7 @@
     },
     {
       "name": "idle",
+      "overlay": true,
       "settings": {
         "apiKey": "set",
         "account": "Sam Rivera",
@@ -319,6 +357,47 @@
       }
     },
     {
+      "name": "broadcast-editor",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false
+      },
+      "open": [
+        "Make a broadcast: a link viewers open"
+      ],
+      "says": [
+        "New broadcast",
+        "Broadcast name",
+        "Visibility",
+        "Create broadcast"
+      ]
+    },
+    {
+      "name": "support",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false
+      },
+      "open": [
+        "Settings",
+        "Open"
+      ],
+      "says": [
+        "Support",
+        "No requests yet"
+      ]
+    },
+    {
       "name": "settings",
       "settings": {
         "apiKey": "set",
@@ -335,6 +414,100 @@
       "says": [
         "Signed in as Sam Rivera",
         "Sign out"
+      ]
+    },
+    {
+      "name": "longest-session-reached",
+      "//": "The notice after captions stopped at the plan's longest session, with its longest button: it gives way to shorter words (Talk to us) in a narrow dock, never making it wider.",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false,
+        "cutLine1": "Captions stopped after 2 hours.",
+        "cutLine2": "That is the longest your plan allows.",
+        "cutButton": "support"
+      },
+      "says": [
+        "Start captions"
+      ]
+    },
+    {
+      "name": "upgrade-offered",
+      "//": "The same notice with an upgrade on offer.",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false,
+        "cutLine1": "Captions stopped after 2 hours.",
+        "cutLine2": "That is the longest your plan allows.",
+        "cutButton": "upgrade"
+      },
+      "says": [
+        "Start captions"
+      ]
+    },
+    {
+      "name": "credit-low",
+      "//": "The notice before Start that the credit covers a few minutes only, with its buttons.",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false
+      },
+      "api": {
+        "routes": {
+          "GET /v1/billing": {
+            "status": 200,
+            "body": {
+              "enabled": true,
+              "plan": {
+                "id": "prepaid",
+                "name": "Pay as you go",
+                "kind": "prepaid"
+              },
+              "rates": {
+                "filePerHour": 3,
+                "livePerHour": 6,
+                "minimumSeconds": 60
+              },
+              "balance": 0.5,
+              "belowZeroLimitOn": false,
+              "inBelowZero": false,
+              "canStart": true,
+              "canStartLive": true,
+              "startBlock": null,
+              "startBlockLive": null,
+              "limitsUsage": {
+                "running": 0
+              },
+              "autoTopUp": {
+                "enabled": false,
+                "available": false,
+                "threshold": null,
+                "last": null
+              },
+              "card": null,
+              "pendingPayment": null,
+              "topUpUrl": "http://127.0.0.1/billing"
+            }
+          }
+        }
+      },
+      "says": [
+        "Add credit",
+        "Get Premium"
       ]
     }
   ]

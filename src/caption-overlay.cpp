@@ -1,5 +1,7 @@
 #include "caption-overlay.hpp"
 
+#include "translator.hpp"
+
 #include <obs-frontend-api.h>
 #include <plugin-support.h>
 
@@ -75,11 +77,18 @@ void CaptionOverlay::paintEvent(QPaintEvent *)
 	if (caption.isEmpty())
 		return;
 	QPainter p(this);
+	draw(p, size(), speaker, caption, background);
+}
+
+QRectF CaptionOverlay::draw(QPainter &p, const QSize &size, const QString &speaker, const QString &caption,
+			    const QColor &background)
+{
+	const int width = size.width(), height = size.height();
 	p.setRenderHint(QPainter::Antialiasing);
 	QFont font = p.font();
-	font.setPixelSize(qBound(14, height() / 22, 32));
+	font.setPixelSize(qBound(14, height / 22, 32));
 	const int pad = font.pixelSize() / 2;
-	const int maxWidth = width() * 8 / 10;
+	const int maxWidth = width * 8 / 10;
 	const QFontMetrics fm(font);
 
 	QTextDocument doc;
@@ -100,11 +109,11 @@ void CaptionOverlay::paintEvent(QPaintEvent *)
 		doc.setHtml(caption_html(speaker, words.join(' '), cut));
 	}
 	doc.setTextWidth(qMin<qreal>(maxWidth, doc.idealWidth() + 1));
-	const QSizeF size = doc.size();
+	const QSizeF text = doc.size();
 
-	QRectF box(0, 0, size.width() + 2 * pad, size.height() + pad);
-	box.moveCenter(QPointF(width() / 2.0, 0));
-	box.moveBottom(height() - height() / 14.0);
+	QRectF box(0, 0, text.width() + 2 * pad, text.height() + pad);
+	box.moveCenter(QPointF(width / 2.0, 0));
+	box.moveBottom(height - height / 14.0);
 	QPainterPath path;
 	const qreal radius = pad * 0.6;
 	path.addRoundedRect(box, radius, radius);
@@ -113,7 +122,7 @@ void CaptionOverlay::paintEvent(QPaintEvent *)
 	QFont small = font;
 	small.setPixelSize(qMax(9, font.pixelSize() * 6 / 10));
 	small.setWeight(QFont::DemiBold);
-	small.setLetterSpacing(QFont::AbsoluteSpacing, 0.6);
+	small.setLetterSpacing(QFont::AbsoluteSpacing, letter_space(0.6));
 	const QString tag = tr("Preview only · viewers don't see this").toUpper();
 	const QFontMetrics sm(small);
 	QRectF tagBox(0, 0, sm.horizontalAdvance(tag) + pad, sm.height() + 4);
@@ -127,6 +136,7 @@ void CaptionOverlay::paintEvent(QPaintEvent *)
 	p.drawText(tagBox, Qt::AlignCenter, tag);
 	p.translate(box.left() + pad, box.top() + pad / 2.0);
 	doc.drawContents(&p);
+	return tagBox;
 }
 
 bool CaptionOverlay::eventFilter(QObject *, QEvent *event)

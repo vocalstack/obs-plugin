@@ -36,7 +36,7 @@ QList<Cue> transcript_cues(const QJsonObject &snapshot, const QString &lang)
 		const QJsonObject s = v.toObject();
 		const QString name = s.value("name").toString();
 		names.insert(s.value("speaker").toInt(),
-			     name.isEmpty() ? QObject::tr("Speaker %1").arg(s.value("number").toInt()) : name);
+			     name.isEmpty() ? RecordingSubtitles::tr("Speaker %1").arg(s.value("number").toInt()) : name);
 	}
 	QList<Cue> cues;
 	for (const QJsonValue v : snapshot.value("sentences").toArray()) {
@@ -169,7 +169,7 @@ QString youtube_text(const QString &title, const QString &summary, const QList<C
 				for (int i : starts)
 					lines << QStringLiteral("%1 %2").arg(i == 0 ? chapter_time(0) : chapter_time(cues[i].start - zero),
 									  chapter_name(cues[i].text));
-				parts << QObject::tr("Chapters") + QStringLiteral("\n") + lines.join('\n');
+				parts << RecordingSubtitles::tr("Chapters") + QStringLiteral("\n") + lines.join('\n');
 			}
 		}
 	}

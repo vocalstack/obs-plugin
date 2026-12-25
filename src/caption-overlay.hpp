@@ -23,6 +23,13 @@ public:
 	// The caption box's colour; invalid: VocalStack navy at 75 %.
 	void setBackground(const QColor &color);
 
+	// The overlay's picture for a preview of `size`: the caption in its box
+	// and, over it, the tag that says only the streamer sees it. Returns
+	// the tag's place (the dock test holds it inside the preview in every
+	// language).
+	static QRectF draw(QPainter &p, const QSize &size, const QString &speaker, const QString &caption,
+			   const QColor &background);
+
 protected:
 	bool eventFilter(QObject *watched, QEvent *event) override;
 	void paintEvent(QPaintEvent *event) override;

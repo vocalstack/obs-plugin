@@ -4,7 +4,11 @@
 // how narrow the dock can be, that the Start/Stop row is one height in every
 // state and nothing in it is cut, and what the dock says.
 //
-//   dock-test <scenarios.json> <scenario name> <out folder>
+//   dock-test <scenarios.json> <scenario name> <out folder> [OBS locale [rtl]]
+//
+// With an OBS locale (ru-RU), the dock is drawn in that language, as in an
+// OBS set to it: the same measurements, and what the scenario says in English
+// must show in the language instead. `rtl`: laid out right to left as well.
 //
 // From the environment (tests/dock/run.py sets them): DOCK_TEST_CONFIG, the
 // folder holding this scenario's settings.json; DOCK_TEST_FONTS, the folder of
@@ -20,6 +24,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QHash>
@@ -27,7 +32,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLocale>
 #include <QMap>
+#include <QPainter>
 #include <QPalette>
 #include <QPixmap>
 #include <QPushButton>
@@ -44,8 +51,10 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "caption-overlay.hpp"
 #include "dock.hpp"
 #include "start-panel.hpp"
+#include "translator.hpp"
 #include "ui.hpp"
 
 // ---------------------------------------------------------------- what OBS gives a module
@@ -156,14 +165,44 @@ static bool inPage(const QWidget *w)
 // What is cut in the scrolling page (the cards) at the dock's width now: a
 // label or button with less room than its words need, one shortened with "…",
 // one past the page's edge, or a page wider than the dock shows.
-static QStringList cutInCards(QWidget *dock)
+static QStringList cutInCards(QWidget *dock, QStringList *wide = nullptr)
 {
 	QStringList cut;
 	for (QScrollArea *area : dock->findChildren<QScrollArea *>())
-		if (area->widget() && area->isVisible() && area->widget()->width() > area->viewport()->width())
-			cut << QStringLiteral("the page is %1 wide in a view of %2")
-				       .arg(area->widget()->width())
-				       .arg(area->viewport()->width());
+		if (area->widget() && area->isVisible() && area->widget()->width() > area->viewport()->width()) {
+			// What asks for the width: from the page down, the part that
+			// asks for the most at each step, to one that holds no other.
+			QStringList parts;
+			for (QWidget *w = area->widget(); w;) {
+				QWidget *widest = nullptr;
+				int most = 0;
+				for (QWidget *child : w->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
+					const int asks = qMax(child->minimumSizeHint().width(), child->minimumWidth());
+					if (child->isVisible() && asks > most) {
+						most = asks;
+						widest = child;
+					}
+				}
+				if (widest) {
+					QString words = widest->accessibleName();
+					if (auto *label = qobject_cast<QLabel *>(widest))
+						words = label->text();
+					else if (auto *button = qobject_cast<QAbstractButton *>(widest))
+						words = button->text();
+					if (!plain(words).isEmpty() || widest->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly).isEmpty())
+						parts << QStringLiteral("%1 \"%2\" asks %3").arg(widest->metaObject()->className(), plain(words).left(40)).arg(most);
+				}
+				w = widest;
+			}
+			parts = parts.mid(qMax(0, int(parts.size()) - 3));
+			const QString said = QStringLiteral("the page is %1 wide in a view of %2%3")
+						     .arg(area->widget()->width())
+						     .arg(area->viewport()->width())
+						     .arg(parts.isEmpty() ? QString() : "; widest: " + parts.mid(0, 5).join(", "));
+			cut << said;
+			if (wide)
+				*wide << said;
+		}
 	auto past = [](QWidget *w) {
 		for (QWidget *p = w->parentWidget(); p; p = p->parentWidget())
 			if (auto *area = qobject_cast<QScrollArea *>(p))
@@ -295,6 +334,21 @@ static QStringList cutInRow(QWidget *row, QWidget *dock)
 static QWidget *host = nullptr;
 static Dock *dock = nullptr;
 static QString outDir, scenarioName;
+// The OBS locale the dock is drawn in; empty: English.
+static QString language;
+
+// A scenario's English words in the dock's language (themselves, where the
+// language has no translation or the words are not the interface's own).
+static QString inLanguage(const QString &english)
+{
+	const QString words = QCoreApplication::translate("Dock", english.toUtf8().constData());
+	// "■ Stop" is the sign and the word: the word is what is translated.
+	if (words == english && english.startsWith(QStringLiteral("■ ")))
+		return english.left(2) + inLanguage(english.mid(2));
+	// As what the dock says is compared: a translation may hold a space
+	// that does not break.
+	return words == english ? words : plain(words);
+}
 
 static void picture(const QString &name)
 {
@@ -314,10 +368,35 @@ static bool click(const QString &words)
 	for (QAbstractButton *b : dock->findChildren<QAbstractButton *>())
 		if (b->isVisible() && (plain(b->text()) == words || b->accessibleName() == words || b->toolTip() == words)) {
 			b->click();
+			// Until what it opened has finished turning or sliding: the
+			// pictures show it at rest.
+			QElapsedTimer opening;
+			opening.start();
+			while (opening.elapsed() < 400)
+				settle(1);
 			settle();
 			return true;
 		}
 	return false;
+}
+
+// The captions over OBS's preview, under the tag that says only the streamer
+// sees them: the line a streamer looks for when unsure what viewers get. It
+// must be whole in every language, over a small preview and a large one.
+static void overlay()
+{
+	for (const QSize &size : {QSize(480, 270), QSize(1280, 720)}) {
+		QImage preview(size, QImage::Format_ARGB32_Premultiplied);
+		preview.fill(QColor("#3a3d48"));
+		QPainter p(&preview);
+		const QRectF tag = CaptionOverlay::draw(p, size, inLanguage("Speaker %1").arg(1),
+							QStringLiteral("Welcome back, everyone. Tonight we have a guest."), QColor());
+		p.end();
+		check(tag.left() >= 0 && tag.right() <= size.width(),
+		      QStringLiteral("over a preview %1 px wide, the tag that says only you see the captions fits").arg(size.width()),
+		      QStringLiteral("it spans %1..%2").arg(qRound(tag.left())).arg(qRound(tag.right())));
+		preview.save(outDir + "/" + scenarioName + "-overlay-" + QString::number(size.width()) + ".png");
+	}
 }
 
 static int run(const QJsonObject &all, const QJsonObject &scenario)
@@ -335,8 +414,11 @@ static int run(const QJsonObject &all, const QJsonObject &scenario)
 
 	for (const QJsonValue v : scenario.value("open").toArray()) {
 		resizeTo(widest, tall);
-		check(click(v.toString()), QStringLiteral("\"%1\" is there to click").arg(v.toString()));
+		check(click(inLanguage(v.toString())), QStringLiteral("\"%1\" is there to click").arg(inLanguage(v.toString())));
 	}
+
+	if (scenario.value("overlay").toBool())
+		overlay();
 
 	// 1. How narrow the dock can be, and that it is as wide as it is made.
 	for (int w : widths) {
@@ -360,11 +442,18 @@ static int run(const QJsonObject &all, const QJsonObject &scenario)
 		close.sort();
 		return close.isEmpty() ? QStringLiteral("nothing like it shows") : QStringLiteral("it does say ") + close.join(", ");
 	};
-	for (const QJsonValue v : scenario.value("says").toArray())
-		check(said.contains(v.toString()), QStringLiteral("it says \"%1\"").arg(v.toString()),
-		      said.contains(v.toString()) ? QString() : near(v.toString()));
+	for (const QJsonValue v : scenario.value("says").toArray()) {
+		const QString words = inLanguage(v.toString());
+		// In a language, only what its file translates: the rest is put
+		// together from parts (Translate: English) or is not the dock's own.
+		if (!language.isEmpty() && words == v.toString())
+			continue;
+		check(said.contains(words), QStringLiteral("it says \"%1\"").arg(words), said.contains(words) ? QString() : near(words));
+		if (!language.isEmpty())
+			check(!said.contains(v.toString()), QStringLiteral("it does not say \"%1\" in English").arg(v.toString()));
+	}
 	for (const QJsonValue v : scenario.value("saysNot").toArray())
-		check(!said.contains(v.toString()), QStringLiteral("it does not say \"%1\"").arg(v.toString()));
+		check(!said.contains(inLanguage(v.toString())), QStringLiteral("it does not say \"%1\"").arg(inLanguage(v.toString())));
 	if (qEnvironmentVariableIsSet("DOCK_TEST_LIST")) {
 		QStringList listed = said.values();
 		listed.sort();
@@ -374,7 +463,12 @@ static int run(const QJsonObject &all, const QJsonObject &scenario)
 
 	// 3. The cards, at the dock's narrowest.
 	resizeTo(minimum, tall);
-	const QStringList cards = cutInCards(dock);
+	QStringList wide;
+	const QStringList cards = cutInCards(dock, &wide);
+	// Words may be shortened there, but the cards themselves end where the
+	// dock does: a word too long for the narrowest dock (as a translation's
+	// may be) would push their right edge out of sight.
+	check(wide.isEmpty(), QStringLiteral("at %1 px: the cards are no wider than the dock shows").arg(minimum), wide.join("; "));
 	if (all.value("cardsFitAtMinimum").toBool())
 		check(cards.isEmpty(), QStringLiteral("at %1 px: no card is cut").arg(minimum), cards.mid(0, 6).join("; "));
 	else
@@ -386,7 +480,7 @@ static int run(const QJsonObject &all, const QJsonObject &scenario)
 	// 4. The Start/Stop row, in each of its states.
 	const QJsonObject rowSpec = scenario.value("startRow").toObject();
 	if (!rowSpec.isEmpty()) {
-		const QString startWords = rowSpec.value("start").toString();
+		const QString startWords = inLanguage(rowSpec.value("start").toString());
 		auto *panel = dock->findChild<StartPanel *>();
 		if (!panel) {
 			check(false, "the dock has a start panel");
@@ -419,8 +513,10 @@ static int run(const QJsonObject &all, const QJsonObject &scenario)
 					const QStringList cut = cutInRow(row, dock);
 					check(cut.isEmpty(), QStringLiteral("at %1 px, %2: nothing in the Start/Stop row is cut").arg(w).arg(s.name),
 					      cut.join("; "));
-					picture(QStringLiteral("%1-row-%2").arg(w).arg(QString(s.name).replace(QRegularExpression("[^a-z0-9]+"), "-")));
 				}
+				// In a language, the row is pictured at every width: its words differ.
+				if (w == minimum || !language.isEmpty())
+					picture(QStringLiteral("%1-row-%2").arg(w).arg(QString(s.name).replace(QRegularExpression("[^a-z0-9]+"), "-")));
 				state++;
 			}
 		}
@@ -463,8 +559,9 @@ static int run(const QJsonObject &all, const QJsonObject &scenario)
 				QStringList listed = rowSays.values();
 				listed.sort();
 				for (const QJsonValue word : want.value("says").toArray())
-					check(rowSays.contains(word.toString()), QStringLiteral("%1, the row says \"%2\"").arg(name, word.toString()),
-					      rowSays.contains(word.toString()) ? QString() : "it says " + listed.join(" | "));
+					check(rowSays.contains(inLanguage(word.toString())),
+					      QStringLiteral("%1, the row says \"%2\"").arg(name, inLanguage(word.toString())),
+					      rowSays.contains(inLanguage(word.toString())) ? QString() : "it says " + listed.join(" | "));
 			}
 			check(known, QStringLiteral("\"%1\" is a state of the row this test knows").arg(name));
 		}
@@ -480,9 +577,11 @@ int main(int argc, char **argv)
 	QApplication app(argc, argv);
 	const QStringList args = app.arguments();
 	if (args.size() < 4) {
-		std::fprintf(stderr, "usage: dock-test <scenarios.json> <scenario name> <out folder>\n");
+		std::fprintf(stderr, "usage: dock-test <scenarios.json> <scenario name> <out folder> [OBS locale [rtl]]\n");
 		return 2;
 	}
+	language = args.value(4);
+	const bool rightToLeft = args.value(5) == QLatin1String("rtl");
 	QFile file(args[1]);
 	if (!file.open(QIODevice::ReadOnly)) {
 		std::fprintf(stderr, "dock-test: cannot read %s\n", args[1].toUtf8().constData());
@@ -501,7 +600,25 @@ int main(int argc, char **argv)
 		return 2;
 	}
 	configDir = qgetenv("DOCK_TEST_CONFIG");
-	loadLocale(QString::fromUtf8(qgetenv("DOCK_TEST_LOCALE")));
+	const QString english = QString::fromUtf8(qgetenv("DOCK_TEST_LOCALE"));
+	loadLocale(english);
+	if (!language.isEmpty()) {
+		// As OBS does for a language chosen in its settings: its numbers and
+		// dates, the plugin's own locale file over the English one, and the
+		// interface's translations (src/translator.cpp).
+		const QDir locales = QFileInfo(english).dir();
+		loadLocale(locales.filePath(language + ".ini"));
+		QLocale::setDefault(QLocale(QString(language).replace('-', '_')));
+		install_translations(language, QFileInfo(locales.path()).path());
+		if (translations_locale().isEmpty()) {
+			std::fprintf(stderr, "dock-test: no translations for %s in %s\n", language.toUtf8().constData(),
+				     QFileInfo(locales.path()).path().toUtf8().constData());
+			return 2;
+		}
+		scenarioName += "." + language + (rightToLeft ? "-rtl" : "");
+	}
+	if (rightToLeft)
+		QApplication::setLayoutDirection(Qt::RightToLeft);
 
 	// As OBS's own window: its style, near its dark theme's colours, its typeface.
 	QApplication::setStyle(QStyleFactory::create("Fusion"));
@@ -539,7 +656,7 @@ int main(int argc, char **argv)
 		    QFontInfo(font).family().toUtf8().constData(), QFontInfo(font).pixelSize(),
 		    QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->logicalDotsPerInch() : 0.0);
 
-	if (!obs_startup("en-US", nullptr, nullptr)) {
+	if (!obs_startup(language.isEmpty() ? "en-US" : language.toUtf8().constData(), nullptr, nullptr)) {
 		std::fprintf(stderr, "dock-test: obs_startup failed\n");
 		return 2;
 	}
@@ -566,7 +683,17 @@ int main(int argc, char **argv)
 			*last = now;
 			steady->restart();
 		}
-		if ((since->elapsed() < 800 || steady->elapsed() < 600) && since->elapsed() < 10000)
+		// And, where nothing is to be opened first, once it says what it is
+		// to say: an answer may take longer than that to come, on a machine
+		// with other things to do.
+		bool waiting = since->elapsed() < 800 || steady->elapsed() < 600;
+		if (scenario.value("open").toArray().isEmpty())
+			for (const QJsonValue v : scenario.value("says").toArray()) {
+				const QString words = inLanguage(v.toString());
+				if (language.isEmpty() || words != v.toString())
+					waiting = waiting || !now.contains(words);
+			}
+		if (waiting && since->elapsed() < 10000)
 			return;
 		watch->stop();
 		run(all, scenario);

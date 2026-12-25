@@ -443,13 +443,13 @@ private:
 
 	// The cut at the plan's longest session, in the live card.
 	ui::Callout *cutoffCallout;
-	QPushButton *cutoffButton;
+	ui::FitButton *cutoffButton;
 	QString cutoffLink;
 	void showCutoff();
 	// Why the last transcription stopped at the cut, under Start until the
 	// next Start or its ✕ (kept in the settings across OBS restarts).
 	ui::Callout *endCallout;
-	QPushButton *endButton;
+	ui::FitButton *endButton;
 	void onCut(const CutoffText &t);
 	void showEndNotice();
 	void clearEndNotice();

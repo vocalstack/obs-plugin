@@ -1,6 +1,7 @@
 #include "support.hpp"
 
 #include "api.hpp"
+#include "counted.hpp"
 #include "ui.hpp"
 
 #include <plugin-support.h>
@@ -36,12 +37,12 @@ static const int REOPEN_MS = 20000;
 static QString error_text(int status, const QString &error)
 {
 	if (status == 429)
-		return QObject::tr("Too many requests. Please try again in a little while.");
+		return SupportPanel::tr("Too many requests. Please try again in a little while.");
 	if (status == 404)
-		return QObject::tr("This request is not there. It may belong to another account.");
+		return SupportPanel::tr("This request is not there. It may belong to another account.");
 	if (status == 401)
-		return QObject::tr("Sign in to contact support.");
-	return error.isEmpty() ? QObject::tr("Support could not be reached (%1).").arg(status) : error;
+		return SupportPanel::tr("Sign in to contact support.");
+	return error.isEmpty() ? SupportPanel::tr("Support could not be reached (%1).").arg(status) : error;
 }
 
 // "now", "5m", "3h", "2d", else the date: the Dashboard's shortAgo.
@@ -52,13 +53,13 @@ static QString short_ago(const QString &iso)
 		return QString();
 	const qint64 s = t.secsTo(QDateTime::currentDateTimeUtc());
 	if (s < 60)
-		return QObject::tr("now");
+		return SupportPanel::tr("now");
 	if (s < 3600)
-		return QObject::tr("%1m").arg(s / 60);
+		return SupportPanel::tr("%1m").arg(s / 60);
 	if (s < 86400)
-		return QObject::tr("%1h").arg(s / 3600);
+		return SupportPanel::tr("%1h").arg(s / 3600);
 	if (s < 7 * 86400)
-		return QObject::tr("%1d").arg(s / 86400);
+		return SupportPanel::tr("%1d").arg(s / 86400);
 	return QLocale().toString(t.toLocalTime().date(), QStringLiteral("d MMM"));
 }
 
@@ -72,13 +73,13 @@ static QString when_at(const QString &iso)
 static void set_status(QLabel *chip, const QString &status)
 {
 	if (status == "waiting") {
-		chip->setText(QObject::tr("WAITING FOR YOU"));
+		chip->setText(SupportPanel::tr("WAITING FOR YOU"));
 		chip->setProperty("tone", "warn");
 	} else if (status == "closed") {
-		chip->setText(QObject::tr("CLOSED"));
+		chip->setText(SupportPanel::tr("CLOSED"));
 		chip->setProperty("tone", "mute");
 	} else {
-		chip->setText(QObject::tr("OPEN"));
+		chip->setText(SupportPanel::tr("OPEN"));
 		chip->setProperty("tone", QVariant());
 	}
 	ui::repolish(chip);
@@ -97,7 +98,7 @@ static QLabel *unread_dot()
 	auto *dot = new QLabel(QStringLiteral("●"));
 	dot->setProperty("role", "dot");
 	dot->setProperty("level", "live");
-	dot->setAccessibleName(QObject::tr("New reply"));
+	dot->setAccessibleName(SupportPanel::tr("New reply"));
 	return dot;
 }
 
@@ -369,9 +370,9 @@ void SupportPanel::showTickets()
 	int open = 0;
 	for (const QJsonObject &t : sorted)
 		open += t.value("status").toString() != "closed" ? 1 : 0;
-	QString eyebrow = sorted.size() == 1 ? tr("1 request") : tr("%1 requests").arg(sorted.size());
+	QString eyebrow = counted("1 request", "%n requests", int(sorted.size()));
 	if (open)
-		eyebrow += tr(" · %1 open").arg(open);
+		eyebrow += tr(" · %n open", nullptr, open);
 	listEyebrow->setText(eyebrow.toUpper());
 	emptyState->setVisible(sorted.isEmpty());
 
@@ -639,8 +640,7 @@ void SupportPanel::showThread()
 	const int count = t.value("messageCount").toInt();
 	const QString opened = when_at(t.value("createdAt").toString());
 	threadMeta->setText(!loaded       ? QString()
-			    : count == 1 ? tr("Opened %1 · 1 message").arg(opened)
-					 : tr("Opened %1 · %2 messages").arg(opened).arg(count));
+			    : counted("Opened %1 · 1 message", "Opened %1 · %n messages", count).arg(opened));
 	threadStatus->setVisible(loaded);
 	set_status(threadStatus, status);
 	closeButton->setVisible(loaded && !closed);

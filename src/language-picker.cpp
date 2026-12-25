@@ -3,6 +3,7 @@
 #include "language-choice.hpp"
 #include "language-grid.hpp"
 #include "language-search.hpp"
+#include "mirror.hpp"
 #include "picker-style.hpp"
 #include "ui.hpp"
 
@@ -108,6 +109,7 @@ protected:
 	{
 		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
+		ui::Mirror mirror(p, this);
 		const Layout l = layout(width());
 		for (int i = 0; i < pills.size(); i++)
 			paintPill(p, i, l.rects[i]);
@@ -224,8 +226,9 @@ private:
 		l.height = int(y) + PILL_H + RING;
 		return l;
 	}
-	int indexAt(const QPointF &pos) const
+	int indexAt(const QPointF &where) const
 	{
+		const QPointF pos = ui::unmirrored(this, where);
 		const Layout l = layout(width());
 		for (int i = 0; i < l.rects.size(); i++)
 			if (l.rects[i].contains(pos))
@@ -254,22 +257,24 @@ private:
 			p.drawRoundedRect(r.adjusted(-2, -2, 2, 2), radius + 2, radius + 2);
 		}
 		const QColor ink = on ? c.onPrimary : alpha(c.fg, 225);
+		ui::Mirror mirror(p, this);
 		qreal x = r.left() + PAD;
 		if (!pill.flag.isEmpty()) {
 			p.setFont(flagFont());
 			const int fw = QFontMetrics(flagFont()).horizontalAdvance(pill.flag);
 			p.setPen(ink);
-			p.drawText(QRectF(x, r.top(), fw + 1, r.height()), Qt::AlignVCenter, pill.flag);
+			mirror.text(QRectF(x, r.top(), fw + 1, r.height()), Qt::AlignVCenter, pill.flag);
 			x += fw + 7;
 		}
 		const QFont lf = labelFont(on);
 		p.setFont(lf);
 		p.setPen(ink);
 		const qreal end = r.right() - PAD - (on ? 8 + TICK : 0);
-		p.drawText(QRectF(x, r.top(), end - x, r.height()), Qt::AlignVCenter,
-			   QFontMetrics(lf).elidedText(pill.name, Qt::ElideRight, int(end - x)));
+		mirror.text(QRectF(x, r.top(), end - x, r.height()), Qt::AlignVCenter,
+			    QFontMetrics(lf).elidedText(pill.name, Qt::ElideRight, int(end - x)));
 		if (on)
-			tick(p, QRectF(r.right() - PAD - TICK, r.center().y() - TICK / 2.0, TICK, TICK), c.onPrimary);
+			mirror.upright(QRectF(r.right() - PAD - TICK, r.center().y() - TICK / 2.0, TICK, TICK),
+				       [&](const QRectF &at) { tick(p, at, c.onPrimary); });
 	}
 
 	Colors c;
@@ -396,6 +401,7 @@ protected:
 			p.drawText(QRectF(CELL_PAD, 0, width() - 2 * CELL_PAD, qMin(height(), EMPTY_H)), Qt::AlignCenter, said);
 			return;
 		}
+		ui::Mirror mirror(p, this);
 		for (int k = 0; k < shown.size(); k++)
 			paintCell(p, k);
 		// What Enter in the search takes: the first found, ringed.
@@ -533,8 +539,9 @@ private:
 		const qreal w = columnWidth();
 		return QRectF(col * (w + GRID_GAP_X), row * (fit.rowHeight + fit.gapY), w, fit.rowHeight);
 	}
-	int indexAt(const QPointF &pos) const
+	int indexAt(const QPointF &where) const
 	{
+		const QPointF pos = ui::unmirrored(this, where);
 		for (int k = 0; k < shown.size(); k++)
 			if (cellRect(k).contains(pos))
 				return k;
@@ -565,6 +572,7 @@ private:
 		}
 
 		const QColor ink = on ? c.onPrimary : alpha(c.fg, off ? 95 : 225);
+		ui::Mirror mirror(p, this);
 		qreal x = r.left() + CELL_PAD;
 		// Several at once: the checkbox first.
 		if (multi) {
@@ -575,7 +583,7 @@ private:
 				p.setPen(Qt::NoPen);
 				p.setBrush(c.primary);
 				p.drawRoundedRect(box, br, br);
-				tick(p, box, c.onPrimary);
+				mirror.upright(box, [&](const QRectF &at) { tick(p, at, c.onPrimary); });
 			} else {
 				p.setPen(QPen(alpha(c.fg, off ? 40 : hot ? 150 : 110), 1.3));
 				p.setBrush(off ? alpha(c.fg, 8) : Qt::transparent);
@@ -589,7 +597,7 @@ private:
 		p.setPen(ink);
 		if (off)
 			p.setOpacity(0.4);
-		p.drawText(QRectF(x, r.top(), fw + 1, r.height()), Qt::AlignVCenter, it.flag);
+		mirror.text(QRectF(x, r.top(), fw + 1, r.height()), Qt::AlignVCenter, it.flag);
 		p.setOpacity(1.0);
 		x += fw + qRound(px * 0.45);
 
@@ -597,22 +605,22 @@ private:
 		qreal end = r.right() - CELL_PAD;
 		if (on) {
 			const qreal s = qRound(px * 1.05);
-			tick(p, QRectF(end - s, r.center().y() - s / 2, s, s), c.onPrimary);
+			mirror.upright(QRectF(end - s, r.center().y() - s / 2, s, s), [&](const QRectF &at) { tick(p, at, c.onPrimary); });
 			end -= s + 8;
 		} else {
 			const QFont f = pxFont(px * 0.8);
 			const int w = QFontMetrics(f).horizontalAdvance(it.code);
 			p.setFont(f);
 			p.setPen(alpha(c.muted, off ? 110 : hot ? 255 : 200));
-			p.drawText(QRectF(end - w, r.top(), w + 1, r.height()), Qt::AlignVCenter, it.code);
+			mirror.text(QRectF(end - w, r.top(), w + 1, r.height()), Qt::AlignVCenter, it.code);
 			end -= w + 8;
 		}
 
 		const QFont nameF = pxFont(px, on || ticked ? QFont::DemiBold : QFont::Normal);
 		p.setFont(nameF);
 		p.setPen(ink);
-		p.drawText(QRectF(x, r.top(), end - x, r.height()), Qt::AlignVCenter,
-			   QFontMetrics(nameF).elidedText(it.name, Qt::ElideRight, int(end - x)));
+		mirror.text(QRectF(x, r.top(), end - x, r.height()), Qt::AlignVCenter,
+			    QFontMetrics(nameF).elidedText(it.name, Qt::ElideRight, int(end - x)));
 	}
 
 	Colors c;

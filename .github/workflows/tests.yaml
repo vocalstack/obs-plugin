@@ -5,8 +5,9 @@ run-name: ${{ github.ref_name }} tests
 #     (tests/dock/run.sh), on macOS and Ubuntu;
 #   - the end-to-end test with a real OBS Studio (tests/e2e), on Ubuntu:
 #     captions reach the video, the stream and the stream's closed captions;
-#     a new install's first Start puts them on the video by itself; Russian
-#     never reaches the closed captions.
+#     the same with OBS and the plugin's interface in Russian; a new
+#     install's first Start puts them on the video by itself; Russian never
+#     reaches the closed captions.
 # Nothing here signs, packages or releases, and nothing calls VocalStack: the
 # tests bring a stand-in for its API (tests/e2e/fake_vocalstack.py).
 on:

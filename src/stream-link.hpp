@@ -33,6 +33,7 @@ protected:
 private:
 	// Narrower than this, it takes two lines.
 	int foldsBelow() const;
+	int buttonsWidth(const QString &words) const;
 	QBoxLayout *row;
 	ElidedLabel *label;
 	QToolButton *copy, *open;

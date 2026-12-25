@@ -6,6 +6,13 @@ drawing the dock off screen and checking it. tests/dock/run.sh builds the
 program and calls this.
 
     python3 tests/dock/run.py --binary <dock-test> --fonts <folder of OpenSans-*.ttf> --out <folder> [scenario ...]
+
+After the scenarios in English, those scenarios.json lists under inLanguages
+are run again in each of its languages (an OBS locale with a file in
+data/translations): the same measurements, with the dock's words in that
+language. DOCK_TEST_LANGUAGES names other languages to do so for instead
+("ru-RU,ja-JP", "ar-SA:rtl" for one laid out right to left, "all" for every
+file there, or "" for none).
 """
 
 import argparse
@@ -60,12 +67,36 @@ def linux_fonts(out, fonts):
     return path
 
 
+def languages_to_run(spec):
+    """The languages the dock is drawn in besides English: scenarios.json's,
+    or those DOCK_TEST_LANGUAGES names. Each: (OBS locale, right to left?)."""
+    asked = os.environ.get("DOCK_TEST_LANGUAGES")
+    if asked is None:
+        return [(entry["locale"], bool(entry.get("rightToLeft"))) for entry in spec.get("languages", [])]
+    if asked.strip() == "all":
+        folder = os.path.join(ROOT, "data", "translations")
+        return [(name[:-5], False) for name in sorted(os.listdir(folder)) if name.endswith(".json")]
+    return [(name.strip().split(":")[0], name.strip().endswith(":rtl")) for name in asked.split(",") if name.strip()]
+
+
+def has_letters(fontconfig, locale):
+    """Linux: whether the typefaces the dock is drawn with here have this
+    language's letters (Open Sans: Latin, Cyrillic, Greek; DejaVu Sans:
+    Arabic, Hebrew and more; neither: Japanese, Chinese, Korean, Thai...)."""
+    try:
+        found = subprocess.run(["fc-list", ":lang=" + locale.split("-")[0], "family"], env=dict(os.environ, FONTCONFIG_FILE=fontconfig), stdout=subprocess.PIPE, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    return bool(found.stdout.strip())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--binary", required=True)
     parser.add_argument("--fonts", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--scenarios", default=os.path.join(HERE, "scenarios.json"))
+    parser.add_argument("--only-languages", action="store_true", help="skip the scenarios in English: only the languages' runs")
     parser.add_argument("only", nargs="*", help="the scenarios to run (all when none is named)")
     args = parser.parse_args()
     with open(args.scenarios, encoding="utf-8") as f:
@@ -80,11 +111,21 @@ def main():
 
     fontconfig = linux_fonts(out, os.path.abspath(args.fonts)) if sys.platform.startswith("linux") else None
 
+    # Each scenario in English, then those of inLanguages in each language.
+    runs = [] if args.only_languages else [(scenario, None, False) for scenario in spec["scenarios"]]
+    for locale, right_to_left in languages_to_run(spec):
+        if fontconfig and not has_letters(fontconfig, locale):
+            print("     %s: not drawn here, no typeface with its letters (it is on macOS)" % locale)
+            continue
+        runs += [(scenario, locale, right_to_left) for scenario in spec["scenarios"] if scenario["name"] in spec.get("inLanguages", [])]
+
     failed = []
-    for scenario in spec["scenarios"]:
+    for scenario, locale, right_to_left in runs:
         name = scenario["name"]
         if args.only and name not in args.only:
             continue
+        language = [locale] + (["rtl"] if right_to_left else []) if locale else []
+        name = ".".join([name] + language[:1]) + ("-rtl" if right_to_left else "")
         config = os.path.join(out, "config-" + name)
         os.makedirs(config)
         settings = scenario.get("settings")
@@ -110,7 +151,7 @@ def main():
             env[proxy] = "http://127.0.0.1:9"
         try:
             with open(os.path.join(out, name + ".stderr"), "w") as errors:
-                done = subprocess.run([args.binary, args.scenarios, name, out], env=env, stdout=subprocess.PIPE, stderr=errors, text=True, timeout=180)
+                done = subprocess.run([args.binary, args.scenarios, scenario["name"], out] + language, env=env, stdout=subprocess.PIPE, stderr=errors, text=True, timeout=180)
             sys.stdout.write(done.stdout)
             code = done.returncode
         except subprocess.TimeoutExpired as e:

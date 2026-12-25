@@ -22,14 +22,14 @@ QString native_auth_error(int status, const QJsonDocument &body, const QString &
 	if (!said.isEmpty())
 		return said;
 	if (status == 0)
-		return QObject::tr("Can't reach VocalStack. Check your connection and try again.");
+		return NativeAuth::tr("Can't reach VocalStack. Check your connection and try again.");
 	if (status == 429)
-		return QObject::tr("Too many tries. Wait a few minutes and try again.");
+		return NativeAuth::tr("Too many tries. Wait a few minutes and try again.");
 	if (status == 401)
-		return QObject::tr("That email and password don't match.");
+		return NativeAuth::tr("That email and password don't match.");
 	if (status >= 500)
-		return QObject::tr("VocalStack couldn't finish that. Try again in a moment.");
-	return error.isEmpty() ? QObject::tr("That didn't work. Try again.") : error;
+		return NativeAuth::tr("VocalStack couldn't finish that. Try again in a moment.");
+	return error.isEmpty() ? NativeAuth::tr("That didn't work. Try again.") : error;
 }
 
 NativeAuth::NativeAuth(Transport t, QString device, QObject *parent)

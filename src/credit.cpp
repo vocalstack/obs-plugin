@@ -52,7 +52,7 @@ int credit_seconds_left(double balance, double livePerHour, qint64 ageMs)
 
 QString credit_about(int seconds)
 {
-	// No translator is loaded: each form is its own string.
+	// Short units, the same for every number: no plural form to pick.
 	const int m = qMax(1, seconds / 60);
 	if (m < 60)
 		return tr("about %1 min").arg(m);

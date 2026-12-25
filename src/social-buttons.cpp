@@ -2,6 +2,7 @@
 
 #include "api.hpp"
 #include "connect-url.hpp"
+#include "mirror.hpp"
 #include "ui.hpp"
 
 #include <QBuffer>
@@ -64,13 +65,17 @@ protected:
 		const int nameWidth = fontMetrics().horizontalAdvance(text());
 		const bool named = MARK + NAME_GAP + nameWidth + 2 * NAME_PAD <= width();
 		const int x = (width() - MARK - (named ? NAME_GAP + nameWidth : 0)) / 2;
-		icon().paint(&p, QRect(x, (height() - MARK) / 2, MARK, MARK), Qt::AlignCenter,
-			     isEnabled() ? QIcon::Normal : QIcon::Disabled);
+		// The mark before the name, the way the interface reads; a logo is
+		// never mirrored.
+		ui::Mirror mirror(p, this);
+		mirror.upright(QRect(x, (height() - MARK) / 2, MARK, MARK), [&](const QRectF &at) {
+			icon().paint(&p, at.toRect(), Qt::AlignCenter, isEnabled() ? QIcon::Normal : QIcon::Disabled);
+		});
 		if (!named)
 			return;
 		p.setPen(palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::ButtonText));
-		p.drawText(QRect(x + MARK + NAME_GAP, 0, nameWidth + 1, height()), Qt::AlignLeft | Qt::AlignVCenter,
-			   text());
+		mirror.text(QRect(x + MARK + NAME_GAP, 0, nameWidth + 1, height()), Qt::AlignLeft | Qt::AlignVCenter,
+			    text());
 	}
 };
 

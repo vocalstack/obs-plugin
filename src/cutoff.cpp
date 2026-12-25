@@ -1,5 +1,7 @@
 #include "cutoff.hpp"
 
+#include "counted.hpp"
+
 #include <QCoreApplication>
 
 static QString tr(const char *text)
@@ -17,13 +19,12 @@ QString cutoff_time(int secondsLeft)
 
 QString session_length(int seconds)
 {
-	// No translator is loaded: each form is its own string.
 	if (seconds > 0 && seconds % 3600 == 0) {
 		const int h = seconds / 3600;
-		return h == 1 ? tr("1 hour") : tr("%1 hours").arg(h);
+		return counted("1 hour", "%n hours", h);
 	}
 	const int m = (seconds + 59) / 60;
-	return m == 1 ? tr("1 minute") : tr("%1 minutes").arg(m);
+	return counted("1 minute", "%n minutes", m);
 }
 
 CutoffText cutoff_warning(int secondsLeft, int limitS, const QString &plan, int upgradeLimitS)

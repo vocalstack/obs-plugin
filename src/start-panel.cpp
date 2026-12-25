@@ -1,5 +1,7 @@
 #include "start-panel.hpp"
 
+#include "mirror.hpp"
+#include "translator.hpp"
 #include "ui.hpp"
 
 #include <QEvent>
@@ -110,6 +112,7 @@ protected:
 		const ui::Theme t = ui::Theme::of(this);
 		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
+		ui::Mirror mirror(p, this);
 		// The switch and its words end at the right edge, whichever words fit.
 		const QString &words = width() >= widthOf(text()) ? text() : brief;
 		const int left = qMax(0, width() - widthOf(words));
@@ -134,8 +137,8 @@ protected:
 		// The words: muted, the text colour under the pointer.
 		p.setPen(hovered ? palette().text().color() : QColor(t.muted));
 		p.setFont(font());
-		p.drawText(QRectF(left + TRACK_W + GAP, 0, width() - left - TRACK_W - GAP, height()),
-			   Qt::AlignVCenter | Qt::AlignLeft, words);
+		mirror.text(QRectF(left + TRACK_W + GAP, 0, width() - left - TRACK_W - GAP, height()),
+			    Qt::AlignVCenter | Qt::AlignLeft, words);
 	}
 
 private:
@@ -267,7 +270,9 @@ StartPanel::StartPanel(QWidget *parent) : QWidget(parent)
 		}
 		emit startClicked();
 	});
-	stopButton = new QPushButton(QStringLiteral("■  ") + tr("Stop"), well);
+	// Its word gives way in a dock too narrow for it: a language's word for
+	// Stop may be twice as long as the English one, and the square says it.
+	stopButton = new ui::FitButton({QStringLiteral("■  ") + tr("Stop"), QStringLiteral("■")}, well);
 	stopButton->setProperty("role", "pillstop");
 	stopButton->setCursor(Qt::PointingHandCursor);
 	stopButton->setToolTip(tr("Stop captions"));
@@ -434,7 +439,7 @@ void StartPanel::fitTitle()
 	case Stage::Live:
 		forms = {tr("CAPTIONING"), tr("ON")};
 		f.setWeight(QFont::Bold);
-		f.setLetterSpacing(QFont::AbsoluteSpacing, 1);
+		f.setLetterSpacing(QFont::AbsoluteSpacing, letter_space(1));
 		room -= stopButton->sizeHint().width() + gap;
 		if (secs >= 0) {
 			QFont cf = clockLabel->font();

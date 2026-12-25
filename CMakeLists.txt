@@ -60,8 +60,10 @@ target_sources(
     src/connect-login.hpp
     src/connect-url.cpp
     src/connect-url.hpp
+    src/counted.hpp
     src/dock.cpp
     src/metadata-panel.cpp
+    src/mirror.hpp
     src/dock.hpp
     src/net.cpp
     src/net.hpp
@@ -109,12 +111,15 @@ target_sources(
     src/language-picker.hpp
     src/language-search.hpp
     src/picker-style.hpp
+    src/plural.hpp
     src/track-meter.cpp
     src/track-meter.hpp
     src/third_party/qrcodegen/qrcodegen.c
     src/third_party/qrcodegen/qrcodegen.h
     src/transcript-panel.cpp
     src/transcript-panel.hpp
+    src/translator.cpp
+    src/translator.hpp
     src/ui.cpp
     src/ui.hpp
     src/ui.qrc

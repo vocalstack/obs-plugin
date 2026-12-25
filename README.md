@@ -14,6 +14,8 @@ Read more about the [VocalStack live transcription plugin for OBS Studio](https:
   too; each session gets an AI title and summary in VocalStack. The dock's header shows the **workspace**
   the plugin works in; its menu switches between the workspaces signed in to on this computer, adds
   another and signs out.
+- **In your language**: the dock, the captions sources and the hotkeys are in the language OBS is set to,
+  in every language of the [website](https://vocalstack.com) that OBS offers; English otherwise.
 - **Start captions** from the dock or a hotkey, or let them start and stop with OBS's own streaming or
   recording (**Start with stream or recording**, on by default). On a new install nothing starts by
   itself until you have started captions by hand once: the switch appears then, and from the next
@@ -118,6 +120,14 @@ cp -R build_macos/RelWithDebInfo/vocalstack-obs.plugin \
 `tests/run.sh` (macOS, with OBS Studio in `/Applications`) builds and runs the tests that need only libobs
 and QtCore, against OBS's own libraries: the scene check behind On video's switch, the captions
 source's settings, the dock's settings and the logic behind its rows.
+
+The interface is written in English in `src/` (`tr("…")`, and `counted("1 hour", "%n hours", n)` for a
+number) and translated in `data/translations/<OBS locale>.json`, by that English text; the few words OBS
+asks for itself are in `data/locale/<OBS locale>.ini`. After adding or changing a string, run
+`tests/translations/check.py --sync`, write the note for translators it asks for in
+`tests/translations/english.json`, and translate it: until then it shows in English. `tests/run.sh` checks
+the files against the source, and `DOCK_TEST_LANGUAGES=pl-PL tests/dock/run.sh` draws the dock in a
+language and says what does not fit.
 
 ## Releasing
 

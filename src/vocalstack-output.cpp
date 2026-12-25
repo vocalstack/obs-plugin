@@ -144,25 +144,25 @@ void VocalStackOutput::onStop(void *data, calldata_t *cd)
 		switch (code) {
 		case OBS_OUTPUT_BAD_PATH:
 		case OBS_OUTPUT_INVALID_STREAM:
-			error = QObject::tr("VocalStack refused the stream key");
+			error = VocalStackOutput::tr("VocalStack refused the stream key");
 			break;
 		case OBS_OUTPUT_CONNECT_FAILED:
-			error = QObject::tr("OBS could not reach VocalStack. Check this computer's internet "
+			error = VocalStackOutput::tr("OBS could not reach VocalStack. Check this computer's internet "
 					    "connection, then press Start again.");
 			break;
 		case OBS_OUTPUT_DISCONNECTED:
-			error = QObject::tr("Lost the connection to VocalStack. Check this computer's internet "
+			error = VocalStackOutput::tr("Lost the connection to VocalStack. Check this computer's internet "
 					    "connection, then press Start again.");
 			break;
 		case OBS_OUTPUT_ENCODE_ERROR:
-			error = QObject::tr("OBS's encoder stopped, so nothing reached VocalStack. Press Start again; "
+			error = VocalStackOutput::tr("OBS's encoder stopped, so nothing reached VocalStack. Press Start again; "
 					    "if it happens again, lower OBS's load (fewer sources, or a lower output "
 					    "size).");
 			break;
 		default:
 			error = last && *last
-					? QObject::tr("OBS stopped sending to VocalStack: %1").arg(QString::fromUtf8(last))
-					: QObject::tr("OBS stopped sending to VocalStack. Press Start again.");
+					? VocalStackOutput::tr("OBS stopped sending to VocalStack: %1").arg(QString::fromUtf8(last))
+					: VocalStackOutput::tr("OBS stopped sending to VocalStack. Press Start again.");
 		}
 	}
 	if (code != OBS_OUTPUT_SUCCESS)

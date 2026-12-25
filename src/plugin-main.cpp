@@ -29,6 +29,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "dock.hpp"
 #include "scene-sources.hpp"
 #include "transcript-panel.hpp"
+#include "translator.hpp"
 
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
@@ -171,6 +172,11 @@ static void on_frontend_event(enum obs_frontend_event event, void *)
 
 bool obs_module_load(void)
 {
+	// Before anything is built: the interface in OBS's language.
+	install_translations(QString::fromUtf8(obs_get_locale()),
+			     QString::fromUtf8(obs_get_module_data_path(obs_current_module())));
+	if (!translations_locale().isEmpty())
+		obs_log(LOG_INFO, "interface in %s", translations_locale().toUtf8().constData());
 	// Before the dock, which hands the sources their captions.
 	register_scene_sources();
 	dock = new Dock();
@@ -212,5 +218,6 @@ void obs_module_unload(void)
 	obs_hotkey_unregister(toggle_hotkey);
 	obs_hotkey_unregister(start_hotkey);
 	obs_hotkey_unregister(stop_hotkey);
+	remove_translations();
 	obs_log(LOG_INFO, "plugin unloaded");
 }

@@ -574,8 +574,8 @@ static QString start_error(const QString &appBase, const QString &code, const QS
 {
 	if (code == "insufficient_credit" || code == "usage_cap_reached" || code == "quota_exceeded")
 		return QStringLiteral("%1 <a href=\"%2/billing\">%3</a>")
-			.arg(message.toHtmlEscaped(), appBase, QObject::tr("Open billing"));
-	return QObject::tr("Could not start captions: %1").arg(message);
+			.arg(message.toHtmlEscaped(), appBase, Session::tr("Open billing"));
+	return Session::tr("Could not start captions: %1").arg(message);
 }
 
 void Session::startTranscription(bool takeover)

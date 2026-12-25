@@ -1,4 +1,5 @@
 #include "captions-guide.hpp"
+#include "translator.hpp"
 #include "ui.hpp"
 
 #include <QAbstractButton>
@@ -808,10 +809,10 @@ QWidget *Guide::table(const CaptionsGuideCopy &t, bool narrow)
 	// The heads, over the three columns of ticks.
 	const QString heads[] = {t.columns.stream, t.columns.recording, t.columns.chooses};
 	for (int i = 0; i < 3; i++) {
-		auto *h = new QLabel(heads[i]);
+		auto *h = new QLabel(for_capitals(heads[i]));
 		QFont hf = h->font();
 		hf.setCapitalization(QFont::AllUppercase);
-		hf.setLetterSpacing(QFont::AbsoluteSpacing, 0.6);
+		hf.setLetterSpacing(QFont::AbsoluteSpacing, letter_space(0.6));
 		hf.setWeight(QFont::DemiBold);
 		h->setFont(hf);
 		h->setWordWrap(true);
@@ -904,10 +905,10 @@ QWidget *Guide::card(const CaptionsGuideCopy::Kind &k, Glyph g, const QColor &co
 	v->setSpacing(0);
 	h->addLayout(v, 1);
 
-	auto *name = new QLabel(k.name);
+	auto *name = new QLabel(for_capitals(k.name));
 	QFont nf = name->font();
 	nf.setCapitalization(QFont::AllUppercase);
-	nf.setLetterSpacing(QFont::AbsoluteSpacing, 0.8);
+	nf.setLetterSpacing(QFont::AbsoluteSpacing, letter_space(0.8));
 	nf.setWeight(QFont::DemiBold);
 	name->setFont(nf);
 	name->setStyleSheet(QStringLiteral("color: %1; %2").arg(col.name(), size(0.8)));

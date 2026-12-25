@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds and runs the tests that need only libobs and Qt (no OBS window, no
-# network).
+# network), then checks the translations against the source (python3).
 #
 # macOS: against OBS.app's own libraries when OBS Studio is in /Applications,
 # else against the ones the plugin's build leaves under .deps/ (as on a CI
@@ -176,8 +176,14 @@ build caption-track-test "-Isrc $QT_INC" "$QT_LIB $RPATH" \
 build session-start-test "-Isrc $OBS_INC $QT_INC $QT_NET_INC" "$OBS_LIB $QT_LIB $QT_NET_LIB $RPATH" \
 	tests/session-start-test.cpp src/session.cpp src/caption-track.cpp src/silence.cpp src/cutoff.cpp \
 	"$OUT"/session-*.cpp
+build plural-test "$QT_INC" "$QT_LIB $RPATH" tests/plural-test.cpp
+build translator-test "$QT_INC" "$QT_LIB $RPATH" tests/translator-test.cpp src/translator.cpp
 gather
 
 for test in $TESTS; do
 	"$OUT/$test"
 done
+
+# Every string of the interface has its note for translators, and every
+# translation file fits the source (tests/translations/check.py).
+python3 tests/translations/check.py

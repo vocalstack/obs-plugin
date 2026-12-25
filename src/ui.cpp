@@ -1,6 +1,8 @@
 #include "ui.hpp"
 
 #include "balance.hpp"
+#include "mirror.hpp"
+#include "translator.hpp"
 
 #include <QLocale>
 #include <QMenu>
@@ -25,10 +27,12 @@
 #include <QPushButton>
 #include <QStyle>
 #include <QStyledItemDelegate>
+#include <QTextBoundaryFinder>
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QLabel>
 #include <QFrame>
+#include <QGuiApplication>
 #include <QIcon>
 #include <QScrollBar>
 #include <QTimer>
@@ -38,6 +42,37 @@
 namespace ui {
 
 const QStringList SPINNER{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"};
+
+namespace {
+
+// A heading or a name starts where its column starts, whichever way its
+// words run. Left alone, Qt sets Arabic and Hebrew words at the right of
+// their label: in an OBS laid out left to right, a heading as wide as the
+// card would then stand on the right and one as wide as its words on the left.
+void startWithColumn(QLabel *label)
+{
+	const Qt::Alignment side = label->layoutDirection() == Qt::RightToLeft ? Qt::AlignRight : Qt::AlignLeft;
+	label->setAlignment((label->alignment() & Qt::AlignVertical_Mask) | side | Qt::AlignAbsolute);
+}
+
+// Words that wrap, in a language written right to left: Qt sets every line
+// but the last a space's width to the left of where it belongs (the space
+// the line broke at is counted twice), which shaves the first letter of a
+// full line. That much room is kept clear at the label's left.
+void roomForWrappedLines(QLabel *label)
+{
+	if (reads_right_to_left())
+		label->setContentsMargins(label->fontMetrics().horizontalAdvance(QLatin1Char(' ')) + 1, 0, 0, 0);
+}
+
+// A child's place in a row `width` wide that is laid out by hand: as given
+// left to right, mirrored where the interface runs right to left.
+void put(QWidget *child, const QWidget *row, int width, int x, int y, int w, int h)
+{
+	child->setGeometry(row->layoutDirection() == Qt::RightToLeft ? width - x - w : x, y, w, h);
+}
+
+}
 
 Theme Theme::of(const QWidget *w)
 {
@@ -131,7 +166,8 @@ QPushButton[role="edit"] { padding: 0; min-width: CTRL_B1px; max-width: CTRL_B1p
 
 QToolButton[role="link"] {
 	color: BRAND; background: transparent; border: 1px solid transparent; border-radius: 4px;
-	padding: 2px 4px; margin: 0; height: 18px; min-height: 18px; max-height: 18px;
+	/* The whole height is the words': letters that hang below the line or stand high (Kannada, Vietnamese) are cut at the padding. */
+	padding: 0 4px; margin: 0; height: 22px; min-height: 22px; max-height: 22px;
 }
 QToolButton[role="link"]:hover { color: PRIMARYHOVERTEXT; background: rgba(FGRGB,13); }
 QToolButton[role="link"]:pressed { background: rgba(FGRGB,20); }
@@ -188,10 +224,10 @@ QFrame[role="callout"][tone="error"] { background: rgba(ERRORRGB,31); }
    calmly (regular weight); running, in its tone. */
 QLabel[role="pilltitle"] { color: palette(text); font-weight: 600; }
 QLabel[role="pilltitle"][tone="brand"] { font-weight: 400; }
-QLabel[role="pilltitle"][tone="live"] { color: LIVE; font-weight: 700; letter-spacing: 1px; }
+QLabel[role="pilltitle"][tone="live"] { color: LIVE; font-weight: 700; letter-spacing: PILL_SPACEpx; }
 QLabel[role="pilltitle"][tone="warn"] { color: WARN; }
 QLabel[role="muted"][tone="error"] { color: ERROR; }
-QLabel[role="pilltitle"][tone="error"] { color: ERROR; font-weight: 700; letter-spacing: 1px; }
+QLabel[role="pilltitle"][tone="error"] { color: ERROR; font-weight: 700; letter-spacing: PILL_SPACEpx; }
 QLabel[role="pilltitle"][tone="neutral"] { color: MUTED; font-weight: 400; }
 /* A warning's colour over the running row: the colour alone, after the tones, whose
    weight and spacing stay. */
@@ -228,7 +264,7 @@ QLineEdit { height: CTRL_B1px; min-height: CTRL_B1px; max-height: CTRL_B1px; pad
 QPlainTextEdit { border-radius: 10px; padding: 4px 8px; }
 /* CONTROL_H high, as Segmented. Qt also insets the open list by the 2 px
    above and below, so they keep its height right. */
-QComboBox { height: CTRL_COMBOpx; min-height: CTRL_COMBOpx; max-height: CTRL_COMBOpx; padding: 2px 0 2px 12px; }
+QComboBox { height: CTRL_COMBOpx; min-height: CTRL_COMBOpx; max-height: CTRL_COMBOpx; padding: COMBO_PAD; }
 /* The chips size themselves (LanguageChip::sizeHint, or as tall as the
    switch beside them). Qt sets a widget's minimum and maximum height from
    the larger and smaller of height and min-/max-height, so the list's
@@ -276,6 +312,11 @@ QFrame[role="section"] { background: rgba(FGRGB,6); border: 1px solid rgba(FGRGB
 		.replace("POPUPBG", popup);
 	// CONTROL_H: as content heights inside a 1 px border, a 2 px one, and a
 	// list's (1 px border, 2 px padding); a pill's radius, half of it.
+	// A list's words keep clear of its edge on the side away from its arrow,
+	// which Qt puts on the left where the interface runs right to left.
+	s.replace("COMBO_PAD", QGuiApplication::layoutDirection() == Qt::RightToLeft ? "2px 12px 2px 0" : "2px 0 2px 12px");
+	// No space between the letters of a script that joins them.
+	s.replace("PILL_SPACE", letters_join() ? "0" : "1");
 	s.replace("CTRL_COMBO", QString::number(CONTROL_H - 6))
 		.replace("CTRL_B1", QString::number(CONTROL_H - 2))
 		.replace("CTRL_B2", QString::number(CONTROL_H - 4))
@@ -389,16 +430,17 @@ static QFont eyebrow_font(QFont f)
 {
 	scaleFont(f, 0.78);
 	f.setCapitalization(QFont::AllUppercase);
-	f.setLetterSpacing(QFont::AbsoluteSpacing, 0.8);
+	f.setLetterSpacing(QFont::AbsoluteSpacing, letter_space(0.8));
 	f.setWeight(QFont::Medium);
 	return f;
 }
 
 QLabel *eyebrow(const QString &text, QWidget *parent)
 {
-	auto *l = new QLabel(text, parent);
+	auto *l = new QLabel(for_capitals(text), parent);
 	l->setProperty("role", "eyebrow");
 	l->setFont(eyebrow_font(l->font()));
+	startWithColumn(l);
 	return l;
 }
 
@@ -407,6 +449,7 @@ QLabel *muted(const QString &text, QWidget *parent)
 	auto *l = new QLabel(text, parent);
 	l->setProperty("role", "muted");
 	l->setWordWrap(true);
+	roomForWrappedLines(l);
 	return l;
 }
 
@@ -418,6 +461,7 @@ QLabel *title(const QString &text, QWidget *parent)
 	f.setWeight(QFont::DemiBold);
 	l->setFont(f);
 	l->setWordWrap(true);
+	roomForWrappedLines(l);
 	return l;
 }
 
@@ -475,12 +519,12 @@ public:
 			scaleFont(f, 0.85);
 			f.setWeight(QFont::DemiBold);
 			f.setCapitalization(QFont::AllUppercase);
-			f.setLetterSpacing(QFont::AbsoluteSpacing, 0.6);
+			f.setLetterSpacing(QFont::AbsoluteSpacing, letter_space(0.6));
 			painter->save();
 			painter->setFont(f);
 			painter->setPen(ink);
 			painter->drawText(option.rect.adjusted(14, 0, -14, -3), Qt::AlignLeft | Qt::AlignBottom,
-					  index.data().toString());
+					  for_capitals(index.data().toString()));
 			painter->restore();
 			return;
 		}
@@ -498,8 +542,10 @@ public:
 				pen.setCapStyle(Qt::RoundCap);
 				pen.setJoinStyle(Qt::RoundJoin);
 				painter->setPen(pen);
+				// At the row's end: its left where the list runs right to left.
 				const QRectF r = option.rect;
-				const qreal x = r.right() - 14 - 11, cy = r.center().y() + 0.5;
+				const qreal x = option.direction == Qt::RightToLeft ? r.left() + 14 : r.right() - 14 - 11,
+					    cy = r.center().y() + 0.5;
 				const QPointF pts[3] = {{x, cy}, {x + 3.5, cy + 3.5}, {x + 11, cy - 4}};
 				painter->drawPolyline(pts, 3);
 				painter->restore();
@@ -1057,6 +1103,8 @@ void Switch::paintEvent(QPaintEvent *)
 	const Theme t = Theme::of(this);
 	QPainter p(this);
 	p.setRenderHint(QPainter::Antialiasing);
+	// On is at the end: the left where the interface runs right to left.
+	Mirror mirror(p, this);
 	const QRectF track = QRectF(rect()).adjusted(1, 1, -1, -1);
 	const qreal r = track.height() / 2;
 	// On: the chosen pill's blue (Segmented, a list's chosen row).
@@ -1222,6 +1270,7 @@ void Disclosure::paintEvent(QPaintEvent *)
 	const bool lit = isEnabled() && (hovered || hasFocus() || isChecked());
 	QPainter p(this);
 	p.setRenderHint(QPainter::Antialiasing);
+	Mirror mirror(p, this);
 
 	// The round button at the right edge, filled as the language chips are.
 	const QRectF knob(width() - KNOB, (height() - KNOB) / 2.0, KNOB, KNOB);
@@ -1253,8 +1302,8 @@ void Disclosure::paintEvent(QPaintEvent *)
 	const QFontMetrics bm = p.fontMetrics();
 	const int nameW = qMin(bm.horizontalAdvance(text()) + 1, int(knob.left()) - 12);
 	p.setPen(lit ? palette().text().color() : QColor(t.muted));
-	p.drawText(QRect(0, 0, nameW, height()), Qt::AlignLeft | Qt::AlignVCenter,
-		   bm.elidedText(text(), Qt::ElideRight, nameW));
+	mirror.text(QRect(0, 0, nameW, height()), Qt::AlignLeft | Qt::AlignVCenter,
+		    bm.elidedText(text(), Qt::ElideRight, nameW));
 
 	// Folded: what is inside, ending beside the chevron.
 	if (!isChecked() && !summary.isEmpty()) {
@@ -1262,8 +1311,8 @@ void Disclosure::paintEvent(QPaintEvent *)
 		if (right - left > 24) {
 			p.setFont(font());
 			p.setPen(QColor(t.muted));
-			p.drawText(QRect(left, 0, right - left, height()), Qt::AlignRight | Qt::AlignVCenter,
-				   p.fontMetrics().elidedText(summary, Qt::ElideRight, right - left));
+			mirror.text(QRect(left, 0, right - left, height()), Qt::AlignRight | Qt::AlignVCenter,
+				    p.fontMetrics().elidedText(summary, Qt::ElideRight, right - left));
 		}
 	}
 }
@@ -1554,10 +1603,11 @@ void WorkspaceButton::paintEvent(QPaintEvent *)
 	p.setPen(hasFocus() ? QPen(QColor(t.brand), 1.5) : QPen(Qt::NoPen));
 	p.setBrush(fg_of(t, fill));
 	p.drawRoundedRect(r, r.height() / 2, r.height() / 2);
+	Mirror mirror(p, this);
 
 	// The mark on its own, no ring: the pill around it is frame enough.
 	const QRectF mark(WS_INSET, (height() - WS_MARK) / 2.0, WS_MARK, WS_MARK);
-	paintWorkspaceMark(p, mark, workspace, icon, this);
+	mirror.upright(mark, [&](const QRectF &at) { paintWorkspaceMark(p, at, workspace, icon, this); });
 
 	const int chevronX = width() - WS_PAD_R - WS_CHEVRON;
 	const int textX = int(mark.right()) + WS_GAP, textEnd = chevronX - WS_GAP;
@@ -1567,8 +1617,8 @@ void WorkspaceButton::paintEvent(QPaintEvent *)
 	if (textEnd - textX >= fm.horizontalAdvance(QStringLiteral("Wor…"))) {
 		p.setFont(nf);
 		p.setPen(fg_of(t, isEnabled() ? 230 : 110));
-		p.drawText(QRect(textX, 0, textEnd - textX, height()), Qt::AlignVCenter | Qt::AlignLeft,
-			   fm.elidedText(label, Qt::ElideRight, textEnd - textX));
+		mirror.text(QRect(textX, 0, textEnd - textX, height()), Qt::AlignVCenter | Qt::AlignLeft,
+			    fm.elidedText(label, Qt::ElideRight, textEnd - textX));
 	}
 
 	QPen pen(fg_of(t, hovered || open ? 210 : 150), 1.6);
@@ -1638,7 +1688,7 @@ void WorkspaceRow::leaveEvent(QEvent *event)
 
 void WorkspaceRow::mouseMoveEvent(QMouseEvent *event)
 {
-	const bool over = !current && forgetRect().contains(event->position());
+	const bool over = !current && forgetRect().contains(unmirrored(this, event->position()));
 	if (over != overForget) {
 		overForget = over;
 		update();
@@ -1648,7 +1698,7 @@ void WorkspaceRow::mouseMoveEvent(QMouseEvent *event)
 
 void WorkspaceRow::mousePressEvent(QMouseEvent *event)
 {
-	pressedForget = !current && forgetRect().contains(event->position());
+	pressedForget = !current && forgetRect().contains(unmirrored(this, event->position()));
 	if (pressedForget) {
 		event->accept();
 		return;
@@ -1661,7 +1711,7 @@ void WorkspaceRow::mouseReleaseEvent(QMouseEvent *event)
 	if (pressedForget) {
 		pressedForget = false;
 		event->accept();
-		if (forgetRect().contains(event->position()))
+		if (forgetRect().contains(unmirrored(this, event->position())))
 			emit forgetRequested();
 		return;
 	}
@@ -1685,7 +1735,7 @@ bool WorkspaceRow::event(QEvent *e)
 {
 	if (e->type() == QEvent::ToolTip) {
 		const auto *help = static_cast<QHelpEvent *>(e);
-		const QString tip = !current && forgetRect().contains(help->pos()) ? tr("Remove from this OBS")
+		const QString tip = !current && forgetRect().contains(unmirrored(this, help->pos())) ? tr("Remove from this OBS")
 				    : current					   ? tr("In use")
 				    : switchable				   ? tr("Switch to %1").arg(label)
 										   : tr("Stop captions to switch the workspace.");
@@ -1713,6 +1763,7 @@ void WorkspaceRow::paintEvent(QPaintEvent *)
 		p.setBrush(fg_of(t, 13));
 		p.drawRoundedRect(QRectF(rect()).adjusted(2, 1, -2, -1), 9, 9);
 	}
+	Mirror mirror(p, this);
 
 	const int side = 24;
 	const QRectF mark(12, (height() - side) / 2.0, side, side);
@@ -1726,7 +1777,7 @@ void WorkspaceRow::paintEvent(QPaintEvent *)
 	}
 	if (!switchable && !current)
 		p.setOpacity(0.5);
-	paintWorkspaceMark(p, mark, workspace, icon, this);
+	mirror.upright(mark, [&](const QRectF &at) { paintWorkspaceMark(p, at, workspace, icon, this); });
 	p.setOpacity(1);
 
 	// What the right end holds: the tick, or the ✕ while hovered.
@@ -1747,7 +1798,7 @@ void WorkspaceRow::paintEvent(QPaintEvent *)
 	const QString name = nm.elidedText(label, Qt::ElideRight, room);
 	p.setFont(nameFont);
 	p.setPen(ink);
-	p.drawText(QRect(x, 0, room, height()), Qt::AlignVCenter | Qt::AlignLeft, name);
+	mirror.text(QRect(x, 0, room, height()), Qt::AlignVCenter | Qt::AlignLeft, name);
 	if (showChip) {
 		const int cx = x + nm.horizontalAdvance(name) + 8;
 		const QRectF chip(cx, (height() - 16) / 2.0, chipW, 16);
@@ -1758,7 +1809,7 @@ void WorkspaceRow::paintEvent(QPaintEvent *)
 		p.drawRoundedRect(chip, 8, 8);
 		p.setFont(chipFont);
 		p.setPen(lit ? menu_on_text(t) : QColor(t.brand));
-		p.drawText(chip, Qt::AlignCenter, plan);
+		mirror.text(chip, Qt::AlignCenter, plan);
 	}
 
 	QPen line(quiet, 1.7);
@@ -1768,8 +1819,12 @@ void WorkspaceRow::paintEvent(QPaintEvent *)
 	if (current) {
 		line.setColor(lit ? menu_on_text(t) : QColor(t.brand));
 		p.setPen(line);
-		const QPointF tick[3] = {{c.x() - 5, c.y()}, {c.x() - 1.5, c.y() + 3.5}, {c.x() + 5, c.y() - 3.5}};
-		p.drawPolyline(tick, 3);
+		// A tick is a tick either way round.
+		mirror.upright(forgetRect(), [&](const QRectF &at) {
+			const QPointF m = at.center();
+			const QPointF tick[3] = {{m.x() - 5, m.y()}, {m.x() - 1.5, m.y() + 3.5}, {m.x() + 5, m.y() - 3.5}};
+			p.drawPolyline(tick, 3);
+		});
 	} else if (hovered || hasFocus()) {
 		if (overForget) {
 			p.setPen(Qt::NoPen);
@@ -2063,12 +2118,21 @@ int words_height(const QLabel *l, int width)
 		return l->fontMetrics().lineSpacing();
 	return l->fontMetrics().boundingRect(QRect(0, 0, qMax(1, width), 100000), Qt::TextWordWrap | Qt::AlignLeft, l->text()).height();
 }
-// Its longest word: the least a wrapped label can be drawn in.
+// Its longest word: the least a wrapped label can be drawn in. A word is
+// what stands between two places the line may break: Japanese and Chinese
+// have no spaces, and break after almost any letter.
 int longest_word(const QLabel *l)
 {
+	const QString text = l->text();
+	QTextBoundaryFinder breaks(QTextBoundaryFinder::Line, text);
 	int widest = 0;
-	for (const QString &word : l->text().split(QLatin1Char(' '), Qt::SkipEmptyParts))
-		widest = qMax(widest, l->fontMetrics().horizontalAdvance(word) + 2);
+	qsizetype from = 0;
+	for (qsizetype at = breaks.toNextBoundary(); at >= 0; at = breaks.toNextBoundary()) {
+		const QString word = text.mid(from, at - from).trimmed();
+		if (!word.isEmpty())
+			widest = qMax(widest, l->fontMetrics().horizontalAdvance(word) + 2);
+		from = at;
+	}
 	return widest;
 }
 // A label of plain words, which may wrap; anything else keeps its size.
@@ -2091,6 +2155,7 @@ NameLine::NameLine(const QString &name, QWidget *parent) : QWidget(parent), labe
 	QFont f = label->font();
 	f.setWeight(QFont::DemiBold);
 	label->setFont(f);
+	startWithColumn(label);
 	QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 	policy.setHeightForWidth(true);
 	setSizePolicy(policy);
@@ -2211,15 +2276,15 @@ int NameLine::place(int width, bool move) const
 			if (move) {
 				if (QLabel *l = words_of(e))
 					wrap(l, false);
-				e->setGeometry(left, (first - s.height()) / 2, s.width(), s.height());
+				put(e, this, width, left, (first - s.height()) / 2, s.width(), s.height());
 			}
 		}
 		if (move) {
 			wrap(label, wraps);
 			if (wraps)
-				label->setGeometry(0, inset, beside, high - 2 * inset);
+				put(label, this, width, 0, inset, beside, high - 2 * inset);
 			else
-				label->setGeometry(0, 0, qBound(0, any ? left - NAME_GAP : width, width), high);
+				put(label, this, width, 0, 0, qBound(0, any ? left - NAME_GAP : width, width), high);
 		}
 		return high;
 	}
@@ -2230,7 +2295,7 @@ int NameLine::place(int width, bool move) const
 	const int nameHigh = words_height(label, width);
 	if (move) {
 		wrap(label, name > width);
-		label->setGeometry(0, y, width, nameHigh);
+		put(label, this, width, 0, y, width, nameHigh);
 	}
 	y += nameHigh;
 	if (end.isEmpty())
@@ -2247,7 +2312,7 @@ int NameLine::place(int width, bool move) const
 		int x = lower.testFlag(Qt::AlignRight) ? width - rowWide : 0;
 		for (const Part &p : row) {
 			if (move && !p.w->isHidden())
-				p.w->setGeometry(x, y + (rowHigh - p.size.height()) / 2, p.size.width(), p.size.height());
+				put(p.w, this, width, x, y + (rowHigh - p.size.height()) / 2, p.size.width(), p.size.height());
 			x += p.size.width() + END_GAP;
 		}
 		y += rowHigh;
@@ -2381,7 +2446,7 @@ int OptionsLine::place(int width, bool move) const
 			const int w = qMax(1, s.width() - less);
 			left -= w + (left < width ? END_GAP : 0);
 			if (move)
-				e->setGeometry(left, y + (high - s.height()) / 2, w, s.height());
+				put(e, this, width, left, y + (high - s.height()) / 2, w, s.height());
 		}
 		return left;
 	};
@@ -2389,11 +2454,11 @@ int OptionsLine::place(int width, bool move) const
 		const int high = qMax(chipHigh, tallest);
 		const int left = placeEnd(0, high, width - chipLeast - NAME_GAP);
 		if (move)
-			chip->setGeometry(0, (high - chipHigh) / 2, chipWide(count ? left - NAME_GAP : width), chipHigh);
+			put(chip, this, width, 0, (high - chipHigh) / 2, chipWide(count ? left - NAME_GAP : width), chipHigh);
 		return high;
 	}
 	if (move)
-		chip->setGeometry(0, 0, chipWide(width), chipHigh);
+		put(chip, this, width, 0, 0, chipWide(width), chipHigh);
 	placeEnd(chipHigh + LOWER_GAP, tallest, width);
 	return chipHigh + LOWER_GAP + tallest;
 }
@@ -2723,10 +2788,11 @@ void LanguageChip::paintSentence(QPainter &p, const QColor &fg, int x, int end)
 	QColor ink = fg, full = fg;
 	ink.setAlpha(isEnabled() ? 170 : 90);
 	full.setAlpha(isEnabled() ? 255 : 110);
+	Mirror mirror(p, this);
 	auto put = [&](const QString &text, const QFont &f, const QColor &c, int w) {
 		p.setFont(f);
 		p.setPen(c);
-		p.drawText(QRect(x, 0, w + 2, height()), Qt::AlignVCenter, text);
+		mirror.text(QRect(x, 0, w + 2, height()), Qt::AlignVCenter, text);
 		x += w;
 	};
 	// The word before the value, where the chip has room for it with all
@@ -2774,6 +2840,7 @@ void LanguageChip::paintSeveral(QPainter &p, const QColor &fg, int x, int end)
 	QColor ink = fg, full = fg;
 	ink.setAlpha(isEnabled() ? 170 : 90);
 	full.setAlpha(isEnabled() ? 240 : 110);
+	Mirror mirror(p, this);
 	// The word before them first, where it fits with the first of them and
 	// the "+n" for the rest: it says what they are.
 	if (valued) {
@@ -2782,7 +2849,7 @@ void LanguageChip::paintSeveral(QPainter &p, const QColor &fg, int x, int end)
 		if (x + leadW + 6 + least <= end) {
 			p.setFont(font());
 			p.setPen(ink);
-			p.drawText(QRect(x, 0, leadW + 2, height()), Qt::AlignVCenter, sentence.lead);
+			mirror.text(QRect(x, 0, leadW + 2, height()), Qt::AlignVCenter, sentence.lead);
 			x += leadW + 6;
 		}
 	}
@@ -2808,23 +2875,24 @@ void LanguageChip::paintSeveral(QPainter &p, const QColor &fg, int x, int end)
 		if (!flag.isEmpty() && !bare) {
 			const int w = bm.horizontalAdvance(flag);
 			p.setFont(big);
-			p.drawText(QRect(x, 0, w + 2, height()), Qt::AlignVCenter, flag);
+			mirror.text(QRect(x, 0, w + 2, height()), Qt::AlignVCenter, flag);
 			x += w + 6;
 		}
 		p.setFont(strong);
 		QString text = shown == 1 ? nm.elidedText(name, Qt::ElideRight, qMax(0, end - x - restW)) : name;
 		const int w = nm.horizontalAdvance(text);
-		p.drawText(QRect(x, 0, w + 2, height()), Qt::AlignVCenter, text);
+		mirror.text(QRect(x, 0, w + 2, height()), Qt::AlignVCenter, text);
 		x += w;
 		if (i + 1 < shown) {
 			p.setFont(font());
-			p.drawText(QRect(x, 0, fm.horizontalAdvance(comma) + 2, height()), Qt::AlignVCenter, comma);
+			mirror.text(QRect(x, 0, fm.horizontalAdvance(comma) + 2, height()), Qt::AlignVCenter, comma);
 			x += fm.horizontalAdvance(comma);
 		}
 	}
 	if (!rest.isEmpty()) {
 		p.setPen(ink);
-		p.drawText(QRect(x + 8, 0, restW, height()), Qt::AlignVCenter, rest);
+		// "+2" reads so in every language: its sign stays in front.
+		mirror.text(QRect(x + 8, 0, restW, height()), Qt::AlignVCenter | Qt::TextForceLeftToRight, rest);
 	}
 }
 
@@ -2855,6 +2923,7 @@ void LanguageChip::paintEvent(QPaintEvent *)
 	p.setPen(hasFocus() ? QPen(QColor(t.brand), 2) : QPen(Qt::NoPen));
 	p.setBrush(bg);
 	p.drawRoundedRect(r, r.height() / 2, r.height() / 2);
+	Mirror mirror(p, this);
 
 	QColor ink = fg;
 	ink.setAlpha(isEnabled() ? 170 : 90);
@@ -2885,10 +2954,10 @@ void LanguageChip::paintEvent(QPaintEvent *)
 		p.setFont(bold);
 		p.setPen(!lit ? ink : sentence.outline ? QColor(t.brand)
 			  : QColor(t.brand).lightnessF() > 0.5 ? QColor(0x13, 0x14, 0x2b) : QColor(Qt::white));
-		p.drawText(badge, Qt::AlignCenter, mark);
+		mirror.text(badge, Qt::AlignCenter, mark);
 		x = int(badge.right()) + 10;
 	} else {
-		p.drawText(QRect(x, 0, markW, height()), Qt::AlignVCenter, mark);
+		mirror.text(QRect(x, 0, markW, height()), Qt::AlignVCenter, mark);
 		x += markW + CHIP_GAP;
 	}
 
@@ -2917,7 +2986,7 @@ void LanguageChip::paintEvent(QPaintEvent *)
 	scaleFont(big, 1.25);
 	p.setFont(big);
 	const int flagW = QFontMetrics(big).horizontalAdvance(flagText());
-	p.drawText(QRect(x, 0, flagW, height()), Qt::AlignVCenter, flagText());
+	mirror.text(QRect(x, 0, flagW, height()), Qt::AlignVCenter, flagText());
 	x += flagW;
 
 	// "+2" after the code; the code gives way first when the chip is
@@ -2936,7 +3005,7 @@ void LanguageChip::paintEvent(QPaintEvent *)
 		const int gap = flagText().isEmpty() ? 0 : 6;
 		if (plus.isEmpty() || x + gap + codeW + plusW <= end) {
 			x += gap;
-			p.drawText(QRect(x, 0, codeW, height()), Qt::AlignVCenter, codeText());
+			mirror.text(QRect(x, 0, codeW, height()), Qt::AlignVCenter, codeText());
 			x += codeW;
 		}
 	}
@@ -2944,7 +3013,7 @@ void LanguageChip::paintEvent(QPaintEvent *)
 		p.setFont(font());
 		p.setPen(ink);
 		x += 6;
-		p.drawText(QRect(x, 0, plusW, height()), Qt::AlignVCenter, plus);
+		mirror.text(QRect(x, 0, plusW, height()), Qt::AlignVCenter | Qt::TextForceLeftToRight, plus);
 	}
 	// At the right edge: where it ends when the chip is its own width, and
 	// still there when it is given more.

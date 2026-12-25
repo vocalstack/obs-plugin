@@ -228,7 +228,7 @@ def install_plugin(args, config):
     return os.path.join(plugins, name)
 
 
-def write_obs_config(config, ready, websocket_port, plugin_settings):
+def write_obs_config(config, ready, websocket_port, plugin_settings, language=None):
     def write(path, text):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
@@ -240,6 +240,9 @@ def write_obs_config(config, ready, websocket_port, plugin_settings):
         "[General]\nFirstRun=true\nConfirmOnExit=false\nEnableAutoUpdates=false\nInfoIncrement=999\n"
         "LastVersion=999999999\nMacOSPermissionsDialogLastShown=99\n"
     )
+    # OBS in another language than English, as chosen in its settings.
+    if language:
+        general += "Language=%s\n" % language
     basic = "[Basic]\nProfile=%s\nProfileDir=%s\nSceneCollection=%s\nSceneCollectionFile=%s\nConfigOnNewProfile=false\n" % (
         PROFILE,
         PROFILE,
@@ -668,6 +671,16 @@ def stream_received(report, state):
     return sink[-1]["file"]
 
 
+def in_russian_after(report, args, state, out, config):
+    english_after(report, args, state, out, config)
+    said = ""
+    for path in glob.glob(os.path.join(config, "logs", "*.txt")):
+        with open(path, encoding="utf-8", errors="replace") as f:
+            said += f.read()
+    report.check("the plugin's interface is in Russian (OBS's log says so)", "interface in ru-RU" in said)
+    report.check("and its translations were taken away again when the plugin unloaded", "plugin unloaded" in said)
+
+
 def stream_video(report, args, flv, out, what):
     """The stream's own video: a caption in the middle, none at either end."""
     looks, error = stream_looks(args.ffmpeg, flv, out)
@@ -948,6 +961,14 @@ SCENARIOS = [
         "after": english_after,
     },
     {
+        "name": "in-russian",
+        "title": "OBS in Russian: the same with the plugin's interface in Russian, and OBS quits cleanly with it",
+        "language": "ru-RU",
+        "settings": dict(SIGNED_IN, followObs=False, spokenLanguage="en", streamCaptions=True, streamCaptionDefault="en", streamCaptionLanguages=[{"code": "en"}]),
+        "run": english,
+        "after": in_russian_after,
+    },
+    {
         "name": "new-install",
         "title": "a new install: the first Start puts the captions on the video by itself",
         # As the dock saves them at the first sign-in: nothing chosen yet.
@@ -1007,7 +1028,7 @@ def run_scenario(args, scenario, work, speech, total):
         fake_process, ready = start_fake(out, sys.executable)
         fake = FakeClient(ready["api"])
         install_plugin(args, config)
-        write_obs_config(config, ready, args.websocket_port, scenario["settings"])
+        write_obs_config(config, ready, args.websocket_port, scenario["settings"], scenario.get("language"))
         obs_process = subprocess.Popen(
             obs_command(args, args.websocket_port),
             env=obs_environment(home, ready),

@@ -1,6 +1,7 @@
 #include "metadata-panel.hpp"
 
 #include "api.hpp"
+#include "mirror.hpp"
 #include "settings.hpp"
 #include "ui.hpp"
 
@@ -22,6 +23,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QRegularExpression>
 #include <QRegularExpressionValidator>
 #include <QTimer>
 #include <QToolButton>
@@ -54,6 +56,14 @@ static const struct {
 
 // An icon VocalStack gives as SVG (drawn in currentColor), in this colour,
 // px square; none for what does not read.
+// Values typed one after another with commas between: the comma of any
+// keyboard (Arabic's, Chinese's and Japanese's are other signs).
+static QStringList comma_parts(const QString &typed)
+{
+	static const QRegularExpression comma(QStringLiteral("[,،，、]"));
+	return typed.split(comma, Qt::SkipEmptyParts);
+}
+
 static QPixmap tinted_icon(const QString &svg, const QColor &color, int px, qreal dpr)
 {
 	if (svg.isEmpty())
@@ -113,7 +123,7 @@ protected:
 	{
 		clickedKey.clear();
 		for (const auto &hit : hits)
-			if (hit.first.contains(event->position().toPoint()))
+			if (hit.first.contains(ui::unmirrored(this, event->position()).toPoint()))
 				clickedKey = hit.second;
 		QAbstractButton::mousePressEvent(event);
 	}
@@ -136,6 +146,7 @@ protected:
 		p.setPen(QPen(edge, 1));
 		p.setBrush(fill);
 		p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 10, 10);
+		ui::Mirror mirror(p, this);
 
 		// The chevron that opens it, inside on the right.
 		const QColor muted(t.muted), ink = palette().text().color();
@@ -181,7 +192,7 @@ protected:
 		const int h = height();
 		auto draw = [&](const QString &text, const QColor &c, int w) {
 			p.setPen(c);
-			p.drawText(QRect(x, 0, w, h), Qt::AlignLeft | Qt::AlignVCenter, text);
+			mirror.text(QRect(x, 0, w, h), Qt::AlignLeft | Qt::AlignVCenter, text);
 			x += w;
 		};
 		for (int k = 0; k < shown; k++) {
@@ -211,7 +222,7 @@ protected:
 		if (left) {
 			p.setFont(bold);
 			p.setPen(lit ? ink : muted);
-			p.drawText(QRect(x, 0, right - x, h), Qt::AlignLeft | Qt::AlignVCenter, plus(left));
+			mirror.text(QRect(x, 0, right - x, h), Qt::AlignLeft | Qt::AlignVCenter | Qt::TextForceLeftToRight, plus(left));
 		}
 	}
 
@@ -830,7 +841,7 @@ QWidget *MetadataPanel::makeEditor(const Field &f, const QJsonValue &value)
 		}
 		if (type == "multi_choice") {
 			QJsonArray list;
-			for (const QString &part : t.split(',', Qt::SkipEmptyParts))
+			for (const QString &part : comma_parts(t))
 				if (!part.trimmed().isEmpty() && !list.contains(part.trimmed()))
 					list.append(part.trimmed());
 			setValue(key, list.isEmpty() ? QJsonValue() : QJsonValue(list));
@@ -844,7 +855,7 @@ QWidget *MetadataPanel::makeEditor(const Field &f, const QJsonValue &value)
 		connect(box, &QComboBox::activated, this, [box, commit](int index) {
 			const QString picked = box->itemText(index);
 			QStringList now;
-			for (const QString &p : box->property("typed").toString().split(',', Qt::SkipEmptyParts))
+			for (const QString &p : comma_parts(box->property("typed").toString()))
 				if (!p.trimmed().isEmpty())
 					now << p.trimmed();
 			if (!now.contains(picked))
@@ -1091,7 +1102,7 @@ void MetadataPanel::createField()
 							      : type == "choice" || type == "multi_choice";
 	if (hasOptions) {
 		QJsonArray opts;
-		for (const QString &o : newOptions->text().split(',', Qt::SkipEmptyParts))
+		for (const QString &o : comma_parts(newOptions->text()))
 			if (!o.trimmed().isEmpty() && !opts.contains(o.trimmed()))
 				opts.append(o.trimmed());
 		body.insert("options", opts);

@@ -44,6 +44,8 @@ LinkLine::LinkLine(QWidget *parent) : QWidget(parent)
 	h->addWidget(copy);
 	open = linkButton(tr("Open ↗"), nullptr, "muted");
 	open->setToolTip(tr("Open the viewer link in your browser"));
+	open->setAccessibleName(tr("Open ↗"));
+	open->setMinimumWidth(1); // its arrow alone, in a line too short for its word
 	connect(open, &QToolButton::clicked, this, [this]() {
 		if (!address.isEmpty())
 			QDesktopServices::openUrl(QUrl(address));
@@ -55,13 +57,22 @@ LinkLine::LinkLine(QWidget *parent) : QWidget(parent)
 // stays as it is while it says it.
 int LinkLine::foldsBelow() const
 {
-	const int copyWide = chromeWidth(copy) + wordsWidth(copy, tr("Copy"));
-	return ADDRESS_ROOM + 2 * row->spacing() + copyWide + open->sizeHint().width();
+	return ADDRESS_ROOM + row->spacing() + buttonsWidth(tr("Open ↗"));
 }
 
+// Copy and Open side by side, Open saying `words`. By Copy's own word,
+// whatever it says for a moment.
+int LinkLine::buttonsWidth(const QString &words) const
+{
+	const int copyWide = chromeWidth(copy) + wordsWidth(copy, tr("Copy"));
+	return copyWide + row->spacing() + chromeWidth(open) + wordsWidth(open, words);
+}
+
+// Open's arrow alone at the least: two words of a language whose words are
+// long (Копировать, Открыть) are wider than the narrowest dock.
 QSize LinkLine::minimumSizeHint() const
 {
-	return QSize(foldsBelow() - ADDRESS_ROOM - row->spacing(), QWidget::minimumSizeHint().height());
+	return QSize(buttonsWidth(QStringLiteral("↗")), QWidget::minimumSizeHint().height());
 }
 
 void LinkLine::resizeEvent(QResizeEvent *event)
@@ -70,6 +81,9 @@ void LinkLine::resizeEvent(QResizeEvent *event)
 	const QBoxLayout::Direction way = width() < foldsBelow() ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
 	if (row->direction() != way)
 		row->setDirection(way);
+	const QString words = width() < buttonsWidth(tr("Open ↗")) ? QStringLiteral("↗") : tr("Open ↗");
+	if (open->text() != words)
+		open->setText(words);
 }
 
 void LinkLine::setUrl(const QString &url)
@@ -97,7 +111,13 @@ static QString breakable(const QString &text)
 		while (to < text.size() && !text.at(to).isSpace())
 			to++;
 		const QString word = text.mid(from, to - from);
-		if (word.size() <= LONG_WORD) {
+		// Latin letters, figures and signs only: a sentence of a language
+		// written without spaces (Thai, Japanese, Chinese) is no long word,
+		// and breaks where its own writing lets it.
+		bool latin = true;
+		for (const QChar c : word)
+			latin = latin && c.unicode() < 0x0250;
+		if (word.size() <= LONG_WORD || !latin) {
 			out += word;
 		} else {
 			for (int i = 0; i < word.size(); i++) {
@@ -223,7 +243,7 @@ void StreamLinkOffer::setState(const State &s)
 		failure->setText(text);
 	failure->setVisible(!text.isEmpty());
 
-	// A count needs no plural this way: no translator is loaded to pick one.
+	// A count needs no plural this way.
 	const bool counted = ready && s.viewers >= 0;
 	viewers->setFullText(counted ? tr("%1 on the link now").arg(s.viewers) : QString());
 	viewers->setToolTip(counted ? tr("How many people have the viewer link open now") : QString());

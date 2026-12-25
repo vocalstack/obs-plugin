@@ -665,7 +665,7 @@ private:
 			return 0.0425 * S + 0.056 * S + QFontMetricsF(countFont).horizontalAdvance(text) + 0.038 * S;
 		};
 		const qreal pillReserve =
-			pillRoom ? pillWidth(QString::fromUtf8(T("VocalStack.Source.Listening")).arg(888)) + 0.04 * S : 0;
+			pillRoom ? pillWidth(tr("%n listening", nullptr, 888)) + 0.04 * S : 0;
 		// The headline wraps to two lines at most; the card never widens.
 		const qreal headW = W - 2 * pad - pillReserve;
 		const bool twoLines = !opt.headline.isEmpty() && hm.horizontalAdvance(opt.headline) > headW;
@@ -711,9 +711,7 @@ private:
 		}
 		const int n = hub->listeners();
 		if (opt.showListeners && n >= 0 && !url.isEmpty()) {
-			const QString text = QString::fromUtf8(n == 1 ? T("VocalStack.Source.OneListening")
-								      : T("VocalStack.Source.Listening"))
-						     .arg(n);
+			const QString text = tr("%n listening", nullptr, n);
 			const qreal h = 0.085 * S;
 			const qreal w = pillWidth(text);
 			// Right of the headline's row, level with its (first) line.
