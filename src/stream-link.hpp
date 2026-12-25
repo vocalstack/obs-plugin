@@ -6,7 +6,6 @@
 
 #include <functional>
 
-class QLabel;
 class QToolButton;
 
 class QBoxLayout;
@@ -40,34 +39,27 @@ private:
 	QString address;
 };
 
-// Under the Viewer link row's Translate, only what there is to show. A link
-// that is there, a broadcast's or this stream's own: its address, Copy and
-// Open ↗, and under it, when it has something to say, how many have it open
-// and its QR code for the scene. Or, while captions run, that this stream's
-// link could not be made, in the warning colour, with Try again at its end.
-// Nothing while there is no link yet or one is being made. Words only; the
-// dock acts.
+// What the Viewer link row says when this stream's link could not be made:
+// why, and Try again (the link "retry"). For ui::NoteMark, in `w`'s theme.
+QString linkFailure(const QWidget *w, const QString &error);
+
+// Under the Viewer link row's options, for a chosen broadcast's link (there
+// while the broadcast is chosen, so no switch brings it or takes it away):
+// how many have it open, while captions run, and its QR code for the scene.
+// Words only; the dock acts.
 class StreamLinkOffer : public QWidget {
 	Q_OBJECT
 
 public:
-	enum class Phase {
-		None,   // no link yet, or one being made: nothing to show
-		Ready,  // the link is in `url`
-		Failed, // making it failed: `error`, Try again
-	};
-	// The link's QR code as a source in the scene: not offered (the source
-	// shows a broadcast's link only), to be added, or there.
+	// The link's QR code as a source in the scene: to be added, or there.
 	enum class Qr { None, Add, InScene };
 	struct State {
-		Phase phase = Phase::None;
-		QString url, error;
-		// With a link that is there: how many have it open now (-1: not
-		// known, as before captions run), and its QR code.
+		// How many have the link open now (-1: not known, as before
+		// captions run).
 		int viewers = -1;
 		Qr qr = Qr::None;
 		// Whether there is anything of it to show.
-		bool shows() const { return phase == Phase::Failed || (phase == Phase::Ready && !url.isEmpty()); }
+		bool shows() const { return viewers >= 0 || qr != Qr::None; }
 	};
 
 	explicit StreamLinkOffer(QWidget *parent = nullptr);
@@ -81,8 +73,6 @@ public:
 	void setProgram(bool studio, bool onAir);
 
 signals:
-	// Try again: make this stream's link again.
-	void retry();
 	// Add QR code to scene.
 	void addQr();
 
@@ -91,11 +81,8 @@ protected:
 
 private:
 	void showQr(); // the QR code's words: to add it (fewer beside the count), or that it is there; and what they say on hover
-	QLabel *failure;
 	ElidedLabel *viewers;
 	QToolButton *qrButton;
-	LinkLine *link;
-	QWidget *second;
 	Qr qr = Qr::None;
 	bool noScene = false;
 	bool toProgram = false, onAir = false;

@@ -59,11 +59,8 @@ private:
 // Whether viewers see VocalStack Captions: a visible "VocalStack Captions"
 // source in the scene on OBS's program output (nested scenes and groups
 // count). In Studio mode with Duplicate scene that is the copy OBS made of
-// the program scene at the last transition, not the scene itself. The
-// preview one is the scene shown in the preview: the program scene, or in
-// studio mode the scene being prepared.
+// the program scene at the last transition, not the scene itself.
 bool captions_in_program_scene();
-bool captions_in_preview_scene();
 // A VocalStack Captions item in that scene that viewers don't see: its eye
 // off, or a hidden group or nested scene around it.
 bool captions_hidden_in_program_scene();
@@ -107,6 +104,6 @@ void set_captions_language(const QString &lang);
 void fill_captions_language(const QString &lang);
 
 // "VocalStack Captions" and "VocalStack Broadcast Link", added to OBS's
-// list of sources. Unlike the overlay on the preview, these are in the
-// scene: what they show goes into the stream and recordings.
+// list of sources. They are in the scene: what they show goes into the
+// stream and recordings.
 void register_scene_sources();

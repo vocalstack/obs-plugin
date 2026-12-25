@@ -1,5 +1,5 @@
-// Settings against the real libobs and QtCore: the Preview captions choice
-// (showCaptions) is saved, read back, and kept on sign-out. Run with tests/run.sh.
+// Settings against the real libobs and QtCore: saved, read back, and what
+// signing out keeps. Run with tests/run.sh.
 #include "../src/settings.hpp"
 
 #include <obs-module.h>
@@ -36,36 +36,32 @@ int main()
 	QDir(dir).removeRecursively();
 	QDir().mkpath(dir);
 
-	check("no file: Preview on", Settings::load().showCaptions);
-
-	Settings s = Settings::load();
-	s.apiKey = "vs_test";
-	s.showCaptions = false;
-	s.save();
-	check("turned off: read back off", !Settings::load().showCaptions);
-
-	// A file from before showCaptions was saved: on.
+	// A file from when the dock had My preview: the rest of it is read as
+	// before, and what was My preview's goes with the next save.
 	QFile f(dir + "/settings.json");
 	f.open(QIODevice::WriteOnly);
-	f.write(R"({"apiKey":"vs_old"})");
+	f.write(R"({"apiKey":"vs_old","captionLanguage":"es","showCaptions":true,"captionBackground":"#80112233"})");
 	f.close();
-	check("older file: Preview on", Settings::load().showCaptions);
+	Settings s = Settings::load();
+	check("a file with My preview's settings: the others are read", s.apiKey == "vs_old" && s.captionLanguage == "es");
+	s.save();
+	f.open(QIODevice::ReadOnly);
+	const QByteArray saved = f.readAll();
+	f.close();
+	check("saved again: My preview's are gone, the language kept",
+	      !saved.contains("showCaptions") && !saved.contains("captionBackground") && saved.contains("captionLanguage"));
 
 	Settings off;
 	off.apiKey = "vs_key";
 	off.account = "someone";
 	off.transcriptionId = "t1";
-	off.showCaptions = false;
 	off.audioTrack = 3;
 	off.streamCaptions = true;
 	const Settings out = off.signedOut();
-	check("sign-out keeps Preview off", !out.showCaptions);
 	check("sign-out keeps the audio track", out.audioTrack == 3);
 	check("sign-out keeps Viewer CC", out.streamCaptions);
 	check("sign-out drops the key, account and transcription",
 	      out.apiKey.isEmpty() && out.account.isEmpty() && out.transcriptionId.isEmpty());
-	Settings on;
-	check("sign-out keeps Preview on", on.signedOut().showCaptions);
 
 	// The last language followed: saved, read back, and the person's own
 	// (not kept for whoever signs in next).

@@ -101,10 +101,6 @@ struct Settings {
 	// Install a newer release when one is out and nothing is being
 	// transcribed (else the dock offers it).
 	bool autoUpdate = true;
-	bool showCaptions = true;
-	// The caption box's colour over the preview, "#AARRGGBB"; empty:
-	// VocalStack navy at 75 %.
-	QString captionBackground;
 	// The dock was put on screen once; after that OBS keeps where it is.
 	bool dockShown = false;
 	// This install has had the captions on the video (put in a scene from

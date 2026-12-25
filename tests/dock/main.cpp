@@ -51,7 +51,6 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include "caption-overlay.hpp"
 #include "dock.hpp"
 #include "start-panel.hpp"
 #include "translator.hpp"
@@ -381,22 +380,84 @@ static bool click(const QString &asked)
 	return false;
 }
 
-// The captions over OBS's preview, under the tag that says only the streamer
-// sees them: the line a streamer looks for when unsure what viewers get. It
-// must be whole in every language, over a small preview and a large one.
-static void overlay()
+// Where everything on the dock is: each visible widget's place in it. Not
+// the marks at the end of a row's options, which come and go in a place of
+// their own, nor what lies over the page (a window by itself).
+static QHash<QWidget *, QRect> places()
 {
-	for (const QSize &size : {QSize(480, 270), QSize(1280, 720)}) {
-		QImage preview(size, QImage::Format_ARGB32_Premultiplied);
-		preview.fill(QColor("#3a3d48"));
-		QPainter p(&preview);
-		const QRectF tag = CaptionOverlay::draw(p, size, inLanguage("Speaker %1").arg(1),
-							QStringLiteral("Welcome back, everyone. Tonight we have a guest."), QColor());
-		p.end();
-		check(tag.left() >= 0 && tag.right() <= size.width(),
-		      QStringLiteral("over a preview %1 px wide, the tag that says only you see the captions fits").arg(size.width()),
-		      QStringLiteral("it spans %1..%2").arg(qRound(tag.left())).arg(qRound(tag.right())));
-		preview.save(outDir + "/" + scenarioName + "-overlay-" + QString::number(size.width()) + ".png");
+	QHash<QWidget *, QRect> all;
+	for (QWidget *w : dock->findChildren<QWidget *>())
+		if (w->isVisible() && w->window() == dock->window() && !qobject_cast<ui::NoteMark *>(w))
+			all.insert(w, QRect(w->mapTo(dock, QPoint(0, 0)), w->size()));
+	return all;
+}
+
+// What moved, came or went between two looks.
+static QStringList moved(const QHash<QWidget *, QRect> &was, const QHash<QWidget *, QRect> &now)
+{
+	auto named = [](QWidget *w) {
+		QString words = w->accessibleName();
+		if (auto *label = qobject_cast<QLabel *>(w))
+			words = label->text();
+		return QStringLiteral("%1 \"%2\"").arg(w->metaObject()->className(), plain(words).left(40));
+	};
+	QStringList found;
+	for (auto it = was.begin(); it != was.end(); ++it)
+		if (!now.contains(it.key()))
+			found << named(it.key()) + " went";
+		else if (now.value(it.key()) != it.value())
+			found << QStringLiteral("%1 from %2,%3 %4x%5 to %6,%7 %8x%9")
+					 .arg(named(it.key()))
+					 .arg(it->x()).arg(it->y()).arg(it->width()).arg(it->height())
+					 .arg(now[it.key()].x()).arg(now[it.key()].y()).arg(now[it.key()].width()).arg(now[it.key()].height());
+	for (auto it = now.begin(); it != now.end(); ++it)
+		if (!was.contains(it.key()))
+			found << named(it.key()) + " came";
+	return found;
+}
+
+// OUTPUT's switches, flicked there and back: the page stays where it is, and
+// a row's mark says all it has to say.
+static void flick(const QJsonArray &names, const QList<int> &widths, int tall)
+{
+	for (const QJsonValue v : names) {
+		const QString name = inLanguage(v.toString());
+		ui::Switch *onOff = nullptr;
+		for (ui::Switch *s : dock->findChildren<ui::Switch *>())
+			if (s->isVisible() && plain(s->accessibleName()) == plain(name))
+				onOff = s;
+		if (!onOff) {
+			check(false, QStringLiteral("the switch \"%1\" is there").arg(name));
+			continue;
+		}
+		for (int w : widths) {
+			resizeTo(w, tall);
+			for (int turn = 0; turn < 2; turn++) {
+				const bool was = onOff->isChecked();
+				const auto before = places();
+				onOff->click();
+				settle();
+				// A bubble that opened by itself: seen to be whole below.
+				if (QWidget *over = QApplication::activePopupWidget()) {
+					const QRect box = over->geometry();
+					// Across the screen only: the test's dock is taller than
+					// its screen, and the bubble stays by its mark.
+					const QRect room = over->screen()->availableGeometry();
+					bool whole = box.left() >= room.left() && box.right() <= room.right();
+					for (QLabel *l : over->findChildren<QLabel *>())
+						whole = whole && l->height() >= l->heightForWidth(l->width()) && l->width() <= box.width();
+					check(whole, QStringLiteral("at %1 px: what \"%2\" says when it is turned on is whole").arg(w).arg(name));
+					over->grab().save(outDir + "/" + scenarioName + "-" + QString::number(w) + "-bubble.png");
+					over->close();
+					settle();
+				}
+				const QStringList what = moved(before, places());
+				check(onOff->isChecked() != was && what.isEmpty(),
+				      QStringLiteral("at %1 px: turning \"%2\" %3 moves nothing").arg(w).arg(name, was ? "off" : "on"),
+				      onOff->isChecked() == was ? QStringLiteral("it did not turn") : what.mid(0, 4).join("; "));
+				picture(QStringLiteral("%1-%2-%3").arg(w).arg(QString(v.toString()).toLower().replace(' ', '-'), was ? "off" : "on"));
+			}
+		}
 	}
 }
 
@@ -426,9 +487,6 @@ static int run(const QJsonObject &all, const QJsonObject &scenario)
 		resizeTo(widest, tall);
 		check(click(inLanguage(v.toString())), QStringLiteral("\"%1\" is there to click").arg(inLanguage(v.toString())));
 	}
-
-	if (scenario.value("overlay").toBool())
-		overlay();
 
 	// 1. How narrow the dock can be, and that it is as wide as it is made.
 	for (int w : widths) {
@@ -470,6 +528,8 @@ static int run(const QJsonObject &all, const QJsonObject &scenario)
 		for (const QString &s : listed)
 			note("says: " + s.left(120));
 	}
+
+	flick(scenario.value("switches").toArray(), widths, tall);
 
 	// 3. The cards, at the dock's narrowest.
 	resizeTo(minimum, tall);

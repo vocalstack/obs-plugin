@@ -92,7 +92,7 @@ struct TranslateStep {
 	bool keepUnset = false;
 	// Every source set to state.choice.
 	bool setSources = false;
-	// The session asks for state.choice (My preview's feed, saved).
+	// state.choice is to be saved (settings.captionLanguage).
 	bool ask = false;
 	bool choiceChanged = false;
 };
@@ -107,9 +107,8 @@ inline QStringList translate_source_langs(const QList<CaptionsSourceLang> &sourc
 	return langs;
 }
 
-// One step: the state before, the sources now, the language the session
-// asks for now (it drops a refused one by itself), what happened (with
-// `lang` for Pick and Refused).
+// One step: the state before, the sources now, the language saved now
+// (`asking`), what happened (with `lang` for Pick and Refused).
 inline TranslateStep translate_step(const TranslateState &prev, const QList<CaptionsSourceLang> &sources,
 				    const QString &asking, TranslateEvent ev, const QString &lang = QString())
 {
@@ -187,7 +186,7 @@ inline TranslateStep translate_step(const TranslateState &prev, const QList<Capt
 	}
 	case TranslateEvent::Starting:
 	case TranslateEvent::Stopped:
-		// Asked for afresh; idle shows nothing to refuse.
+		// The language is asked for afresh; idle shows nothing to refuse.
 		s.refused.clear();
 		r.ask = asking != s.choice;
 		break;

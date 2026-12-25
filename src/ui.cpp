@@ -26,8 +26,10 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QStyle>
+#include <QScreen>
 #include <QStyledItemDelegate>
 #include <QTextBoundaryFinder>
+#include <QTextDocumentFragment>
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QLabel>
@@ -175,6 +177,10 @@ QToolButton[role="link"]:focus { border-color: rgba(BRANDRGB,160); }
 QToolButton[role="link"]:disabled { color: MUTED; }
 QToolButton[role="link"][tone="muted"] { color: MUTED; }
 QToolButton[role="link"][tone="muted"]:hover { color: BRAND; }
+/* A row that is off, or a link there is not yet: there, and not to be used. */
+ui--OptionsLine QToolButton[role="link"]:disabled, ui--OptionsLine QToolButton[role="link"][tone="muted"]:disabled {
+	color: rgba(FGRGB,80);
+}
 QToolButton[role="close"] { color: MUTED; background: transparent; border: none; border-radius: 4px; }
 QToolButton[role="close"]:hover { color: palette(text); background: rgba(FGRGB,20); }
 QToolButton[role="dismiss"] {
@@ -279,6 +285,9 @@ QComboBox:on { border-radius: CTRL_Rpx; }
 QComboBox:disabled, QLineEdit:disabled, QPlainTextEdit:disabled {
 	color: MUTED; background: rgba(FGRGB,10); border-color: rgba(FGRGB,18);
 }
+/* Drawn by itself, greyed out too: a list's background here would also be
+   taken for the page's, and the chip drawn for a light one. */
+ui--LanguageChip:disabled { background: transparent; border: none; }
 QComboBox::drop-down {
 	subcontrol-origin: padding; subcontrol-position: center right; width: 32px;
 	border: none; border-radius: 0; background: transparent;
@@ -423,6 +432,156 @@ void InfoButton::paintEvent(QPaintEvent *)
 	const qreal cx = r.center().x();
 	p.drawEllipse(QPointF(cx, r.top() + r.height() * 0.28), 1.1, 1.1);
 	p.drawRoundedRect(QRectF(cx - 0.75, r.top() + r.height() * 0.42, 1.5, r.height() * 0.36), 0.75, 0.75);
+}
+
+namespace {
+
+// What a NoteMark says, over the page beside it, until a click elsewhere or
+// Esc.
+class NoteBubble : public QFrame {
+public:
+	NoteBubble(NoteMark *of, const QString &html) : QFrame(of, Qt::Popup | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint)
+	{
+		const Theme t = Theme::of(of);
+		fill = QColor(t.popup);
+		const QStringList rgb = t.fgRgb.split(',');
+		edge = QColor(rgb.value(0).toInt(), rgb.value(1).toInt(), rgb.value(2).toInt(), 40);
+		setAttribute(Qt::WA_TranslucentBackground);
+		setAttribute(Qt::WA_DeleteOnClose);
+		auto *v = new QVBoxLayout(this);
+		v->setContentsMargins(14, 11, 14, 12);
+		auto *words = new QLabel(html);
+		words->setTextFormat(Qt::RichText);
+		words->setWordWrap(true);
+		words->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
+		// No wider than the dock's own page would have it.
+		words->setFixedWidth(qBound(160, of->window()->width() - 60, 260));
+		connect(words, &QLabel::linkActivated, this, [this, of](const QString &link) {
+			close();
+			emit of->linkActivated(link);
+		});
+		v->addWidget(words);
+		adjustSize();
+	}
+
+protected:
+	void paintEvent(QPaintEvent *) override
+	{
+		QPainter p(this);
+		p.setRenderHint(QPainter::Antialiasing);
+		p.setPen(QPen(edge, 1));
+		p.setBrush(fill);
+		p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 12, 12);
+	}
+
+private:
+	QColor fill, edge;
+};
+
+} // namespace
+
+NoteMark::NoteMark(QWidget *parent) : QAbstractButton(parent)
+{
+	setCursor(Qt::PointingHandCursor);
+	setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+	setFocusPolicy(Qt::TabFocus);
+	setAttribute(Qt::WA_Hover);
+	connect(this, &QAbstractButton::clicked, this, &NoteMark::say);
+	hide();
+}
+
+QSize NoteMark::sizeHint() const
+{
+	return QSize(18, 18);
+}
+
+void NoteMark::setNote(const QString &html, bool warn)
+{
+	if (html == note && warn == warning)
+		return;
+	note = html;
+	warning = warn;
+	setToolTip(note);
+	setAccessibleName(QTextDocumentFragment::fromHtml(note).toPlainText());
+	if (bubble)
+		bubble->close(); // it says what no longer holds
+	setVisible(!note.isEmpty());
+	update();
+}
+
+void NoteMark::say()
+{
+	if (note.isEmpty() || !isVisible() || (bubble && bubble->isVisible()))
+		return;
+	bubble = new NoteBubble(this, note);
+	// Under the mark, its end at the mark's, inside the screen.
+	const QSize size = bubble->size();
+	const QRect at(mapToGlobal(QPoint(0, 0)), this->size());
+	int x = layoutDirection() == Qt::RightToLeft ? at.left() - 4 : at.right() + 5 - size.width();
+	int y = at.bottom() + 6;
+	if (const QScreen *on = screen()) {
+		const QRect room = on->availableGeometry();
+		x = qBound(room.left() + 4, x, qMax(room.left() + 4, room.right() - 4 - size.width()));
+		if (y + size.height() > room.bottom())
+			y = at.top() - 6 - size.height();
+	}
+	bubble->move(x, y);
+	bubble->show();
+}
+
+void NoteMark::hideEvent(QHideEvent *event)
+{
+	if (bubble)
+		bubble->close();
+	QAbstractButton::hideEvent(event);
+}
+
+void NoteMark::enterEvent(QEnterEvent *event)
+{
+	hovered = true;
+	update();
+	QAbstractButton::enterEvent(event);
+}
+
+void NoteMark::leaveEvent(QEvent *event)
+{
+	hovered = false;
+	update();
+	QAbstractButton::leaveEvent(event);
+}
+
+void NoteMark::paintEvent(QPaintEvent *)
+{
+	const Theme t = Theme::of(this);
+	const QStringList rgb = t.fgRgb.split(',');
+	QColor ink(rgb.value(0).toInt(), rgb.value(1).toInt(), rgb.value(2).toInt(), hovered ? 220 : 140);
+	QPainter p(this);
+	p.setRenderHint(QPainter::Antialiasing);
+	const QRectF r = QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5);
+	const qreal cx = r.center().x();
+	// A dot and a stem: the i's dot on top, the exclamation mark's under.
+	auto sign = [&](const QColor &col, qreal dot, qreal stem) {
+		p.setPen(Qt::NoPen);
+		p.setBrush(col);
+		p.drawEllipse(QPointF(cx, r.top() + r.height() * dot), 1.15, 1.15);
+		p.drawRoundedRect(QRectF(cx - 0.85, r.top() + r.height() * stem, 1.7, r.height() * 0.36), 0.85, 0.85);
+	};
+	if (warning) {
+		p.setPen(Qt::NoPen);
+		p.setBrush(QColor(t.warn));
+		p.drawEllipse(r);
+		sign(QColor(t.warn).lightnessF() > 0.45 ? QColor(0x1d, 0x1f, 0x26) : QColor(Qt::white), 0.74, 0.22);
+	} else {
+		p.setPen(QPen(hasFocus() ? QColor(t.brand) : ink, 1.3));
+		p.setBrush(Qt::NoBrush);
+		p.drawEllipse(r);
+		sign(hasFocus() ? QColor(t.brand) : ink, 0.28, 0.42);
+	}
+	if (warning && (hasFocus() || hovered)) {
+		p.setPen(QPen(hasFocus() ? QColor(t.brand) : ink, 1.5));
+		p.setBrush(Qt::NoBrush);
+		p.drawEllipse(r.adjusted(-0.7, -0.7, 0.7, 0.7));
+	}
 }
 
 // A small upper-case label's type, from the page's.
@@ -2408,10 +2567,11 @@ bool OptionsLine::eventFilter(QObject *watched, QEvent *event)
 int OptionsLine::place(int width, bool move) const
 {
 	const QSize chipAsks = chip->sizeHint();
-	const int chipLeast = qMin(chip->minimumSizeHint().width(), chipAsks.width()), chipHigh = chipAsks.height();
+	const auto *hugging = qobject_cast<const LanguageChip *>(chip);
+	const int chipLeast = qMin(qMax(chip->minimumSizeHint().width(), hugging ? hugging->severalWidth() : 0), chipAsks.width());
+	const int chipHigh = chipAsks.height();
 	// As wide as its words, in the room it has.
 	auto chipWide = [&](int room) {
-		const auto *hugging = qobject_cast<const LanguageChip *>(chip);
 		return qBound(0, hugging ? hugging->hugWidth(room) : qMin(chipAsks.width(), room), width);
 	};
 	// Everything at the right end, shown or not, and what shows of it.
@@ -2426,6 +2586,8 @@ int OptionsLine::place(int width, bool move) const
 		}
 	}
 	const bool two = !end.isEmpty() && chipLeast + NAME_GAP + qMax(all, endRoom) > width;
+	// The right end's room, kept whatever shows there.
+	const int kept = end.isEmpty() ? 0 : NAME_GAP + (endRoom > 0 ? endRoom : all);
 	if (move)
 		twoLines = two;
 	// The right end from the right edge, in `room`: each thing its own
@@ -2454,7 +2616,8 @@ int OptionsLine::place(int width, bool move) const
 		const int high = qMax(chipHigh, tallest);
 		const int left = placeEnd(0, high, width - chipLeast - NAME_GAP);
 		if (move)
-			put(chip, this, width, 0, (high - chipHigh) / 2, chipWide(count ? left - NAME_GAP : width), chipHigh);
+			put(chip, this, width, 0, (high - chipHigh) / 2,
+			    chipWide(qMin(width - kept, count ? left - NAME_GAP : width)), chipHigh);
 		return high;
 	}
 	if (move)
@@ -2740,11 +2903,35 @@ int LanguageChip::hugWidth(int room) const
 	// Without the word before its value; then without the flag of a single
 	// value too, which gives way before the name is cut short.
 	const int bare = sentenceWidth(false);
-	if (bare <= room || !sentence.several.isEmpty() || sentence.flag.isEmpty())
+	if (bare <= room || !sentence.several.isEmpty())
 		return qMin(room, bare);
-	QFont big = font();
-	scaleFont(big, 1.25);
-	return qMin(room, bare - QFontMetrics(big).horizontalAdvance(sentence.flag) - 6);
+	// Then without its mark (paintEvent).
+	const int named = CHIP_PAD + nameWidth() + 2 + CHIP_GAP + CHEVRON_W + CHIP_PAD;
+	const int marked = named + QFontMetrics(font()).horizontalAdvance(mark) + CHIP_GAP;
+	return qMin(room, marked <= room ? marked : named);
+}
+
+int LanguageChip::nameWidth() const
+{
+	QFont strong = font();
+	// As paintSentence and paintSeveral draw it.
+	if (sentence.several.isEmpty() || !sentence.lead.isEmpty()) {
+		strong.setWeight(QFont::Bold);
+		scaleFont(strong, 1.1);
+	}
+	const QFontMetrics nm(strong);
+	if (sentence.several.isEmpty())
+		return nm.horizontalAdvance(sentence.name);
+	const int more = int(sentence.several.size()) - 1;
+	return nm.horizontalAdvance(sentence.several.first().second) +
+	       (more ? 8 + QFontMetrics(font()).horizontalAdvance(QStringLiteral("+%1").arg(more)) : 0);
+}
+
+int LanguageChip::severalWidth() const
+{
+	if (sentence.several.size() < 2)
+		return 0;
+	return CHIP_PAD + QFontMetrics(font()).horizontalAdvance(mark) + CHIP_GAP + nameWidth() + 2 + CHIP_GAP + CHEVRON_W + CHIP_PAD;
 }
 
 QSize LanguageChip::sizeHint() const
@@ -2770,9 +2957,10 @@ QSize LanguageChip::sizeHint() const
 QSize LanguageChip::minimumSizeHint() const
 {
 	// As wide as its words: its mark and its value at least, a long value
-	// cut short.
+	// cut short. In the narrowest dock that leaves a mark its place beside
+	// it (NoteMark).
 	if (sentence.hug && !sentence.name.isEmpty())
-		return QSize(qMin(sentenceWidth(false), 132), CHIP_H);
+		return QSize(qMin(sentenceWidth(false), 126), CHIP_H);
 	// Said in full, it takes the width it is given.
 	return sentence.name.isEmpty() ? sizeHint() : QSize(120, CHIP_H);
 }
@@ -2956,10 +3144,11 @@ void LanguageChip::paintEvent(QPaintEvent *)
 			  : QColor(t.brand).lightnessF() > 0.5 ? QColor(0x13, 0x14, 0x2b) : QColor(Qt::white));
 		mirror.text(badge, Qt::AlignCenter, mark);
 		x = int(badge.right()) + 10;
-	} else {
+	} else if (!sentence.hug || sentence.name.isEmpty() ||
+		   x + markW + CHIP_GAP + nameWidth() <= width() - CHIP_PAD - CHEVRON_W - CHIP_GAP) {
 		mirror.text(QRect(x, 0, markW, height()), Qt::AlignVCenter, mark);
 		x += markW + CHIP_GAP;
-	}
+	} // else it gives way before the language's name is cut short
 
 	auto drawChevron = [&]() {
 		const int cx = width() - CHIP_PAD - CHEVRON_W;

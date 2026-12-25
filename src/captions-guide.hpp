@@ -6,7 +6,7 @@ class QWidget;
 namespace ui {
 
 // "How captions work": a modal over `over` (the OBS window; `from`'s window
-// when null) that shows, in a drawn diagram and four cards, where each kind
+// when null) that shows, in a drawn diagram and a table, where each kind
 // of caption goes and who sees it. Styled after `from` (the dock). Esc, ✕,
 // Got it or a click on the dimmed backdrop closes it. Deletes itself.
 QDialog *showCaptionsGuide(QWidget *from, QWidget *over = nullptr);

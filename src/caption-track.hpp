@@ -10,9 +10,8 @@
 // What to caption from one subscribe socket, in one language: the newest
 // row the moment it is heard, replaced by its sentence when that comes,
 // rewritten when the engine amends it or a person corrects it, and cleared
-// a while after the last words. One for the preview overlay (in Session),
-// one per language the stream's captions and the scene's caption sources
-// ask for (CaptionFeeds).
+// a while after the last words. One per language the stream's captions and
+// the scene's caption sources ask for (CaptionFeeds).
 class CaptionTrack : public QObject {
 	Q_OBJECT
 

@@ -133,30 +133,16 @@ static QString breakable(const QString &text)
 	return out;
 }
 
+QString linkFailure(const QWidget *w, const QString &error)
+{
+	return StreamLinkOffer::tr("Couldn't make the viewer link: %1").arg(breakable(error).toHtmlEscaped()) +
+	       QStringLiteral(" <a href=\"retry\" style=\"color:%1; text-decoration:none;\">%2</a>")
+		       .arg(Theme::of(w).brand, StreamLinkOffer::tr("Try again"));
+}
+
 StreamLinkOffer::StreamLinkOffer(QWidget *parent) : QWidget(parent)
 {
-	auto *v = new QVBoxLayout(this);
-	v->setContentsMargins(0, 0, 0, 0);
-	v->setSpacing(0);
-	link = new LinkLine;
-	link->hide();
-	v->addWidget(link);
-	// This stream's link could not be made: in the warning colour, wrapped
-	// as the dock is wide, Try again at its end.
-	failure = muted();
-	failure->setTextFormat(Qt::RichText);
-	failure->setProperty("level", "warn");
-	failure->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
-	// Whatever the error says, it wraps rather than widen the page.
-	failure->setMinimumWidth(1);
-	connect(failure, &QLabel::linkActivated, this, &StreamLinkOffer::retry);
-	failure->hide();
-	v->addWidget(failure);
-	const int lineHeight = link->sizeHint().height();
-
-	// Under a link that is there: who has it open, and its QR code.
-	second = new QWidget;
-	auto *sh = new QHBoxLayout(second);
+	auto *sh = new QHBoxLayout(this);
 	sh->setContentsMargins(0, 0, 0, 0);
 	sh->setSpacing(4);
 	viewers = new ElidedLabel;
@@ -169,9 +155,6 @@ StreamLinkOffer::StreamLinkOffer(QWidget *parent) : QWidget(parent)
 	qrButton->setMinimumWidth(1); // showQr says it in fewer words, rather than widen the page
 	connect(qrButton, &QToolButton::clicked, this, &StreamLinkOffer::addQr);
 	sh->addWidget(qrButton);
-	second->setFixedHeight(lineHeight);
-	second->hide();
-	v->addWidget(second);
 }
 
 void StreamLinkOffer::resizeEvent(QResizeEvent *event)
@@ -194,7 +177,7 @@ void StreamLinkOffer::showQr()
 	} else if (qr == Qr::Add) {
 		text = toProgram ? tr("Add QR code to Program") : tr("Add QR code to scene");
 		// Beside the count, or the little its empty place still takes.
-		int room = width() - wordsWidth(qrButton, text) - chromeWidth(qrButton) - second->layout()->spacing() -
+		int room = width() - wordsWidth(qrButton, text) - chromeWidth(qrButton) - layout()->spacing() -
 			   qMax(viewers->minimumSizeHint().width(),
 				viewers->fullText().isEmpty() ? 0 : viewers->sizeHint().width());
 		if (room < 0)
@@ -231,26 +214,13 @@ void StreamLinkOffer::sayNoScene()
 
 void StreamLinkOffer::setState(const State &s)
 {
-	const bool ready = s.phase == Phase::Ready && !s.url.isEmpty();
-	link->setUrl(ready ? s.url : QString());
-	link->setVisible(ready);
-	QString text;
-	if (s.phase == Phase::Failed)
-		text = tr("Couldn't make the viewer link: %1").arg(breakable(s.error).toHtmlEscaped()) +
-		       QStringLiteral(" <a href=\"retry\" style=\"color:%1; text-decoration:none;\">%2</a>")
-			       .arg(Theme::of(this).brand, tr("Try again"));
-	if (failure->text() != text)
-		failure->setText(text);
-	failure->setVisible(!text.isEmpty());
-
 	// A count needs no plural this way.
-	const bool counted = ready && s.viewers >= 0;
+	const bool counted = s.viewers >= 0;
 	viewers->setFullText(counted ? tr("%1 on the link now").arg(s.viewers) : QString());
 	viewers->setToolTip(counted ? tr("How many people have the viewer link open now") : QString());
-	qr = ready ? s.qr : Qr::None;
+	qr = s.qr;
 	qrButton->setVisible(qr != Qr::None);
 	qrButton->setEnabled(qr == Qr::Add);
-	second->setVisible(counted || qr != Qr::None);
 	showQr();
 }
 

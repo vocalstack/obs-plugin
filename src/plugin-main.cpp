@@ -25,7 +25,6 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include <QMetaObject>
 #include <QWidget>
 
-#include "caption-overlay.hpp"
 #include "dock.hpp"
 #include "scene-sources.hpp"
 #include "transcript-panel.hpp"
@@ -35,7 +34,6 @@ OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
 
 static Dock *dock = nullptr;
-static CaptionOverlay *overlay = nullptr;
 // Start/Stop, and one each for Start and Stop, for a key or a Stream Deck
 // button that must never do the other. The first keeps the name and the
 // save key it had as the only hotkey, so its bindings carry over.
@@ -92,10 +90,8 @@ static void on_frontend_event(enum obs_frontend_event event, void *)
 {
 	switch (event) {
 	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
-		overlay = CaptionOverlay::attach();
 		if (dock) {
 			dock->sceneCollectionLoaded();
-			dock->setOverlay(overlay);
 			auto *main = static_cast<QMainWindow *>(obs_frontend_get_main_window());
 			dock->watchClose(main);
 			dock->showFirstTime(main);
@@ -162,8 +158,6 @@ static void on_frontend_event(enum obs_frontend_event event, void *)
 	case OBS_FRONTEND_EVENT_EXIT:
 		if (dock)
 			dock->shutdown();
-		delete overlay;
-		overlay = nullptr;
 		break;
 	default:
 		break;

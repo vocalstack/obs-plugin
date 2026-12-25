@@ -1035,16 +1035,6 @@ bool captions_in_program_scene()
 	return scene && scene_shows_captions(scene);
 }
 
-bool captions_in_preview_scene()
-{
-	if (obs_frontend_preview_program_mode_active()) {
-		OBSSourceAutoRelease preview = obs_frontend_get_current_preview_scene();
-		if (preview)
-			return scene_shows_captions(preview);
-	}
-	return captions_in_program_scene();
-}
-
 bool captions_hidden_in_program_scene()
 {
 	OBSSourceAutoRelease scene = on_air_scene();

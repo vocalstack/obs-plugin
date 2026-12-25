@@ -24,13 +24,13 @@ namespace {
 // a "Name" and a "Clear" too, with words of their own for them.
 // tests/translations/check.py holds this list to the source.
 const char *const OURS[] = {
-	"Api", "AuthPanel", "BroadcastGuide", "CaptionFeed", "CaptionFeeds", "CaptionOverlay", "CaptionPainter", "CaptionTrack",
+	"Api", "AuthPanel", "BroadcastGuide", "CaptionFeed", "CaptionFeeds", "CaptionPainter", "CaptionTrack",
 	"CaptionsGuide", "ConnectLogin", "Counted", "Credit", "Cutoff", "Dock", "LanguagePicker", "Languages", "LinkPainter",
 	"MetadataPanel", "NativeAuth", "Net", "Painter", "RecordingSubtitles", "SceneHub", "Session", "Silence", "SocialButtons",
 	"StartPanel", "StreamCaptions", "SupportPanel", "TrackMeterBar", "TrackReader", "TranscriptPanel", "Updater",
 	"VocalStackOutput", "WarmPing", "WebSocket", "ui::Callout", "ui::Card", "ui::Disclosure", "ui::ElidedLabel",
 	"ui::FitButton", "ui::FoldingRow", "ui::IconButton", "ui::InfoButton", "ui::LanguageChip", "ui::LinkLine",
-	"ui::NameLine", "ui::OptionsLine", "ui::ReloadingCombo", "ui::ScriptRow", "ui::Segmented", "ui::StreamLinkOffer",
+	"ui::NameLine", "ui::NoteMark", "ui::OptionsLine", "ui::ReloadingCombo", "ui::ScriptRow", "ui::Segmented", "ui::StreamLinkOffer",
 	"ui::Switch", "ui::WorkspaceButton", "ui::WorkspaceMark", "ui::WorkspaceRow",
 };
 

@@ -61,10 +61,6 @@ target_compile_definitions(dock-test PRIVATE HAVE_OBSCONFIG_H)
 target_link_libraries(dock-test PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::Svg CURL::libcurl ${OBS_LIBRARIES})
 
 if(APPLE)
-  # The preview's caption overlay joins OBS's window on macOS.
-  enable_language(OBJCXX)
-  target_sources(dock-test PRIVATE "${PLUGIN_ROOT}/src/overlay-mac.mm")
-  target_link_libraries(dock-test PRIVATE "-framework AppKit" "-framework Foundation")
   target_compile_options(dock-test PRIVATE -Wno-quoted-include-in-framework-header)
 endif()
 

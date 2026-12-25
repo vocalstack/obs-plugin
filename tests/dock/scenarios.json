@@ -8,7 +8,7 @@
     "A scenario: settings (the plugin's settings.json; none: signed out; apiKey is replaced by the test's own), api (broadcasts and routes the made-up VocalStack answers with),",
     "open (things clicked first, by their words or accessible name), says / saysNot (words a visible label, button or list shows, or a visible widget's accessible name),",
     "startRow (start: the Start button's words; states: words the row must show in a state: idle, waiting for OBS, connecting, running, 0:07, running, 1:02:03, stopping).",
-    "overlay: the captions over OBS's preview are pictured too (for previews 480 and 1280 px wide), and the tag over them that says only the streamer sees them must fit both.",
+    "switches: OUTPUT's switches (by their names) flicked there and back at every width: nothing on the page may move, come or go for it, but the mark at the end of a row's options (ui::NoteMark). What the mark says is then opened, and must be whole.",
     "languages: OBS locales the scenarios of inLanguages are run in again, the dock drawn in that language (data/translations) and, with rightToLeft, laid out right to left: the same measurements; of what a scenario says, the words the language translates must show in it and not in English.",
     "allowance: px a language may take beyond minimumWidth where its letters come from the system's typeface, which differs between machines (GitHub's macOS draws one Tamil word 1 px wider than another macOS). Languages named by DOCK_TEST_LANGUAGES are held to minimumWidth itself."
   ],
@@ -54,6 +54,7 @@
     "signed-out",
     "idle",
     "follows-obs",
+    "closed-captions-cannot-show",
     "translated-with-viewer-link",
     "broadcast-chosen",
     "more-options",
@@ -78,7 +79,6 @@
     },
     {
       "name": "idle",
-      "overlay": true,
       "settings": {
         "apiKey": "set",
         "account": "Sam Rivera",
@@ -93,11 +93,14 @@
         "Closed captions",
         "Viewer link",
         "On video",
-        "My preview"
+        "Style",
+        "Sample",
+        "Translate: Off"
       ],
       "saysNot": [
         "Translate to",
-        "Add to scene"
+        "Add to scene",
+        "My preview"
       ],
       "startRow": {
         "start": "Start captions",
@@ -137,7 +140,10 @@
             ]
           }
         ]
-      }
+      },
+      "switches": [
+        "Closed captions"
+      ]
     },
     {
       "name": "follows-obs",
@@ -156,13 +162,13 @@
         "Start with stream or recording",
         "Closed captions",
         "Viewer link",
-        "On video",
-        "My preview"
+        "On video"
       ],
       "saysNot": [
         "Start captions",
         "Translate to",
-        "Add to scene"
+        "Add to scene",
+        "My preview"
       ]
     },
     {
@@ -183,14 +189,14 @@
         "Start captions",
         "Closed captions",
         "Viewer link",
-        "On video",
-        "My preview"
+        "On video"
       ],
       "saysNot": [
         "Start with stream or recording",
         "Start with OBS",
         "Waiting for OBS to stream or record",
-        "Start now"
+        "Start now",
+        "My preview"
       ]
     },
     {
@@ -218,16 +224,46 @@
         "Closed captions",
         "Viewer link",
         "On video",
-        "My preview",
         "Translate: English"
       ],
       "saysNot": [
         "Translate to",
-        "Add to scene"
+        "Add to scene",
+        "My preview"
       ],
       "startRow": {
         "start": "Start captions"
-      }
+      },
+      "switches": [
+        "Closed captions"
+      ]
+    },
+    {
+      "name": "closed-captions-cannot-show",
+      "//": "Closed captions on for a language they can't show: the row's mark says so, and in the bubble it opens.",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false,
+        "spokenLanguage": "ru",
+        "streamCaptions": true,
+        "streamCaptionDefault": "",
+        "streamCaptionLanguages": [
+          {
+            "code": ""
+          }
+        ]
+      },
+      "says": [
+        "Closed captions can't show Russian. Use On video or the viewer link."
+      ],
+      "switches": [
+        "Closed captions"
+      ]
     },
     {
       "name": "translated-with-viewer-link",
@@ -267,17 +303,21 @@
         "Closed captions",
         "Viewer link",
         "On video",
-        "My preview",
         "Translate: English",
         "Translate: Spanish, French, Japanese"
       ],
       "saysNot": [
         "Translate to",
-        "Add to scene"
+        "Add to scene",
+        "My preview"
       ],
       "startRow": {
         "start": "Start captions"
-      }
+      },
+      "switches": [
+        "Closed captions",
+        "Viewer link"
+      ]
     },
     {
       "name": "broadcast-chosen",
@@ -320,17 +360,20 @@
         "Closed captions",
         "Viewer link",
         "On video",
-        "My preview",
         "Translate: Polish",
         "Translate: Off"
       ],
       "saysNot": [
         "Translate to",
-        "Add to scene"
+        "Add to scene",
+        "My preview"
       ],
       "startRow": {
         "start": "Start captions"
-      }
+      },
+      "switches": [
+        "Closed captions"
+      ]
     },
     {
       "name": "more-options",
@@ -351,12 +394,12 @@
         "Detect speakers",
         "Closed captions",
         "Viewer link",
-        "On video",
-        "My preview"
+        "On video"
       ],
       "saysNot": [
         "Translate to",
-        "Add to scene"
+        "Add to scene",
+        "My preview"
       ],
       "startRow": {
         "start": "Start captions"

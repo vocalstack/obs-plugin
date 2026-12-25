@@ -89,9 +89,8 @@ CaptionPlan plan_captions(const CcChoice &choice, const QString &spoken);
 QString cc_heard_cant_show(const CcChoice &choice, const QString &set, const QString &heard, bool running);
 
 // The first Start of a new install puts the captions on the video, as On
-// video's switch does: a new install has My preview on and everything else
-// off, so its first captions would show to the streamer alone, with
-// nothing in the stream. Only a Start by hand (`byHand`: the button, Start
+// video's switch does: a new install has everything off, so its first
+// captions would show nowhere. Only a Start by hand (`byHand`: the button, Start
 // now or a hotkey): captions that started with OBS's stream or recording
 // were not asked for just then, and nothing is drawn into a picture that
 // is going out because of them. Only while this install has never had them

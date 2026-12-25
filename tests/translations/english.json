@@ -44,9 +44,6 @@
 		"Name": {
 			"note": "Noun. The heading drawn in capitals over the field for the person's own name, in the new-account form on the sign-in page. A person's name (what a transcript is called is a string of its own). Tight: one line."
 		},
-		"Name|of a transcript": {
-			"note": "Noun. The label, shown as written, over the field under Transcript on the Settings page: what the transcript is called in VocalStack. The name of a thing, as OBS says it of a scene or a source; where the language has one word for both, the same as 'Name'. Only what stands before the | is the English text. Tight: one line."
-		},
 		"I agree to the Terms and the Privacy Policy": {
 			"note": "Screen-reader name (not visible) of the checkbox in the new-account form that must be ticked before the account can be created. It says the same as the visible text beside the box ('I agree to the %1 and the %2.' with the links 'Terms' and 'Privacy Policy'): word it the same way. 'I' is the person creating the account."
 		},
@@ -127,18 +124,14 @@
 		"At least %1 characters.": {
 			"note": "Note shown under the Password field of the new-account form on the sign-in page while the password typed so far is too short. %1 is the smallest number of characters allowed, 8 at present. Same words as that field's placeholder ('At least %1 characters'), here as a sentence with a full stop. Wraps."
 		},
-		"Preview only · viewers don't see this": {
-			"note": "Small tag drawn in capital letters right above the captions that the plugin lays over OBS's own preview (the My preview output, and the Sample caption). It is there to reassure a streamer who wonders whether the audience gets these captions: they do NOT go out. They show only on the preview, on the streamer's own screen, and are not in the stream or the recording. 'Preview' is OBS's preview of the scene (the word OBS itself uses, as in the switch 'My preview'), not a trial or a sample of something; 'viewers' is the stream's audience; 'this' is the caption under the tag. A plain statement of fact: not a warning, an error or an instruction. Keep the '·' between the two phrases. Tight: one line that never wraps; much longer than the English and a small preview cuts it off at both ends.",
-			"capitals": true
-		},
 		"Speaker %1": {
-			"note": "Label for a person talking who has no name yet, put before their words ('… 2: Hello everyone'). Shown in the captions over the preview and on the video, in the VocalStack Transcript dock, and written into the subtitle files saved beside recordings. A person who speaks, not a loudspeaker. %1 is the speaker's number, e.g. 2."
+			"note": "Label for a person talking who has no name yet, put before their words ('… 2: Hello everyone'). Shown in the captions on the video, in the VocalStack Transcript dock, and written into the subtitle files saved beside recordings. A person who speaks, not a loudspeaker. %1 is the speaker's number, e.g. 2."
 		},
 		"How captions work": {
 			"note": "Title of the guide dialog (and of its window) that the round (i) button beside the OUTPUT heading opens: it explains the four places captions can go and who sees each. Also that button's screen-reader name. Wraps in the dialog."
 		},
 		"Turn on any mix. Each one reaches different people.": {
-			"note": "Line under the title of the 'How captions work' guide. 'any mix' is any combination of the four outputs listed below it (On video, Closed captions, Viewer link, My preview), each turned on with its switch in the OUTPUT card; 'Each one' is each of those outputs, which reaches a different audience. Addressed to the streamer. Wraps."
+			"note": "Line under the title of the 'How captions work' guide. 'any mix' is any combination of the three outputs listed below it (On video, Closed captions, Viewer link), each turned on with its switch in the OUTPUT card; 'Each one' is each of those outputs, which reaches a different audience. Addressed to the streamer. Wraps."
 		},
 		"Your OBS": {
 			"note": "Label under the drawing of a monitor in the diagram of the 'How captions work' guide: the streamer's own OBS, where the captions set out from. OBS is a product name and stays. Tight: one line, cut off with … beyond about 20 characters."
@@ -148,12 +141,6 @@
 		},
 		"Recording": {
 			"note": "Noun: the video file OBS records, not the act of recording. Two uses in the 'How captions work' guide: the label under the drawing of a film strip in the diagram (as written), and the head of a table column (drawn in capitals) ticked for the kinds of captions that are in recordings. Tight: that column is only about 9 capital letters wide, and a longer single word is cut off."
-		},
-		"Your screen": {
-			"note": "Label written for the diagram of the 'How captions work' guide: the streamer's own screen, where the captions of My preview stay and nobody else sees them. The diagram as it is now does not draw this label. Tight: a one-line label of two or three words."
-		},
-		"Only you": {
-			"note": "Small badge with an eye icon on the drawing of the streamer's monitor in the diagram of the 'How captions work' guide: nobody but the streamer sees the captions of My preview. 'you' is the streamer. Tight: two or three short words on one line."
 		},
 		"VocalStack": {
 			"note": "The product's name. Label under the cloud in the diagram of the 'How captions work' guide, and the window title of the plugin's message boxes over OBS (account suspended, credit warning). A brand: stays exactly as written.",
@@ -172,11 +159,11 @@
 			"note": "The abbreviation for closed captions as it is written on the button of video players. Drawn on the little player button, and struck through beside the film strip (recordings carry none), in the diagram of the 'How captions work' guide. A literal: stays exactly as written.",
 			"same": true
 		},
-		"On video goes into your live stream and recording. Closed captions go into the live stream only. My preview stays on your screen. VocalStack sends captions and translations to phones and browsers through your viewer link.": {
-			"note": "Screen-reader description (not visible) of the diagram in the 'How captions work' guide: it says in words what the picture shows. On video, Closed captions, My preview and viewer link are the names of the dock's switches: use the same words as their own strings. 'your' is the streamer; 'recording' is the video file OBS records. Length is free."
+		"On video goes into your live stream and recording. Closed captions go into the live stream only. VocalStack sends captions and translations to phones and browsers through your viewer link.": {
+			"note": "Screen-reader description (not visible) of the diagram in the 'How captions work' guide: it says in words what the picture shows. On video, Closed captions and viewer link are the names of the dock's switches: use the same words as their own strings. 'your' is the streamer; 'recording' is the video file OBS records. Length is free."
 		},
 		"Viewer chooses": {
-			"note": "Head of the third column (drawn in capitals) of the table in the 'How captions work' guide. Ticked for Closed captions (each viewer turns them on in the player) and for Viewer link (each viewer opens it and picks a language); not ticked for On video and My preview, where the viewer has no say. 'Viewer' is one person watching. Tight: the column is only about 9 capital letters wide; the head wraps between words, but a longer single word is cut off.",
+			"note": "Head of the third column (drawn in capitals) of the table in the 'How captions work' guide. Ticked for Closed captions (each viewer turns them on in the player) and for Viewer link (each viewer opens it and picks a language); not ticked for On video, where the viewer has no say. 'Viewer' is one person watching. Tight: the column is only about 9 capital letters wide; the head wraps between words, but a longer single word is cut off.",
 			"capitals": true
 		},
 		"Yes": {
@@ -205,15 +192,6 @@
 		},
 		"A broadcast's link never changes.": {
 			"note": "Small print under the Viewer link row in the table of the 'How captions work' guide: with a broadcast chosen in the BROADCAST card, the viewer link is that broadcast's permanent address, the same at every stream. 'broadcast' is VocalStack's permanent page, not an OBS stream: use the same word as the title of the BROADCAST card. Wraps."
-		},
-		"My preview": {
-			"note": "Name of the output that shows captions over OBS's preview, on the streamer's own screen only, never in the stream or a recording. It is the name of that switch in the OUTPUT card (and the screen-reader description of the Translate chip under it) and of its row in the table of the 'How captions work' guide. 'My' is the streamer; 'preview' is OBS's preview of the scene: use the word OBS uses for it. Other strings refer to it by this name. Tight: about 12 characters fit on a line beside the switch in a 228 px dock."
-		},
-		"Captions over your OBS preview, to check what VocalStack hears. Only you see them.": {
-			"note": "Description of the My preview output in the table of the 'How captions work' guide. 'your OBS preview' is the preview of the scene in OBS's window (use the word OBS uses for it); 'what VocalStack hears' is what is being transcribed from the sound; 'you' is the streamer; 'them' is these captions. OBS and VocalStack stay as written. Wraps."
-		},
-		"Hidden while On video is in your scene.": {
-			"note": "Small print under the My preview row in the table of the 'How captions work' guide. What is hidden is My preview (its row in the dock and its captions over the preview), for as long as the scene already shows the On video captions. On video is the name of the dock's switch: use the same words as its own string. 'scene' is an OBS scene: use OBS's word. Wraps."
 		},
 		"Who sees it": {
 			"note": "Bold label at the start of a line on a card of the guide dialogs, followed on the same line by the answer (who gets to see that kind of caption). 'it' is the kind of caption the card describes. A label, not a question. No card of the present guides fills this line in, so it is not shown at present."
@@ -445,8 +423,8 @@
 		"Off": {
 			"note": "A state, not a command: the feature is turned off. Used as (1) the third option of Detect speakers (When needed / Always / Off), in More options and on the Broadcast editor page; (2) the first option of 'Subtitles beside recordings' on the Settings page (before SRT and SRT + VTT): no subtitle files; (3) the value on the Translate chips of the OUTPUT card, right after the word Translate: no translation, captions as spoken. For screen readers it is put into 'Translate: %1'. Tight: very short."
 		},
-		"Translates the captions on your video and in My preview.": {
-			"note": "Tooltip of the Translate chip under On video and under My preview in the OUTPUT card: the language picked there is used in both places. Subject left out: this chip. My preview is the name of a switch in that card: use the same words as its own string; 'on your video' is what the On video switch turns on. 'Your' is the streamer's. Wraps."
+		"Captions drawn into your picture. Everyone sees them (open captions).": {
+			"note": "Tooltip of the name of the On video row in the OUTPUT card. 'Your picture' is the streamer's video image; 'them' is the captions; 'everyone' is every viewer, as the captions are part of the video. Open captions is the usual term for captions burnt into the picture, the opposite of closed captions. Wraps."
 		},
 		"%1 h %2 min": {
 			"note": "A length of time of an hour or more, put into the heading of the Last transcript card ('Last transcript · %1') to say how long the last session ran. %1 is the hours (1, 2…), %2 the minutes, always two digits: e.g. 1 h 05 min. The letters are the abbreviations of hour and minute. Drawn in capitals, as that heading is.",
@@ -550,7 +528,7 @@
 			"note": "Stands in while something is fetched from VocalStack: the only item of the broadcast drop-down, and the line under it, in the BROADCAST card while the list of broadcasts loads; and in the Support panel in place of a request's subject while the request loads. Short: one line."
 		},
 		"Copy": {
-			"note": "Link button at the end of a link's line: beside the broadcast's link in the BROADCAST card, and beside the viewer link under the Viewer link row of the OUTPUT card. The verb: puts that link on the clipboard (the button then says '✓ Copied' for a moment). Tight: about as short as the English."
+			"note": "Link button at the end of a link's line: beside the broadcast's link in the BROADCAST card, and beside the viewer link under the Viewer link row of the OUTPUT card. The verb: puts that link on the clipboard (the button then says '✓ Copied', or '✓' alone, for a moment). Tight: about as short as the English."
 		},
 		"Copy the broadcast's link, for viewers": {
 			"note": "Tooltip of the Copy link beside the broadcast's link in the BROADCAST card. 'Copy' is the verb; the link is the one the streamer hands to viewers so they can follow the captions. Broadcast is VocalStack's page for the stream, not OBS's stream."
@@ -611,11 +589,8 @@
 			"note": "Tooltip that explains what the viewer link is: on the name of the Viewer link row in the OUTPUT card and on the Translate chip under it. A web page where viewers read the captions in their own language. The last two words say viewers need not install an app. Wraps."
 		},
 		"Output": {
-			"note": "Title of the OUTPUT card on the dock's main page, which has one row with a switch for each place captions go (On video, Closed captions, Viewer link, My preview). A noun, the counterpart of the INPUT card's title. Tight: one line beside an (i) button.",
+			"note": "Title of the OUTPUT card on the dock's main page, which has one row with a switch for each place captions go (On video, Closed captions, Viewer link). A noun, the counterpart of the INPUT card's title. Tight: one line beside an (i) button.",
 			"capitals": true
-		},
-		"Captions drawn into your picture. Everyone sees them (open captions).": {
-			"note": "Tooltip of the name of the On video row in the OUTPUT card. 'Your picture' is the streamer's video image; 'them' is the captions; 'everyone' is every viewer, as the captions are part of the video. Open captions is the usual term for captions burnt into the picture, the opposite of closed captions. Wraps."
 		},
 		"As spoken": {
 			"note": "The choice of no translation: captions in the language that was spoken. Shown as the first pill in the language pickers 'Translate captions to' and 'Closed captions language', and kept as the first item of the Translate chips' lists; it also stands where a language's name would go while the spoken language is Auto detect. Other strings say 'showing as spoken', and the VocalStack Captions source has the same choice in OBS: keep the wording alike. Short: one pill."
@@ -632,8 +607,8 @@
 		"Closed captions": {
 			"note": "Name of a switch row in the OUTPUT card, and the screen-reader description of the Translate chip under it. Captions carried inside OBS's stream (CEA-608), which viewers turn on with the CC button of their player. Other strings mention this row by name: use the same words. Tight: beside its switch; it wraps between words in a 228 px dock."
 		},
-		"Only you see it": {
-			"note": "Tooltip of the name of the My preview row in the OUTPUT card. 'It' is My preview, the captions drawn over OBS's preview. 'You' is the streamer: viewers do not see them."
+		"Open ↗": {
+			"note": "'Open' is a verb; the ↗ arrow marks a link that opens in the web browser and stays. (1) Short form of 'Open transcript ↗', a button in the Last transcript card, shown when the long one does not fit: keep it clearly shorter. (2) Small link beside 'Copy', in the Viewer link row of the OUTPUT card, drawn as its arrow alone, with these words for a screen reader: opens the viewer link. Tight: one word."
 		},
 		"More options": {
 			"note": "Name of the fold at the bottom of the OUTPUT card; clicking its chevron opens the rarer choices (Detect speakers, Preview background). 'More' as in further. Tight: one line, shared with a short summary and the chevron; cut with … where it does not fit."
@@ -643,18 +618,6 @@
 		},
 		"Follows the broadcast's default until you change it here.": {
 			"note": "Tooltip of the Detect speakers name in More options of the OUTPUT card. Subject left out: this setting. A broadcast has a default of its own for it (set on the Broadcast editor page), which the dock takes until the streamer picks another choice; 'it' is the setting, 'here' is the dock, 'you' is the streamer. Wraps."
-		},
-		"Reset": {
-			"note": "Link in the Preview background row inside More options of the OUTPUT card, shown only after the streamer picked a colour of their own. The verb: puts the standard background colour back. Tight: beside the colour swatch, about as short as the English."
-		},
-		"Preview background": {
-			"note": "Name of a row inside More options of the OUTPUT card, and the screen-reader name of the colour swatch in it. The colour of the box behind the captions drawn over OBS's preview (My preview); 'preview' is a noun here. Tight: one line in a narrow dock, with Reset and the swatch beside or under it."
-		},
-		"Caption background": {
-			"note": "Title of the colour chooser window that opens from the colour swatch of Preview background (More options, OUTPUT card): the streamer picks the colour and opacity of the box behind the captions over OBS's preview."
-		},
-		"The box behind the captions over your preview. Lower its opacity to see more of the scene.": {
-			"note": "Tooltip of the name of the Preview background row in More options of the OUTPUT card. 'Its' is the box's; 'your preview' is OBS's preview, which the streamer sees; 'the scene' is the OBS scene showing in it. 'Lower' is the verb: make the box more see-through. Wraps."
 		},
 		"Add credit": {
 			"note": "Button under the credit warning below the Start row at the bottom of the dock, shown when the workspace's prepaid balance is low or used up. A command: opens VocalStack's billing page in the web browser to add money to the balance ('credit' is that balance, a noun). Tight: one line on a button in a 228 px dock, about as short as the English."
@@ -674,6 +637,9 @@
 		"Contact support": {
 			"note": "Button shown when VocalStack has suspended the account: in the red callout under the Start row of the dock, and in the warning box over the OBS window. A command: starts an email to VocalStack's support team in the mail app. Tight: one line on a button in a 228 px dock, about as short as the English."
 		},
+		"Support": {
+			"note": "A noun: help from VocalStack's support team. Three places: (1) section heading on the Settings page, drawn in capitals; (2) name of the row in that section, beside its Open button, drawn as written; (3) title at the top of the Support panel, which lists the requests sent to the team, drawn as written. Tight as the heading: one line."
+		},
 		"Live": {
 			"note": "Small heading beside the dot and the clock in the live card (the card for while captions run, which the current dock keeps hidden). An adjective: the captions are running right now (on air); 'Stopping' takes its place while they stop. Tight: one word.",
 			"capitals": true
@@ -691,9 +657,6 @@
 		},
 		"Open transcript ↗": {
 			"note": "Button in the Last transcript card, also there while captions run. 'Open' is a verb: it opens the transcript's page in VocalStack's dashboard in the web browser; the ↗ arrow marks a link that leaves OBS and stays. Long form; the short form 'Open ↗' takes its place in a narrow dock."
-		},
-		"Open ↗": {
-			"note": "'Open' is a verb; the ↗ arrow marks a link that opens in the web browser and stays. (1) Short form of 'Open transcript ↗', a button in the Last transcript card, shown when the long one does not fit: keep it clearly shorter. (2) Small link beside 'Copy', after the viewer link's address in the Viewer link row of the OUTPUT card: opens the viewer link. Tight: one word."
 		},
 		"Copy link": {
 			"note": "Short form of 'Copy transcript link', a button in the Last transcript card, shown when the long one does not fit: keep it clearly shorter. A command: makes a link with which anyone can read the transcript and copies it to the clipboard."
@@ -729,9 +692,6 @@
 		"Stop captions to sign out.": {
 			"note": "Shown while captions are running, when signing out is not possible: as a note under the signed-in name in the Account card of the Settings page, and as the tooltip of the greyed-out Sign out item in the workspace menu. Addressed to the streamer: the captions must be stopped first. Wraps."
 		},
-		"Support": {
-			"note": "A noun: help from VocalStack's support team. Three places: (1) section heading on the Settings page, drawn in capitals; (2) name of the row in that section, beside its Open button, drawn as written; (3) title at the top of the Support panel, which lists the requests sent to the team, drawn as written. Tight as the heading: one line."
-		},
 		"Open": {
 			"note": "Button in the Support row of the Settings page. A verb (a command): opens the dock's Support panel, where requests to the support team are written and followed. Not the state of a request. Tight: one word on a button."
 		},
@@ -744,6 +704,9 @@
 		"Transcript": {
 			"note": "Section heading on the Settings page, over the card with the transcript's name and its lock against deletion. A noun: the saved text of a captions session, kept in VocalStack. Tight: one line.",
 			"capitals": true
+		},
+		"Name|of a transcript": {
+			"note": "Noun. The label, shown as written, over the field under Transcript on the Settings page: what the transcript is called in VocalStack. The name of a thing, as OBS says it of a scene or a source; where the language has one word for both, the same as 'Name'. Only what stands before the | is the English text. Tight: one line."
 		},
 		"OBS on %1": {
 			"note": "Placeholder (grey sample text) in the empty Name field of the Transcript section on the Settings page: the name a transcript gets when the field is left empty. %1 is this computer's name, e.g. ARB-MBP-2022; 'on' means OBS running on that computer. OBS is a brand and stays."
@@ -782,8 +745,8 @@
 			"note": "Section heading on the Settings page, over a text about the two sources the plugin adds to OBS, which the streamer places in a scene. 'Scene' is OBS's own term: call it what OBS calls it. Tight: one line.",
 			"capitals": true
 		},
-		"Add these from the + under Sources. Unlike My preview, they show in your stream and recordings.<br><br><b>VocalStack Captions</b>: live captions, in the language you pick, styled as you like.<br><b>VocalStack Broadcast Link</b>: a QR code of the broadcast's viewer link, and how many are listening.": {
-			"note": "Text of the 'In your scene' section of the Settings page. 'These' and 'they' are the two sources named in bold. 'The + under Sources' is the add button at the foot of OBS's own Sources list: call the list what OBS calls it. My preview is the name of a switch in the dock: use the same words as its own string. VocalStack Captions and VocalStack Broadcast Link are the plugin's two sources as OBS lists them: use those same names. 'How many are listening' = the number of people on the link now. The <br> and <b> tags stay. Wraps."
+		"Add these from the + under Sources.<br><br><b>VocalStack Captions</b>: live captions, in the language you pick, styled as you like.<br><b>VocalStack Broadcast Link</b>: a QR code of the broadcast's viewer link, and how many are listening.": {
+			"note": "Text of the 'In your scene' section of the Settings page. 'These' are the two sources named in bold. 'The + under Sources' is the add button at the foot of OBS's own Sources list: call the list what OBS calls it. VocalStack Captions and VocalStack Broadcast Link are the plugin's two sources as OBS lists them: use those same names. 'How many are listening' = the number of people on the link now. The <br> and <b> tags stay. Wraps."
 		},
 		"Updates": {
 			"note": "Section heading on the Settings page, over the 'Update automatically' switch. A plural noun: new versions of the plugin. Tight: one line.",
@@ -811,28 +774,22 @@
 		"VocalStack for OBS %1": {
 			"note": "Name line in the About section of the Settings page: the plugin's name followed by its version. %1 is the version number, e.g. 1.2.20. VocalStack and OBS are brands and stay. Wraps."
 		},
-		"Caption background: %1 at %2 %": {
-			"note": "Tooltip of the round colour button in the 'Preview background' row under More options in the OUTPUT card: the colour of the box behind the captions drawn over the streamer's preview. %1 is the colour as a code, e.g. #0a0c29; %2 is its opacity as a number of percent, e.g. 75, so 'at' means 'at that opacity'."
-		},
 		"Detect speakers: always": {
 			"note": "Summary in grey beside 'More options' in the OUTPUT card while that section is folded: says the Detect speakers setting inside it is set to Always. 'Detect speakers' and 'Always' are that setting's name and option: use the same words as their own strings. Tight: one line, cut off with … where it does not fit; ' · ' and 'Own background' may follow it."
 		},
 		"Detect speakers: when needed": {
 			"note": "Summary in grey beside 'More options' in the OUTPUT card while that section is folded: says the Detect speakers setting inside it is set to When needed. 'Detect speakers' and 'When needed' are that setting's name and option: use the same words as their own strings. Tight: one line, cut off with … where it does not fit; ' · ' and 'Own background' may follow it."
 		},
-		"Own background": {
-			"note": "Summary in grey beside 'More options' in the OUTPUT card while that section is folded: says the Preview background colour inside it was changed from the standard one. 'Own' is an adjective: a background colour of the streamer's own choosing. Tight: one line, cut off with … where it does not fit; it may follow 'Detect speakers: …' and ' · '."
-		},
 		"Stopping": {
 			"note": "Small heading in the live card (the card for while captions run, which the current dock keeps hidden), in place of 'Live' while the captions are being stopped. A state in progress (the captions are stopping), not a command. Tight: one word.",
 			"capitals": true
 		},
-		"Upgrade to %1": {
-			"note": "Button in the notices about the plan's longest session: the warning in the dock, while captions run, that they stop soon, and the notice under the Start row after they stopped at that limit. A command: opens the billing page in the web browser to move to a higher plan. %1 is that plan's name as VocalStack sends it, e.g. Premium; when it sends none, the string 'Premium' is put there. Tight: one line on a button in a 228 px dock, about as short as the English."
-		},
 		"Premium": {
 			"note": "Name of VocalStack's paid plan. Put into 'Upgrade to %1' as the plan's name when VocalStack did not send one; the plan names VocalStack sends are shown as sent, untranslated, so this one stays as it is too.",
 			"same": true
+		},
+		"Upgrade to %1": {
+			"note": "Button in the notices about the plan's longest session: the warning in the dock, while captions run, that they stop soon, and the notice under the Start row after they stopped at that limit. A command: opens the billing page in the web browser to move to a higher plan. %1 is that plan's name as VocalStack sends it, e.g. Premium; when it sends none, the string 'Premium' is put there. Tight: one line on a button in a 228 px dock, about as short as the English."
 		},
 		"Need longer? Talk to us": {
 			"note": "Button in the notice about the plan's longest session (under the Start row, after captions stopped at that limit) when no higher plan is on offer. 'Longer' = sessions longer than the plan allows; 'us' is the VocalStack team. Opens the dock's Support panel. Tight: one line on a button in a 228 px dock, about as short as the English."
@@ -883,10 +840,10 @@
 			"note": "Tooltip in OBS's Studio mode while OBS is not streaming or recording, on two controls: the On video switch in the OUTPUT card (adds the captions) and the 'Add QR code to Program' link in the Viewer link row (adds the QR code). It names neither on purpose and must fit both. Program is OBS's name for the side of Studio mode that goes out: call it what OBS calls it. Wraps."
 		},
 		"Translate captions to": {
-			"note": "Title at the top of the language picker dialog opened from the Translate chip of the On video and My preview rows; under it are 'As spoken' and every language. It reads on into the language that is picked. One line, beside the dialog's search box."
+			"note": "Title at the top of the language picker dialog opened from the Translate chip of the On video row; under it are 'As spoken' and every language. It reads on into the language that is picked. One line, beside the dialog's search box."
 		},
 		"Translate": {
-			"note": "First word on the chip under each OUTPUT row that is on (On video, Closed captions, Viewer link, My preview), after the 文A mark and straight before its value in bold: a language's name, several names, 'Off' or 'Mixed', e.g. Translate Spanish, Translate Off. It names the setting: whether, and into which language, that output is translated. Tight: the chip is one line in a 228 px dock and leaves this word out where it does not fit."
+			"note": "First word on the chip under each OUTPUT row (On video, Closed captions, Viewer link), after the 文A mark and straight before its value in bold: a language's name, several names, 'Off' or 'Mixed', e.g. Translate Spanish, Translate Off. It names the setting: whether, and into which language, that output is translated. Tight: the chip is one line in a 228 px dock and leaves this word out where it does not fit."
 		},
 		"Mixed": {
 			"note": "Value in bold after the word 'Translate' on the chip of the On video row in the OUTPUT card, in place of a language's name, when the VocalStack Captions sources in OBS are set to different languages. An adjective: the languages are mixed. Also put into 'Translate: %1'. Tight: one word."
@@ -895,13 +852,13 @@
 			"note": "Tooltip of the Translate chip in the On video row of the OUTPUT card while it reads 'Mixed'. 'Captions sources' are the VocalStack Captions sources in the streamer's OBS scenes; 'one' is one language; 'them all' is all those sources. Wraps."
 		},
 		"showing as spoken": {
-			"note": "Quiet text in the warning colour at the end of the Translate chip of the On video and My preview rows, after the language's name, e.g. Translate Spanish showing as spoken: VocalStack refused that translation for this session, so the captions show untranslated. 'As spoken' is the name of the no-translation choice: use the same words as its own string, lower-case. Tight: left out where it does not fit."
+			"note": "Quiet text in the warning colour at the end of the Translate chip of the On video row, after the language's name, e.g. Translate Spanish showing as spoken: VocalStack refused that translation for this session, so the captions show untranslated. 'As spoken' is the name of the no-translation choice: use the same words as its own string, lower-case. Tight: left out where it does not fit."
 		},
 		"%1, showing as spoken": {
-			"note": "Part of a screen-reader name (not visible): put into 'Translate: %1' for the Translate chip of the On video and My preview rows while VocalStack refuses the translation and the captions show untranslated. %1 is the language's name, e.g. Spanish. Use the same words as the string 'showing as spoken'."
+			"note": "Part of a screen-reader name (not visible): put into 'Translate: %1' for the Translate chip of the On video row while VocalStack refuses the translation and the captions show untranslated. %1 is the language's name, e.g. Spanish. Use the same words as the string 'showing as spoken'."
 		},
 		"Translate: %1": {
-			"note": "Screen-reader name (not visible) of the Translate chip under a row of the OUTPUT card. %1 is the chip's value: a language's name (e.g. Spanish) or the string 'Off'; for On video and My preview also 'Mixed' or the string '%1, showing as spoken'; for the Viewer link also several language names separated by commas. 'Translate' is the chip's own first word: use the same as its own string."
+			"note": "Screen-reader name (not visible) of the Translate chip under a row of the OUTPUT card. %1 is the chip's value: a language's name (e.g. Spanish) or the string 'Off'; for On video also 'Mixed' or the string '%1, showing as spoken'; for the Viewer link also several language names separated by commas. 'Translate' is the chip's own first word: use the same as its own string."
 		},
 		"✓  On video": {
 			"note": "Line under 'Viewers see' in the live card (the card for while captions run, which the current dock keeps hidden): the captions are showing on the video. On video is the name of a switch in the OUTPUT card: use the same words as its own string. The ✓ and the two spaces after it stay. Tight: one line."
@@ -950,6 +907,12 @@
 		},
 		"Sent only while OBS streams.": {
 			"note": "Sentence added at the end of the tooltip of the name 'Closed captions' in the OUTPUT card, after 'Viewers turn them on with the CC button…', while closed captions are on but OBS is not streaming. What is sent is the closed captions: they travel inside OBS's stream and nowhere else. OBS is a brand and stays. Wraps."
+		},
+		"Copy the viewer link": {
+			"note": "Tooltip of the Copy link beside the viewer link's address, under the Viewer link row of the OUTPUT card. 'Copy' is the verb. Viewer link is the name of that row: use the same words as its own string."
+		},
+		"Open the viewer link in your browser": {
+			"note": "Tooltip of the 'Open ↗' link beside the viewer link's address, under the Viewer link row of the OUTPUT card. 'Open' is the verb: shows the viewers' page in the streamer's web browser. Viewer link is the name of that row: use the same words as its own string."
 		},
 		"Your broadcast's link. To turn it off, choose No broadcast.": {
 			"note": "Tooltip of the Viewer link switch in the OUTPUT card while a broadcast is chosen in the BROADCAST card: the switch is on and cannot be flicked, because the viewer link is then that broadcast's own. 'It' is the link. No broadcast is the start of the option 'No broadcast (save only)' in the BROADCAST card's list: use the same words. Wraps."
@@ -1642,11 +1605,11 @@
 		"OBS is already streaming or recording: start here. Next time captions start by themselves.": {
 			"note": "Tooltip of the Start captions button when 'Start with stream or recording' is on but OBS was streaming or recording already, so nothing starts the captions by itself this time. 'Start here' means press this button; 'next time' is the next time OBS starts streaming or recording. OBS stays. Wraps."
 		},
-		"Copy the viewer link": {
-			"note": "Tooltip of the Copy link beside the viewer link's address, under the Viewer link row of the OUTPUT card. 'Copy' is the verb. Viewer link is the name of that row: use the same words as its own string."
+		"Couldn't make the viewer link: %1": {
+			"note": "Warning under the Viewer link row of the OUTPUT card while captions run, when the link for this stream could not be created; the link 'Try again' follows it on the same line. %1 is the error: the server's or the network's message, in English, or the interface string 'no link came back'. Viewer link is that row's name: same words. Wraps."
 		},
-		"Open the viewer link in your browser": {
-			"note": "Tooltip of the 'Open ↗' link beside the viewer link's address, under the Viewer link row of the OUTPUT card. 'Open' is the verb: shows the viewers' page in the streamer's web browser. Viewer link is the name of that row: use the same words as its own string."
+		"Try again": {
+			"note": "A link that repeats what has just failed: at the end of the warning 'Couldn't make the viewer link: %1' under the Viewer link row of the OUTPUT card, and beside the error when the list of requests in the Support panel could not be loaded. A command, pressed by the streamer. Tight: about as short as the English."
 		},
 		"Add QR code to scene": {
 			"note": "Link under the viewer link's address in the Viewer link row of the OUTPUT card, offered for a broadcast's link. 'Add' is the verb: puts the VocalStack Broadcast Link source, a card with the link's QR code, into the current OBS scene. Scene is OBS's word. Long form; the short form 'Add QR code' takes its place in a narrow dock."
@@ -1671,12 +1634,6 @@
 		},
 		"Add the VocalStack Broadcast Link source to this scene: a QR code viewers scan to open the viewer link": {
 			"note": "Tooltip of the 'Add QR code to scene' link in the Viewer link row of the OUTPUT card. 'Add' is the verb, a command. VocalStack Broadcast Link is the name of the source the plugin adds to OBS: use the name it has in OBS in this language. Viewer link is that row's name: same words as its own string. Wraps."
-		},
-		"Couldn't make the viewer link: %1": {
-			"note": "Warning under the Viewer link row of the OUTPUT card while captions run, when the link for this stream could not be created; the link 'Try again' follows it on the same line. %1 is the error: the server's or the network's message, in English, or the interface string 'no link came back'. Viewer link is that row's name: same words. Wraps."
-		},
-		"Try again": {
-			"note": "A link that repeats what has just failed: at the end of the warning 'Couldn't make the viewer link: %1' under the Viewer link row of the OUTPUT card, and beside the error when the list of requests in the Support panel could not be loaded. A command, pressed by the streamer. Tight: about as short as the English."
 		},
 		"%1 on the link now": {
 			"note": "Line under the viewer link's address in the Viewer link row of the OUTPUT card, while captions run: how many people have the link open at this moment. %1 is that number (0, 1, 12…); the one wording serves every number and the English names no noun for the people. Tight: one line beside the Add QR code link, cut with … where it does not fit."
@@ -2091,7 +2048,7 @@
 		"VocalStack.Source.HideAfter": "Label of a number box in the Captions source's Properties: after how many seconds without speech the caption disappears from the picture.",
 		"VocalStack.Source.HideAfterNote": "Help text of 'Hide after silence'. A caption is the text on screen; 0 means it stays until the next caption replaces it.",
 		"VocalStack.Source.Seconds": "The unit shown after the number in the 'Hide after silence' box: a space and the short form of 'seconds', e.g. '5 s'. Keep the space in front.",
-		"VocalStack.Source.CaptionsNote": "Information text at the bottom of the Captions source's Properties. 'My preview' is the name of a switch in the dock (captions only the streamer sees): use the same words as its own string. 'This source is in your scene' so viewers see it.",
+		"VocalStack.Source.CaptionsNote": "Information text at the bottom of the Captions source's Properties: why nothing shows in it yet.",
 		"VocalStack.Source.Headline": "Label of a text box in the Broadcast Link source's Properties: the headline printed on the QR code card.",
 		"VocalStack.Source.DefaultHeadline": "The headline the QR code card starts with. It is drawn in the video, where the VIEWERS read it: an invitation to scan the code for live captions and translation. Short: it must fit beside a QR code, on two lines at most.",
 		"VocalStack.Source.QrSize": "Label of a number box in the Broadcast Link source's Properties: the size of the QR code, in pixels. 'QR' stays.",

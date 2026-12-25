@@ -4,7 +4,7 @@
 
 Caption your OBS stream live with [VocalStack](https://vocalstack.com/obs-studio-transcription-plugin/). Your
 viewers get live captions and translations three ways: on your video, behind the CC button of their player, or at
-a link they open in their own language. You see them over OBS's preview too.
+a link they open in their own language.
 
 Read more about the [VocalStack live transcription plugin for OBS Studio](https://vocalstack.com/obs-studio-transcription-plugin/) on the [VocalStack website](https://vocalstack.com/).
 
@@ -23,9 +23,10 @@ Read more about the [VocalStack live transcription plugin for OBS Studio](https:
   Hotkeys: *VocalStack: Start captions*, *VocalStack: Stop captions* and *VocalStack: Start/Stop captions*.
   Each session asks for the longest length your plan allows.
 - **Output**: the dock's Output panel lists the places captions go, one row each with a switch: **On
-  video**, **Closed captions**, **Viewer link** and **My preview**. A row that is on shows **Translate**
-  under its name: *Off* sends the captions as spoken, or pick a language (several for the viewer link).
-  Each row is set by itself: turning one on or off, or changing its language, never changes another.
+  video**, **Closed captions** and **Viewer link**. Under its name each has **Translate**: *Off* sends the
+  captions as spoken, or pick a language (several for the viewer link). While a row is off its options are
+  greyed out in their place, so a switch never moves anything. Each row is set by itself: turning one on
+  or off, or changing its language, never changes another.
 - **Live transcript**: the running transcript in large type, in a dock of its own, *VocalStack Transcript*
   (OBS's Docks menu). **Pop out ↗** floats it, to move to another monitor.
 - **Credit**: before you start, the dock says when your workspace's credit covers less than a full session
@@ -50,36 +51,34 @@ Read more about the [VocalStack live transcription plugin for OBS Studio](https:
   scene and keeps its place and its look; turning it on again shows what it hid. The switch follows what
   viewers see, so it also shows what you add, hide or remove in OBS itself (in Studio mode with Duplicate
   scene, by the scene on air). **Style** opens its font, colours, width and lines; **Sample** shows a
-  sample caption for a minute, to place the box. A session has at most ten languages, and captions fall
+  sample caption for a minute, to place the box (never while OBS streams, records or runs its virtual camera). A session has at most ten languages, and captions fall
   back to the spoken language when VocalStack refuses a translation.
 - **The first Start of a new install** turns On video on by itself once captions run, so the first
-  captions are in the stream and not only over your own preview. Only a Start by hand does this (the
+  captions are there to see. Only a Start by hand does this (the
   button or a hotkey), never captions that started with OBS's stream or recording. It happens once,
   and only when closed captions are off and no viewer link or broadcast is chosen; the plugin never
   adds the source again after you remove it.
 - **Closed captions (CC)** (off by default): CEA-608 closed captions in OBS's own stream, spoken or
   translated into one language, which viewers turn on with the CC button of their player. On YouTube,
   set Closed captions to Embedded 608/708 in the stream settings. The stream only, not recordings;
-  CEA-608 only carries Latin letters, so languages in other scripts can't be chosen, and the dock says
-  when closed captions can't show the language spoken or drop some of its letters. With Auto detect, a
+  CEA-608 only carries Latin letters, so languages in other scripts can't be chosen, and a mark at the end
+  of the row says when closed captions can't show the language spoken or drop some of its letters (or that
+  YouTube needs that setting). With Auto detect, a
   caption in a language they can't show is left out and the next one they can show goes out as usual.
   Turned off and on again, they carry the language they had.
 - **Viewer link**: a page viewers open from a link or QR code, on any phone or browser, where each picks
   one of up to ten languages. Turning it on asks for its languages; a language can be closed captions'
   and on the link too. Which link it is follows the Broadcast panel: a chosen broadcast's link, the same
   every stream, or with *No broadcast* a link of its own for each stream, made when captions start. The
-  row shows the link (**Copy**, **Open ↗**) once there is one. For a broadcast's link the dock shows how
+  row's **Copy** and **↗** copy and open the link once there is one. For a broadcast's link the dock shows how
   many have it open while captions run (*12 on the link now*), and **Add QR code to scene** puts its QR
   code in your scene (**Add QR code to Program** in Studio mode, where it shows at once).
-- **My preview**: captions over OBS's preview, for you alone. They follow corrections made in the
-  dashboard and are never in the stream or recordings. While On video is off, **Translate** is under
-  this row.
 - **Audio track** (the dock's Input panel, under Audio → Change): send one of OBS's six audio tracks, such
   as a microphone-only track, so game audio and music stay out of the transcript.
 - **Scene sources**: *VocalStack Captions* (live captions in any language, styled as you like, with speaker
   names and **Hide after silence**: how long a caption stays after the last words, 0 to 15 seconds, 8 by
   default; 0 keeps it until the next one) and *VocalStack Broadcast Link* (a QR code of the broadcast's
-  viewer link, and how many are listening). Unlike My preview, these go into the stream and recordings.
+  viewer link, and how many are listening). Both go into the stream and recordings.
 - **Subtitles beside recordings** (Settings → Recordings): when an OBS recording stops, `<recording>.srt` (and
   `.vtt`, and a translated `<recording>.<lang>.srt` if chosen) is saved next to it, timed to the recording.
 - **Copy for YouTube**: the last transcript's title, summary and chapters, ready for a video description.

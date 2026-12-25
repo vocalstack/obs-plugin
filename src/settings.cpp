@@ -52,7 +52,6 @@ Settings Settings::load()
 		return s;
 	}
 	obs_data_set_default_bool(d, "followObs", true);
-	obs_data_set_default_bool(d, "showCaptions", true);
 	obs_data_set_default_bool(d, "autoUpdate", true);
 	obs_data_set_default_bool(d, "viaConnect", true);
 	obs_data_set_default_string(d, "speakerLabels", "off");
@@ -121,12 +120,10 @@ Settings Settings::load()
 	s.subtitleLanguage = str(d, "subtitleLanguage");
 	s.followObs = obs_data_get_bool(d, "followObs");
 	s.autoUpdate = obs_data_get_bool(d, "autoUpdate");
-	s.showCaptions = obs_data_get_bool(d, "showCaptions");
 	s.dockShown = obs_data_get_bool(d, "dockShown");
 	// A file from before it was kept: an install already in use.
 	s.captionsPlaced = !obs_data_has_user_value(d, "captionsPlaced") || obs_data_get_bool(d, "captionsPlaced");
 	s.startedByHand = !obs_data_has_user_value(d, "startedByHand") || obs_data_get_bool(d, "startedByHand");
-	s.captionBackground = str(d, "captionBackground");
 	s.cutLine1 = str(d, "cutLine1");
 	s.cutLine2 = str(d, "cutLine2");
 	s.cutButton = str(d, "cutButton");
@@ -212,11 +209,9 @@ void Settings::save() const
 	set("subtitleLanguage", subtitleLanguage);
 	obs_data_set_bool(d, "followObs", followObs);
 	obs_data_set_bool(d, "autoUpdate", autoUpdate);
-	obs_data_set_bool(d, "showCaptions", showCaptions);
 	obs_data_set_bool(d, "dockShown", dockShown);
 	obs_data_set_bool(d, "captionsPlaced", captionsPlaced);
 	obs_data_set_bool(d, "startedByHand", startedByHand);
-	set("captionBackground", captionBackground);
 	set("cutLine1", cutLine1);
 	set("cutLine2", cutLine2);
 	set("cutButton", cutButton);
@@ -248,8 +243,6 @@ Settings Settings::signedOut() const
 	s.playerLink = playerLink;
 	s.subtitles = subtitles;
 	s.subtitleLanguage = subtitleLanguage;
-	s.captionBackground = captionBackground;
-	s.showCaptions = showCaptions;
 	s.captionsPlaced = captionsPlaced;
 	s.startedByHand = startedByHand;
 	s.metadataOpen = metadataOpen;

@@ -7,7 +7,6 @@
 #include <QDateTime>
 #include <QHostInfo>
 #include <QJsonArray>
-#include <QUrlQuery>
 #include <QUuid>
 
 // A feed that closed is opened again after 3 s, then 6, 12… up to a
@@ -19,7 +18,6 @@ static const int RESUBSCRIBE_MAX_MS = 60000;
 static const int CLOSE_RESTART = 1012;
 // The server refused what the socket asked (a caption language past the
 // transcription's limit of languages).
-static const int CLOSE_POLICY = 1008;
 // After the network dropped the stream, it is started again this often,
 // for this long: VocalStack waits about 10 minutes for audio to come back
 // before it ends the transcription.
@@ -117,16 +115,6 @@ Session::Session(Api *api_, Settings *settings_, QObject *parent)
 			resubscribe.start(0);
 			return;
 		}
-		if (code == CLOSE_POLICY && !settings->captionLanguage.isEmpty()) {
-			// The caption language was refused (the transcription has all the
-			// languages it may): captions as spoken instead, at once.
-			settings->captionLanguage.clear();
-			settings->save();
-			overlayTrack.setLanguage(QString());
-			emit captionLanguageRefused(reason);
-			resubscribe.start(0);
-			return;
-		}
 		resubscribe.start(resubscribeMs);
 		resubscribeMs = qMin(resubscribeMs * 2, RESUBSCRIBE_MAX_MS);
 	});
@@ -168,8 +156,6 @@ Session::Session(Api *api_, Settings *settings_, QObject *parent)
 		if (st == State::Live)
 			openEvents();
 	});
-
-	connect(&overlayTrack, &CaptionTrack::caption, this, &Session::caption);
 
 	// Whether VocalStack hears the stream, while the event feed is not
 	// there to say so.
@@ -639,8 +625,6 @@ void Session::startTranscription(bool takeover)
 			  resuming = false;
 			  speakers.clear();
 			  inSentence.clear();
-			  overlayTrack.reset();
-			  overlayTrack.setLanguage(settings->captionLanguage);
 			  emit transcriptCleared();
 			  emitSpeakers();
 			  liveSinceMs = QDateTime::currentMSecsSinceEpoch();
@@ -656,8 +640,6 @@ void Session::startTranscription(bool takeover)
 			  scriptRefused = false;
 			  ingestPoll.start();
 			  openEvents();
-			  // Always: the transcript panel reads it too, and the preview
-			  // captions can be turned on while live.
 			  subscribe();
 			  feeds.start(liveId);
 			  // Changed in the dock while connecting: VocalStack takes it now.
@@ -783,7 +765,6 @@ void Session::end(const QString &error, Session::Level level)
 	reopenEvents.stop();
 	feed.close();
 	events.close();
-	overlayTrack.clear();
 	feeds.stop();
 	output.stop();
 	emit listeners(-1);
@@ -829,11 +810,6 @@ void Session::subscribe()
 		return;
 	QUrl url(api->apiBase() + "/v1/transcriptions/" + liveId + "/subscribe");
 	url.setScheme(url.scheme() == "http" ? "ws" : "wss");
-	if (!settings->captionLanguage.isEmpty()) {
-		QUrlQuery q;
-		q.addQueryItem("lang", settings->captionLanguage);
-		url.setQuery(q);
-	}
 	readyCursor = -1;
 	feed.open(url, {{"Authorization", "Bearer " + api->key().toUtf8()},
 			{"User-Agent", QByteArray("vocalstack-obs/") + PLUGIN_VERSION}});
@@ -849,18 +825,6 @@ void Session::openEvents()
 	url.setScheme(url.scheme() == "http" ? "ws" : "wss");
 	events.open(url, {{"Authorization", "Bearer " + api->key().toUtf8()},
 			  {"User-Agent", QByteArray("vocalstack-obs/") + PLUGIN_VERSION}});
-}
-
-void Session::setCaptionLanguage(const QString &lang)
-{
-	settings->captionLanguage = lang;
-	settings->save();
-	overlayTrack.setLanguage(lang);
-	if (st == State::Live && !feed.isOpen())
-		subscribe();
-	else if (feed.isOpen())
-		feed.sendText(QString::fromUtf8(
-			QJsonDocument(QJsonObject{{"type", "subscribe.update"}, {"lang", lang}}).toJson(QJsonDocument::Compact)));
 }
 
 void Session::setSpokenLanguage(const QString &lang, const QString &was)
@@ -986,8 +950,9 @@ QString Session::speakerLabel(int speaker) const
 	return s.name.isEmpty() ? tr("Speaker %1").arg(s.number) : s.name;
 }
 
-// The caption over the preview is overlayTrack's; this is the rest: the
-// transcript panel, speakers, notes and the transcription's state.
+// The transcript panel, speakers, notes and the transcription's state, from
+// a feed as spoken; the captions themselves have feeds of their own, each in
+// its language (src/caption-feeds.hpp).
 void Session::onFrame(const QString &text)
 {
 	const QJsonObject f = QJsonDocument::fromJson(text.toUtf8()).object();
@@ -999,7 +964,6 @@ void Session::onFrame(const QString &text)
 		awaitingLine = false;
 		mark("first committed line received");
 	}
-	overlayTrack.onFrame(f);
 	// Keeps the silence limit from any frame that says it.
 	const QString silenceLine = silence.onFrame(f);
 	if (type == "subscribe.ready") {

@@ -1,4 +1,4 @@
-Live captions and translations for your OBS stream with [VocalStack](https://vocalstack.com/obs-studio-transcription-plugin/). Put them on your video, send them as closed captions, share a link your viewers follow in their own language, or keep them over your own preview.
+Live captions and translations for your OBS stream with [VocalStack](https://vocalstack.com/obs-studio-transcription-plugin/). Put them on your video, send them as closed captions, or share a link your viewers follow in their own language.
 
 ### Install
 

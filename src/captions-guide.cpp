@@ -45,11 +45,11 @@ public:
 	};
 	QString title, intro;
 	struct {
-		QString obs, stream, recording, preview, onlyYou, cloud, phone, audio, link, cc;
+		QString obs, stream, recording, cloud, phone, audio, link, cc;
 		// What a screen reader says for the picture.
 		QString description;
 	} diagram;
-	Kind onVideo, cc, preview, link;
+	Kind onVideo, cc, link;
 	struct {
 		QString whoSees, bestFor;
 	} labels;
@@ -70,8 +70,6 @@ public:
 		c.diagram.obs = tr("Your OBS");
 		c.diagram.stream = tr("Live stream");
 		c.diagram.recording = tr("Recording");
-		c.diagram.preview = tr("Your screen");
-		c.diagram.onlyYou = tr("Only you");
 		c.diagram.cloud = tr("VocalStack");
 		c.diagram.phone = tr("Phones and browsers");
 		c.diagram.audio = tr("audio");
@@ -79,8 +77,8 @@ public:
 		c.diagram.cc = tr("CC");
 		c.diagram.description =
 			tr("On video goes into your live stream and recording. Closed captions go into the live "
-			   "stream only. My preview stays on your screen. VocalStack sends captions and translations "
-			   "to phones and browsers through your viewer link.");
+			   "stream only. VocalStack sends captions and translations to phones and browsers through "
+			   "your viewer link.");
 
 		c.columns.stream = tr("Live stream");
 		c.columns.recording = tr("Recording");
@@ -102,10 +100,6 @@ public:
 				 "of up to 10 languages, then read along or listen in your own voice.");
 		c.link.note = tr("A broadcast's link never changes.");
 		c.link.chooses = true;
-
-		c.preview.name = tr("My preview");
-		c.preview.body = tr("Captions over your OBS preview, to check what VocalStack hears. Only you see them.");
-		c.preview.note = tr("Hidden while On video is in your scene.");
 
 		c.labels.whoSees = tr("Who sees it");
 		c.labels.bestFor = tr("Best for");
@@ -147,7 +141,7 @@ public:
 namespace {
 
 // ---------------------------------------------------------------------------
-// Colours: the four kinds of caption, and the drawing's materials.
+// Colours: the three kinds of caption, and the drawing's materials.
 // ---------------------------------------------------------------------------
 
 QColor alpha(QColor c, int a)
@@ -165,8 +159,8 @@ QColor mix(const QColor &a, const QColor &b, qreal t)
 struct Pal {
 	bool dark = true;
 	QColor fg, muted, panel, stage, brandRing;
-	// The kinds: the brand blue and three accents; text on them.
-	QColor onVideo, cc, preview, link, onAccent;
+	// The kinds: the brand blue and two accents; text on them.
+	QColor onVideo, cc, link, onAccent;
 	// Devices, screens and the little scene on them.
 	QColor deviceTop, deviceBottom, deviceEdge, screen, sky1, sky2, hillBack, hillFront, sun, person;
 
@@ -184,7 +178,6 @@ struct Pal {
 			c.stage = mix(win, Qt::black, 0.18);
 			c.onVideo = QColor(t.brand);
 			c.cc = QColor("#a796fa");
-			c.preview = QColor("#3fcfb2");
 			c.link = QColor("#f38db8");
 			c.onAccent = QColor("#13142b");
 			c.deviceTop = QColor("#3a3f50");
@@ -203,7 +196,6 @@ struct Pal {
 			c.stage = mix(win, Qt::white, 0.45);
 			c.onVideo = QColor(t.brand);
 			c.cc = QColor("#6a4bd1");
-			c.preview = QColor("#0c7d6b");
 			c.link = QColor("#bd3a72");
 			c.onAccent = QColor("#ffffff");
 			c.deviceTop = QColor("#ffffff");
@@ -294,21 +286,13 @@ void scene(QPainter &p, const QRectF &r, qreal radius, const Pal &c, bool person
 	p.restore();
 }
 
-// A caption: a rounded bar with a line of "words" in it. Dashed: an outline
-// (what only you see).
-void captionBar(QPainter &p, const QRectF &bar, const QColor &fill, const QColor &ink, bool dashed = false)
+// A caption: a rounded bar with a line of "words" in it.
+void captionBar(QPainter &p, const QRectF &bar, const QColor &fill, const QColor &ink)
 {
 	p.save();
 	const qreal radius = qMin(3.0, bar.height() / 2);
-	if (dashed) {
-		QPen pen(fill, 1.2, Qt::CustomDashLine, Qt::RoundCap);
-		pen.setDashPattern({2.4, 2.0});
-		p.setPen(pen);
-		p.setBrush(alpha(fill, 70));
-	} else {
-		p.setPen(Qt::NoPen);
-		p.setBrush(fill);
-	}
+	p.setPen(Qt::NoPen);
+	p.setBrush(fill);
 	p.drawRoundedRect(bar, radius, radius);
 	if (bar.height() >= 7) {
 		static const qreal words[] = {0.2, 0.12, 0.17, 0.09, 0.15};
@@ -319,7 +303,7 @@ void captionBar(QPainter &p, const QRectF &bar, const QColor &fill, const QColor
 			sum += wd;
 		qreal at = bar.left() + pad;
 		p.setPen(Qt::NoPen);
-		p.setBrush(dashed ? fill : ink);
+		p.setBrush(ink);
 		for (qreal wd : words) {
 			const qreal len = room * wd / sum;
 			p.drawRoundedRect(QRectF(at, bar.center().y() - lineH / 2, len, lineH), lineH / 2, lineH / 2);
@@ -372,20 +356,6 @@ void label(QPainter &p, const QPointF &centreTop, const QString &text, const Pal
 	p.drawText(QRectF(centreTop.x() - maxW / 2, centreTop.y(), maxW, 15), Qt::AlignHCenter | Qt::AlignTop, t);
 }
 
-void eyeGlyph(QPainter &p, const QPointF &centre, qreal w, const QColor &col)
-{
-	QPainterPath eye;
-	eye.moveTo(centre.x() - w / 2, centre.y());
-	eye.quadTo(centre.x(), centre.y() - w * 0.62, centre.x() + w / 2, centre.y());
-	eye.quadTo(centre.x(), centre.y() + w * 0.62, centre.x() - w / 2, centre.y());
-	p.setPen(QPen(col, qMax(1.0, w * 0.12), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-	p.setBrush(Qt::NoBrush);
-	p.drawPath(eye);
-	p.setPen(Qt::NoPen);
-	p.setBrush(col);
-	p.drawEllipse(centre, w * 0.17, w * 0.17);
-}
-
 // ---------------------------------------------------------------------------
 // The diagram: OBS and where its captions go.
 // ---------------------------------------------------------------------------
@@ -432,23 +402,7 @@ protected:
 			deviceBody(p, obs, 8, c);
 			const QRectF in = obs.adjusted(4, 4, -4, -4);
 			scene(p, in, 4.5, c, true);
-			// My preview's caption (dashed: only on your screen) over On video's.
-			captionBar(p, QRectF(in.left() + 12, in.bottom() - 31, in.width() - 24, 10), c.preview, c.onAccent,
-				   true);
 			captionBar(p, QRectF(in.left() + 12, in.bottom() - 17, in.width() - 24, 11), c.onVideo, c.onAccent);
-			// Only you: My preview stays on this screen.
-			{
-				const QFont f = pxFont(9, QFont::Bold);
-				const qreal h = 17, w = QFontMetricsF(f).horizontalAdvance(t.diagram.onlyYou) + 30;
-				const QRectF r(obs.left() + 4, obs.bottom() - 9, w, h);
-				p.setPen(QPen(c.stage, 2));
-				p.setBrush(c.preview);
-				p.drawRoundedRect(r, h / 2, h / 2);
-				eyeGlyph(p, QPointF(r.left() + 11, r.center().y()), 10, c.onAccent);
-				p.setFont(f);
-				p.setPen(c.onAccent);
-				p.drawText(r.adjusted(19, 0, -8, 0), Qt::AlignVCenter | Qt::AlignLeft, t.diagram.onlyYou);
-			}
 			label(p, QPointF(cx, obs.bottom() + 15), t.diagram.obs, c);
 		}
 
@@ -633,7 +587,7 @@ private:
 // The cards' badges and the ✕.
 // ---------------------------------------------------------------------------
 
-enum class Glyph { Monitor, Cc, Eye, Phone, Link, Fresh };
+enum class Glyph { Monitor, Cc, Phone, Link, Fresh };
 
 class Badge : public QWidget {
 public:
@@ -670,9 +624,6 @@ protected:
 			p.drawText(QRectF(6.5, 9.5, 17, 12), Qt::AlignCenter, QStringLiteral("CC"));
 			break;
 		}
-		case Glyph::Eye:
-			eyeGlyph(p, QPointF(15, 15), 17, colour);
-			break;
 		case Glyph::Link: {
 			// Two links of a chain, on a slant.
 			p.save();
@@ -771,7 +722,7 @@ protected:
 
 private:
 	QWidget *card(const CaptionsGuideCopy::Kind &k, Glyph g, const QColor &col);
-	// The four in one table: what each is, and where its captions go.
+	// The three in one table: what each is, and where its captions go.
 	QWidget *table(const CaptionsGuideCopy &t, bool narrow);
 	void place();
 
@@ -830,8 +781,7 @@ QWidget *Guide::table(const CaptionsGuideCopy &t, bool narrow)
 	// In the dock's order.
 	const Row rows[] = {{t.onVideo, Glyph::Monitor, c.onVideo},
 			    {t.cc, Glyph::Cc, c.cc},
-			    {t.link, Glyph::Phone, c.link},
-			    {t.preview, Glyph::Eye, c.preview}};
+			    {t.link, Glyph::Phone, c.link}};
 	int r = 1;
 	for (const Row &row : rows) {
 		// A hairline between rows.

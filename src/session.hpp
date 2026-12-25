@@ -50,8 +50,6 @@ public:
 	void setScript(const QString &id) { scriptId = id; }
 	// The script the live transcription follows, if any.
 	QString followingScript() const { return followedScript; }
-	// The caption language changed while live: follow it without a restart.
-	void setCaptionLanguage(const QString &lang);
 	// While live: the spoken language from now on (empty: Auto detect).
 	// Refused, the settings go back to `was` and spokenLanguageChanged
 	// says so.
@@ -82,9 +80,6 @@ signals:
 	// What the dock shows about the session. The text may carry a link
 	// (HTML).
 	void status(const QString &text, Session::Level level);
-	// The words to caption, and who said them ("Speaker 2", a name) once
-	// more than one speaker has been heard; empty words clear it.
-	void caption(const QString &speaker, const QString &text);
 	// Notes that stay until the next Start, one per item: warnings (the
 	// speech is not the spoken language set, the plan's cutoff is near)
 	// and errors (VocalStack stopped transcribing). Empty hides them.
@@ -99,9 +94,6 @@ signals:
 	// What each speaker is called ("Speaker 2", a name), once more than one
 	// has been heard; empty otherwise.
 	void speakerLabels(const QHash<int, QString> &labels);
-	// VocalStack refused the caption language (its limit of languages a
-	// transcription, say): captions went back to the spoken language.
-	void captionLanguageRefused(const QString &message);
 	// The spoken language was changed in VocalStack's dashboard while
 	// recording; the settings follow it.
 	void spokenLanguageChanged(const QString &lang);
@@ -197,13 +189,11 @@ private:
 	Api *api;
 	Settings *settings;
 	VocalStackOutput output;
-	// The caption feed (the transcription's subscribe socket) and its
-	// event feed (where the stream's audio stands, the transcription
+	// The transcription's subscribe socket, as spoken (the transcript
+	// panel's lines, speakers, notes), and its event feed (where the stream's audio stands, the transcription
 	// starting and ending).
 	WebSocket feed, events;
 	QTimer ingestPoll, resubscribe, reopenEvents, broadcastPoll;
-	// The caption over the preview, in the caption language.
-	CaptionTrack overlayTrack;
 	CaptionFeeds feeds;
 	// The transcription that went live this Start, and when (ms since the
 	// epoch, this computer's clock).

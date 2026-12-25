@@ -15,6 +15,7 @@
 #include <QComboBox>
 #include <QFrame>
 #include <QLabel>
+#include <QPointer>
 #include <QPushButton>
 #include <QStringList>
 #include <QVariant>
@@ -231,6 +232,37 @@ protected:
 
 private:
 	bool hovered = false;
+};
+
+// A mark at the end of a row's options, when there is something to say about
+// the row: a ring with an i, or in the warning colour a disc with an
+// exclamation mark. What it says shows on hover, and in a bubble beside the
+// mark on a click (Space, Enter) or when the page asks (say). The row keeps
+// the mark's place while it is not there, and the bubble lies over the page:
+// nothing on the page ever moves for either.
+class NoteMark : public QAbstractButton {
+	Q_OBJECT
+
+public:
+	explicit NoteMark(QWidget *parent = nullptr);
+	// `html`: its links are linkActivated's. Empty: nothing to say, no mark.
+	void setNote(const QString &html, bool warn);
+	void say();
+	QSize sizeHint() const override;
+
+signals:
+	void linkActivated(const QString &link);
+
+protected:
+	void paintEvent(QPaintEvent *event) override;
+	void enterEvent(QEnterEvent *event) override;
+	void leaveEvent(QEvent *event) override;
+	void hideEvent(QHideEvent *event) override;
+
+private:
+	QString note;
+	bool warning = false, hovered = false;
+	QPointer<QWidget> bubble;
 };
 
 // A card: a rounded panel holding rows, with hairlines between them.
@@ -490,7 +522,9 @@ private:
 // A row's options, under its name: a chip at the left, as wide as its words
 // ask, and what else there is (links) at the right end of its line; in a
 // dock too narrow for both, those under the chip, still at the right.
-// Which of the two depends on the width alone, never on what shows.
+// Which of the two depends on the width alone, never on what shows, and
+// neither does the chip's width: it leaves the right end its room whether or
+// not anything is there.
 class OptionsLine : public QWidget {
 	Q_OBJECT
 
@@ -603,6 +637,9 @@ public:
 	// says where that fits, else without the word before its value, else
 	// the room.
 	int hugWidth(int room) const;
+	// What several languages need at the least to be told: the first one's
+	// name whole and the "+n" for the rest; 0 for a single value.
+	int severalWidth() const;
 	// Rows with CheckedRole are ticked and unticked in place (click, Space)
 	// and the list stays open; rowToggled says which. Other rows choose
 	// and close, as usual.
@@ -640,6 +677,9 @@ private:
 	// it (with or without the word before it).
 	int valueWidth() const;
 	int sentenceWidth(bool withLead) const;
+	// Its value alone, whole: a language's name, or the first one's and the
+	// "+n" for the rest, without flags.
+	int nameWidth() const;
 	bool hovered = false;
 	bool multi = false;
 	int more = 0;

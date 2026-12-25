@@ -47,8 +47,6 @@ target_sources(
     src/api.hpp
     src/caption-feeds.cpp
     src/caption-feeds.hpp
-    src/caption-overlay.cpp
-    src/caption-overlay.hpp
     src/caption-plan.cpp
     src/caption-plan.hpp
     src/caption-track.cpp
@@ -134,11 +132,5 @@ target_sources(
     src/workspace.cpp
     src/workspace.hpp
 )
-
-# The preview's caption overlay joins OBS's window on macOS (full screen).
-if(APPLE)
-  target_sources(${CMAKE_PROJECT_NAME} PRIVATE src/overlay-mac.mm src/overlay-mac.hpp)
-  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE "-framework AppKit")
-endif()
 
 set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
