@@ -2,7 +2,10 @@
 
 #include <functional>
 
+class QColor;
 class QDialog;
+class QPainter;
+class QRectF;
 class QWidget;
 
 namespace ui {
@@ -23,5 +26,10 @@ QDialog *showBroadcastGuide(QWidget *from, QWidget *over = nullptr);
 QDialog *showSpokenGuide(QWidget *from, QWidget *over, bool automatic, bool broadcast, const std::function<void()> &other);
 // "See who said what": what Detect speakers' three choices look like.
 QDialog *showSpeakersGuide(QWidget *from, QWidget *over = nullptr);
+
+// The three kinds of caption, and the guide's picture of each: beside its
+// row's name in the dock too. `box` is square.
+enum class CaptionKind { OnVideo, ClosedCaptions, ViewerLink };
+void drawCaptionIcon(QPainter &p, const QRectF &box, CaptionKind kind, const QColor &colour);
 
 } // namespace ui

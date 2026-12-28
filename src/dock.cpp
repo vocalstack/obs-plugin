@@ -1242,9 +1242,11 @@ QWidget *Dock::buildSignedIn()
 	// the right end of the name's first line at every width (the name wraps
 	// beside it in a dock too narrow for both), so the rows' switches line
 	// up.
-	auto rowLine = [](const QString &name, ui::Switch *onOff) {
+	// Before the name, the picture the guide has for it.
+	auto rowLine = [](const QString &name, ui::CaptionKind kind, ui::Switch *onOff) {
 		auto *line = new ui::NameLine(name);
 		line->setEndStays(true);
+		line->setPicture([kind](QPainter &p, const QRectF &box, const QColor &colour) { ui::drawCaptionIcon(p, box, kind, colour); });
 		onOff->setAccessibleName(name);
 		line->add(onOff);
 		return line;
@@ -1268,7 +1270,7 @@ QWidget *Dock::buildSignedIn()
 	onVideoSwitch = new ui::Switch;
 	connect(onVideoSwitch, &ui::Switch::toggled, this, &Dock::setOnVideo);
 	{
-		ui::NameLine *line = rowLine(tr("On video"), onVideoSwitch);
+		ui::NameLine *line = rowLine(tr("On video"), ui::CaptionKind::OnVideo, onVideoSwitch);
 		line->name()->setToolTip(on_video_tip());
 		cv->addWidget(line);
 	}
@@ -1302,7 +1304,7 @@ QWidget *Dock::buildSignedIn()
 	ccSwitch = new ui::Switch;
 	connect(ccSwitch, &ui::Switch::toggled, this, &Dock::setClosedCaptions);
 	{
-		ui::NameLine *line = rowLine(tr("Closed captions"), ccSwitch);
+		ui::NameLine *line = rowLine(tr("Closed captions"), ui::CaptionKind::ClosedCaptions, ccSwitch);
 		ccName = line->name();
 		cv->addSpacing(8);
 		cv->addWidget(line);
@@ -1327,7 +1329,7 @@ QWidget *Dock::buildSignedIn()
 	linkSwitch = new ui::Switch;
 	connect(linkSwitch, &ui::Switch::toggled, this, &Dock::setViewerLink);
 	{
-		ui::NameLine *line = rowLine(tr("Viewer link"), linkSwitch);
+		ui::NameLine *line = rowLine(tr("Viewer link"), ui::CaptionKind::ViewerLink, linkSwitch);
 		line->name()->setToolTip(linkBox->toolTip());
 		cv->addSpacing(8);
 		cv->addWidget(line);
@@ -1377,7 +1379,7 @@ QWidget *Dock::buildSignedIn()
 		placeCaptionsAtFirstStart();
 	});
 	// More options: rarer choices, folded away until asked for. A row of its
-	// own, its name where the rows' names start and its
+	// own, its name where the rows' pictures and chips start and its
 	// chevron where their controls end; folded, it says what is inside.
 	cv->addSpacing(8);
 	moreCaptionsButton = new ui::Disclosure(tr("More options"));

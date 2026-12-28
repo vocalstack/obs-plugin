@@ -2285,7 +2285,7 @@ FoldingRow *settingRow(const QString &name, const QString &note, QWidget *contro
 namespace {
 // Between a row's name and what stands at its right end, between the
 // things there, and between the name and them on a line of their own.
-constexpr int NAME_GAP = 8, END_GAP = 6, LOWER_GAP = 2;
+constexpr int NAME_GAP = 8, END_GAP = 6, LOWER_GAP = 2, PICTURE_GAP = 8;
 
 // A label's words on one line, and wrapped into `width`.
 int words_width(const QLabel *l)
@@ -2362,6 +2362,45 @@ void NameLine::setEndStays(bool on)
 	place(width(), true);
 }
 
+void NameLine::setPicture(const Picture &draw)
+{
+	picture = draw;
+	updateGeometry();
+	place(width(), true);
+	update();
+}
+
+int NameLine::pictureSize() const
+{
+	return qRound(QFontInfo(label->font()).pixelSize() * 1.5);
+}
+
+// By the row's width in letters, so the rows of a page have theirs, or not,
+// together; and never where a long word would be cut for it.
+int NameLine::pictureRoom(int width) const
+{
+	if (!picture || !endStays)
+		return 0;
+	const int room = pictureSize() + PICTURE_GAP, ends = endWidth();
+	const bool fits = width >= 12 * QFontInfo(label->font()).pixelSize() &&
+			  room + longest_word(label) + (ends ? NAME_GAP + ends : 0) <= width;
+	return fits ? room : 0;
+}
+
+void NameLine::paintEvent(QPaintEvent *event)
+{
+	QWidget::paintEvent(event);
+	if (!pictured())
+		return;
+	QPainter p(this);
+	const int size = pictureSize();
+	// On the name's first line.
+	const int line = label->fontMetrics().lineSpacing();
+	const int first = label->wordWrap() ? label->y() + line / 2 : height() / 2;
+	const int x = layoutDirection() == Qt::RightToLeft ? width() - size : 0;
+	picture(p, QRectF(x, first - size / 2.0, size, size), label->palette().color(QPalette::WindowText));
+}
+
 int NameLine::nameWidth() const
 {
 	return words_width(label);
@@ -2384,7 +2423,7 @@ int NameLine::heightForWidth(int width) const
 QSize NameLine::sizeHint() const
 {
 	const int ends = endWidth();
-	return QSize(nameWidth() + (ends ? NAME_GAP + ends : 0), place(100000, false));
+	return QSize(pictureRoom(100000) + nameWidth() + (ends ? NAME_GAP + ends : 0), place(100000, false));
 }
 
 QSize NameLine::minimumSizeHint() const
@@ -2437,7 +2476,8 @@ int NameLine::place(int width, bool move) const
 		// One line: the name at the left, the rest at the right end. Where
 		// the rest stays there in a narrow dock, the name wraps beside it,
 		// its first line where its only line is.
-		const int beside = qMax(1, width - (ends ? NAME_GAP + ends : 0));
+		const int start = pictureRoom(width);
+		const int beside = qMax(1, width - start - (ends ? NAME_GAP + ends : 0));
 		const bool wraps = name > beside;
 		const int line = label->fontMetrics().lineSpacing();
 		const int inset = qMax(0, (CONTROL_H - line) / 2);
@@ -2462,9 +2502,9 @@ int NameLine::place(int width, bool move) const
 		if (move) {
 			wrap(label, wraps);
 			if (wraps)
-				put(label, this, width, 0, inset, beside, high - 2 * inset);
+				put(label, this, width, start, inset, beside, high - 2 * inset);
 			else
-				put(label, this, width, 0, 0, qBound(0, any ? left - NAME_GAP : width, width), high);
+				put(label, this, width, start, 0, qBound(0, (any ? left - NAME_GAP : width) - start, width), high);
 		}
 		return high;
 	}

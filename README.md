@@ -8,12 +8,12 @@ a link they open in their own language.
 
 Read more about the [VocalStack live transcription plugin for OBS Studio](https://vocalstack.com/obs-studio-transcription-plugin/) on the [VocalStack website](https://vocalstack.com/).
 
-- A **VocalStack dock** in OBS, also reached from **Tools → VocalStack**: sign in or create an account
-  right there (or use an API key), pick a broadcast, and set the spoken language or leave it on Auto
-  detect. **Detect speakers**, the transcript's name and a lock against deletion are set from the dock
-  too; each session gets an AI title and summary in VocalStack. The dock's header shows the **workspace**
-  the plugin works in; its menu switches between the workspaces signed in to on this computer, adds
-  another and signs out.
+- A **VocalStack dock** in OBS, also reached from **Tools → VocalStack**: sign in or create an account right
+  there (or use an API key), pick a broadcast, and choose the **spoken language**: *One language* (the one
+  it starts on), or *Auto detect* where people speak several. **Detect speakers**, the transcript's name and
+  a lock against deletion are set from the dock too; each session gets an AI title and summary in
+  VocalStack. The dock's header shows the **workspace** the plugin works in; its menu switches between the
+  workspaces signed in to on this computer, adds another and signs out.
 - **In your language**: the dock, the captions sources and the hotkeys are in the language OBS is set to,
   in every language of the [website](https://vocalstack.com) that OBS offers; English otherwise.
 - **Start captions** from the dock or a hotkey, or let them start and stop with OBS's own streaming or

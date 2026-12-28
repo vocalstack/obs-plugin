@@ -501,17 +501,27 @@ public:
 	// narrow dock too, and the name wraps beside it: a row's switch, at the
 	// same place in every row.
 	void setEndStays(bool on);
+	// A picture before the name (with setEndStays), in the name's colour and
+	// as large as its letters ask: drawn in the square it is given. In a dock
+	// so narrow that the name needs the room, no row has one.
+	using Picture = std::function<void(QPainter &, const QRectF &, const QColor &)>;
+	void setPicture(const Picture &draw);
+	bool pictured() const { return pictureRoom(width()) > 0; }
 	bool hasHeightForWidth() const override { return true; }
 	int heightForWidth(int width) const override;
 	QSize sizeHint() const override;
 	QSize minimumSizeHint() const override;
 
 protected:
+	void paintEvent(QPaintEvent *event) override;
 	void resizeEvent(QResizeEvent *event) override;
 	bool event(QEvent *event) override;
 	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+	int pictureSize() const;
+	// What the picture and its gap take of a row `width` wide; 0: none there.
+	int pictureRoom(int width) const;
 	// The height the row takes in `width`; `move` puts its parts there.
 	int place(int width, bool move) const;
 	int nameWidth() const;
@@ -520,6 +530,7 @@ private:
 	QList<QWidget *> end;
 	Qt::Alignment lower = Qt::AlignLeft;
 	bool endStays = false;
+	Picture picture;
 };
 
 // A row's options, under its name: a chip at the left, as wide as its words

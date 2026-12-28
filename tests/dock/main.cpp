@@ -748,6 +748,10 @@ static int run(const QJsonObject &all, const QJsonObject &scenario)
 			note("says: " + s.left(120));
 	}
 
+	for (const ui::NameLine *l : dock->findChildren<ui::NameLine *>())
+		if (l->isVisible())
+			check(l->pictured(), QStringLiteral("\"%1\" has its picture").arg(l->name()->text()));
+
 	flick(scenario.value("switches").toArray(), widths, tall);
 
 	if (scenario.contains("spoken")) {

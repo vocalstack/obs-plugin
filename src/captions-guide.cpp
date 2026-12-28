@@ -633,7 +633,90 @@ private:
 // The cards' badges and the ✕.
 // ---------------------------------------------------------------------------
 
-enum class Glyph { Monitor, Cc, Phone, Link, Fresh, Person, People, Lines };
+enum class Glyph { Video, Cc, Phone, Link, Fresh, Person, People, Lines };
+
+// A head and shoulders round `at`.
+static void person(QPainter &p, const QPointF &at, qreal k)
+{
+	p.drawEllipse(at + QPointF(0, -3.8 * k), 2.9 * k, 2.9 * k);
+	QPainterPath body(at + QPointF(-5.4 * k, 6.4 * k));
+	body.cubicTo(at + QPointF(-5.4 * k, 0.2 * k), at + QPointF(5.4 * k, 0.2 * k), at + QPointF(5.4 * k, 6.4 * k));
+	body.closeSubpath();
+	p.drawPath(body);
+}
+
+// One of them, in a square of 30 at the painter's origin.
+void drawGlyph(QPainter &p, Glyph glyph, const QColor &colour)
+{
+	const QPen pen(colour, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+	p.setPen(pen);
+	p.setBrush(Qt::NoBrush);
+	switch (glyph) {
+	case Glyph::Video:
+		// A video, and the captions on it.
+		p.drawRoundedRect(QRectF(6.5, 8, 17, 14), 3, 3);
+		p.setPen(QPen(colour, 0.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+		p.setBrush(colour);
+		p.drawPolygon(QPolygonF{{13.2, 10.9}, {17.8, 13.6}, {13.2, 16.3}});
+		p.setPen(Qt::NoPen);
+		p.drawRoundedRect(QRectF(10, 18, 10, 1.8), 0.9, 0.9);
+		break;
+	case Glyph::Cc: {
+		p.drawRoundedRect(QRectF(6.5, 9.5, 17, 12), 3, 3);
+		QFont f = pxFont(8, QFont::Black);
+		p.setFont(f);
+		p.setPen(colour);
+		p.drawText(QRectF(6.5, 9.5, 17, 12), Qt::AlignCenter, QStringLiteral("CC"));
+		break;
+	}
+	case Glyph::Link: {
+		// Two links of a chain, on a slant: one, and itself turned round.
+		QPainterPath link(QPointF(-2, 1));
+		link.arcTo(QRectF(-3.00, -6.99, 10, 10), -143.2, 98.2);
+		link.lineTo(8.54, -1.46);
+		link.arcTo(QRectF(-0.06, -9.93, 10, 10), -44.0, 178.0);
+		link.lineTo(-0.25, -6.82);
+		p.save();
+		p.translate(15, 15);
+		p.scale(0.78, 0.78);
+		p.setPen(QPen(colour, 1.5 / 0.78, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+		p.drawPath(link);
+		p.rotate(180);
+		p.drawPath(link);
+		p.restore();
+		break;
+	}
+	case Glyph::Fresh: {
+		// A circling arrow: made again.
+		p.drawArc(QRectF(8.5, 8.5, 13, 13), 60 * 16, 290 * 16);
+		const QPointF tip(15 + 6.5 * std::cos(qDegreesToRadians(60.0)),
+				  15 - 6.5 * std::sin(qDegreesToRadians(60.0)));
+		p.drawLine(tip, tip + QPointF(-3.6, -1.2));
+		p.drawLine(tip, tip + QPointF(0.4, 3.6));
+		break;
+	}
+	case Glyph::Phone:
+		p.drawRoundedRect(QRectF(10.5, 6.5, 10, 17), 2.5, 2.5);
+		p.drawLine(QPointF(13, 12.5), QPointF(18, 12.5));
+		p.drawLine(QPointF(13, 15.5), QPointF(16.5, 15.5));
+		p.setPen(Qt::NoPen);
+		p.setBrush(colour);
+		p.drawEllipse(QPointF(15.5, 20.5), 0.9, 0.9);
+		break;
+	case Glyph::Person:
+		person(p, QPointF(15, 15), 1);
+		break;
+	case Glyph::People:
+		person(p, QPointF(12.6, 15), 0.92);
+		person(p, QPointF(20.4, 16), 0.68);
+		break;
+	case Glyph::Lines:
+		p.drawLine(QPointF(9, 11), QPointF(21, 11));
+		p.drawLine(QPointF(9, 15), QPointF(21, 15));
+		p.drawLine(QPointF(9, 19), QPointF(16.5, 19));
+		break;
+	}
+}
 
 class Badge : public QWidget {
 public:
@@ -650,79 +733,10 @@ protected:
 		p.setPen(QPen(alpha(colour, dark ? 70 : 60), 1));
 		p.setBrush(alpha(colour, dark ? 40 : 26));
 		p.drawRoundedRect(QRectF(0.5, 0.5, 29, 29), 9, 9);
-		const QPen pen(colour, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-		p.setPen(pen);
-		p.setBrush(Qt::NoBrush);
-		switch (glyph) {
-		case Glyph::Monitor:
-			p.drawRoundedRect(QRectF(7.5, 8.5, 15, 11), 2, 2);
-			p.drawLine(QPointF(15, 19.5), QPointF(15, 21.5));
-			p.drawLine(QPointF(12, 22), QPointF(18, 22));
-			p.setPen(Qt::NoPen);
-			p.setBrush(colour);
-			p.drawRoundedRect(QRectF(10, 15, 10, 2.6), 1.3, 1.3);
-			break;
-		case Glyph::Cc: {
-			p.drawRoundedRect(QRectF(6.5, 9.5, 17, 12), 3, 3);
-			QFont f = pxFont(8, QFont::Black);
-			p.setFont(f);
-			p.setPen(colour);
-			p.drawText(QRectF(6.5, 9.5, 17, 12), Qt::AlignCenter, QStringLiteral("CC"));
-			break;
-		}
-		case Glyph::Link: {
-			// Two links of a chain, on a slant.
-			p.save();
-			p.translate(15, 15);
-			p.rotate(-45);
-			p.drawRoundedRect(QRectF(-9.5, -3.5, 10.5, 7), 3.5, 3.5);
-			p.drawRoundedRect(QRectF(-1, -3.5, 10.5, 7), 3.5, 3.5);
-			p.restore();
-			break;
-		}
-		case Glyph::Fresh: {
-			// A circling arrow: made again.
-			p.drawArc(QRectF(8.5, 8.5, 13, 13), 60 * 16, 290 * 16);
-			const QPointF tip(15 + 6.5 * std::cos(qDegreesToRadians(60.0)),
-					  15 - 6.5 * std::sin(qDegreesToRadians(60.0)));
-			p.drawLine(tip, tip + QPointF(-3.6, -1.2));
-			p.drawLine(tip, tip + QPointF(0.4, 3.6));
-			break;
-		}
-		case Glyph::Phone:
-			p.drawRoundedRect(QRectF(10.5, 6.5, 10, 17), 2.5, 2.5);
-			p.drawLine(QPointF(13, 12.5), QPointF(18, 12.5));
-			p.drawLine(QPointF(13, 15.5), QPointF(16.5, 15.5));
-			p.setPen(Qt::NoPen);
-			p.setBrush(colour);
-			p.drawEllipse(QPointF(15.5, 20.5), 0.9, 0.9);
-			break;
-		case Glyph::Person:
-			person(p, QPointF(15, 15), 1);
-			break;
-		case Glyph::People:
-			person(p, QPointF(12.6, 15), 0.92);
-			person(p, QPointF(20.4, 16), 0.68);
-			break;
-		case Glyph::Lines:
-			p.drawLine(QPointF(9, 11), QPointF(21, 11));
-			p.drawLine(QPointF(9, 15), QPointF(21, 15));
-			p.drawLine(QPointF(9, 19), QPointF(16.5, 19));
-			break;
-		}
+		drawGlyph(p, glyph, colour);
 	}
 
 private:
-	// A head and shoulders round `at`.
-	static void person(QPainter &p, const QPointF &at, qreal k)
-	{
-		p.drawEllipse(at + QPointF(0, -3.8 * k), 2.9 * k, 2.9 * k);
-		QPainterPath body(at + QPointF(-5.4 * k, 6.4 * k));
-		body.cubicTo(at + QPointF(-5.4 * k, 0.2 * k), at + QPointF(5.4 * k, 0.2 * k), at + QPointF(5.4 * k, 6.4 * k));
-		body.closeSubpath();
-		p.drawPath(body);
-	}
-
 	Glyph glyph;
 	QColor colour;
 	bool dark;
@@ -956,9 +970,9 @@ QWidget *Guide::table(const CaptionsGuideCopy &t, bool narrow)
 		QColor col;
 	};
 	// In the dock's order.
-	const Row rows[] = {{t.onVideo, Glyph::Monitor, c.onVideo},
+	const Row rows[] = {{t.onVideo, Glyph::Video, c.onVideo},
 			    {t.cc, Glyph::Cc, c.cc},
-			    {t.link, Glyph::Phone, c.link}};
+			    {t.link, Glyph::Link, c.link}};
 	int r = 1;
 	for (const Row &row : rows) {
 		// A hairline between rows.
@@ -1398,6 +1412,18 @@ void Guide::mousePressEvent(QMouseEvent *e)
 }
 
 } // namespace
+
+void drawCaptionIcon(QPainter &p, const QRectF &box, CaptionKind kind, const QColor &colour)
+{
+	const Glyph glyph = kind == CaptionKind::OnVideo ? Glyph::Video : kind == CaptionKind::ClosedCaptions ? Glyph::Cc : Glyph::Link;
+	p.save();
+	p.setRenderHint(QPainter::Antialiasing);
+	p.translate(box.center());
+	p.scale(box.width() / 18, box.width() / 18); // the widest of them is 17 of the 30
+	p.translate(-15, -15);
+	drawGlyph(p, glyph, colour);
+	p.restore();
+}
 
 static QDialog *open(Guide *g)
 {
