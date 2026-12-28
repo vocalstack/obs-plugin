@@ -592,7 +592,9 @@ static void spoken(const QString &starts, const QList<int> &widths, int tall)
 			QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents | QEventLoop::AllEvents, 10);
 		return field->grab().toImage();
 	};
-	check(after(0) != after(300), "the dots of the wait move");
+	// One, then the other: in one expression the compiler chooses which is first.
+	const QImage begins = after(0);
+	check(begins != after(300), "the dots of the wait move");
 	ui::setStill(true);
 	const QImage stands = after(200);
 	check(stands == after(300), "asked for less motion, they stand still");
