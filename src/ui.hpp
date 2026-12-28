@@ -62,6 +62,9 @@ void scaleFont(QFont &font, qreal by);
 void setRole(QWidget *w, const char *role);
 
 // A small upper-case section label ("BROADCAST").
+// A name something stands right after: no wider than its words on one line, and
+// on two in a dock too narrow for that.
+void hugName(QLabel *name);
 QLabel *eyebrow(const QString &text, QWidget *parent = nullptr);
 // Helper text, muted.
 QLabel *muted(const QString &text = QString(), QWidget *parent = nullptr);

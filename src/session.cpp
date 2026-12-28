@@ -839,7 +839,7 @@ void Session::setSpokenLanguage(const QString &lang, const QString &was)
 			   if (error.isEmpty() || ask != spokenAsks)
 				   return;
 			   obs_log(LOG_WARNING, "spoken language not changed: %s", error.toUtf8().constData());
-			   settings->spokenLanguage = was;
+			   settings->setSpoken(was);
 			   settings->save();
 			   emit spokenLanguageChanged(was);
 			   emit status(tr("The spoken language could not be changed: %1").arg(error), Session::Level::Warn);
@@ -1040,7 +1040,7 @@ void Session::onFrame(const QString &text)
 			// It goes on in the language it had: the dock says so.
 			const QString expected = f.value("expected").toString();
 			if (settings->spokenLanguage != expected) {
-				settings->spokenLanguage = expected;
+				settings->setSpoken(expected);
 				settings->save();
 				emit spokenLanguageChanged(expected);
 			}
@@ -1069,7 +1069,7 @@ void Session::onFrame(const QString &text)
 		if (s.contains("spokenLanguage")) {
 			const QString l = s.value("spokenLanguage").toString();
 			if (l != settings->spokenLanguage) {
-				settings->spokenLanguage = l;
+				settings->setSpoken(l);
 				settings->save();
 				emit spokenLanguageChanged(l);
 			}

@@ -79,6 +79,9 @@ target_sources(
     src/settings.hpp
     src/stream-captions.cpp
     src/stream-captions.hpp
+    src/spoken-choice.cpp
+    src/spoken-choice.hpp
+    src/spoken-language.hpp
     src/start-panel.cpp
     src/start-panel.hpp
     src/start-view.cpp

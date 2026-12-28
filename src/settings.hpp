@@ -48,6 +48,21 @@ struct Settings {
 	// another is chosen.
 	QString attachedBroadcastId;
 	QString spokenLanguage;  // empty: detect
+	// Auto detect was picked. Never so by default: an empty spokenLanguage
+	// without it is a choice not made yet, and the dock puts a language there
+	// before anything is shown or sent (Dock::settleSpoken).
+	bool autoDetect = false;
+	// The language last set, kept while on Auto detect: what One language
+	// stands for when it is chosen again.
+	QString oneLanguage;
+	// A language, or Auto detect (empty) because someone picked it.
+	void setSpoken(const QString &code)
+	{
+		spokenLanguage = code;
+		autoDetect = code.isEmpty();
+		if (!code.isEmpty())
+			oneLanguage = code;
+	}
 	// The last language /v1/me said this person transcribed in from OBS and
 	// the dock followed (a hand choice holds until it changes).
 	QString lastLanguageSeen;

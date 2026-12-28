@@ -47,6 +47,59 @@ LANGUAGES = [
     ("nl", "Dutch", "\U0001F1F3\U0001F1F1"),
 ]
 
+# Spoken only, so that a dock in any language it has starts on that one.
+SPOKEN_TOO = [
+    ("af", "Afrikaans", "\U0001F1FF\U0001F1E6"),
+    ("ar", "Arabic", "\U0001F1F8\U0001F1E6"),
+    ("az", "Azerbaijani", "\U0001F1E6\U0001F1FF"),
+    ("be", "Belarusian", "\U0001F1E7\U0001F1FE"),
+    ("bg", "Bulgarian", "\U0001F1E7\U0001F1EC"),
+    ("bn", "Bengali", "\U0001F1E7\U0001F1E9"),
+    ("bs", "Bosnian", "\U0001F1E7\U0001F1E6"),
+    ("ca", "Catalan", "\U0001F1EA\U0001F1F8"),
+    ("cs", "Czech", "\U0001F1E8\U0001F1FF"),
+    ("cy", "Welsh", "\U0001F3F4\U000E0067\U000E0062\U000E0077\U000E006C\U000E0073\U000E007F"),
+    ("da", "Danish", "\U0001F1E9\U0001F1F0"),
+    ("el", "Greek", "\U0001F1EC\U0001F1F7"),
+    ("et", "Estonian", "\U0001F1EA\U0001F1EA"),
+    ("eu", "Basque", "\U0001F1EA\U0001F1F8"),
+    ("fa", "Persian", "\U0001F1EE\U0001F1F7"),
+    ("fi", "Finnish", "\U0001F1EB\U0001F1EE"),
+    ("gl", "Galician", "\U0001F1EA\U0001F1F8"),
+    ("he", "Hebrew", "\U0001F1EE\U0001F1F1"),
+    ("hi", "Hindi", "\U0001F1EE\U0001F1F3"),
+    ("hr", "Croatian", "\U0001F1ED\U0001F1F7"),
+    ("hu", "Hungarian", "\U0001F1ED\U0001F1FA"),
+    ("hy", "Armenian", "\U0001F1E6\U0001F1F2"),
+    ("id", "Indonesian", "\U0001F1EE\U0001F1E9"),
+    ("is", "Icelandic", "\U0001F1EE\U0001F1F8"),
+    ("kk", "Kazakh", "\U0001F1F0\U0001F1FF"),
+    ("kn", "Kannada", "\U0001F1EE\U0001F1F3"),
+    ("ko", "Korean", "\U0001F1F0\U0001F1F7"),
+    ("lt", "Lithuanian", "\U0001F1F1\U0001F1F9"),
+    ("lv", "Latvian", "\U0001F1F1\U0001F1FB"),
+    ("mk", "Macedonian", "\U0001F1F2\U0001F1F0"),
+    ("mr", "Marathi", "\U0001F1EE\U0001F1F3"),
+    ("ms", "Malay", "\U0001F1F2\U0001F1FE"),
+    ("no", "Norwegian", "\U0001F1F3\U0001F1F4"),
+    ("ne", "Nepali", "\U0001F1F3\U0001F1F5"),
+    ("pt", "Portuguese", "\U0001F1F5\U0001F1F9"),
+    ("ro", "Romanian", "\U0001F1F7\U0001F1F4"),
+    ("sk", "Slovak", "\U0001F1F8\U0001F1F0"),
+    ("sl", "Slovenian", "\U0001F1F8\U0001F1EE"),
+    ("sr", "Serbian", "\U0001F1F7\U0001F1F8"),
+    ("sv", "Swedish", "\U0001F1F8\U0001F1EA"),
+    ("sw", "Swahili", "\U0001F1F0\U0001F1EA"),
+    ("ta", "Tamil", "\U0001F1EE\U0001F1F3"),
+    ("th", "Thai", "\U0001F1F9\U0001F1ED"),
+    ("tl", "Tagalog", "\U0001F1F5\U0001F1ED"),
+    ("tr", "Turkish", "\U0001F1F9\U0001F1F7"),
+    ("uk", "Ukrainian", "\U0001F1FA\U0001F1E6"),
+    ("ur", "Urdu", "\U0001F1F5\U0001F1F0"),
+    ("vi", "Vietnamese", "\U0001F1FB\U0001F1F3"),
+    ("zh", "Chinese", "\U0001F1E8\U0001F1F3"),
+]
+
 STREAM_KEY = "fake-ingest-key"
 STREAM_KEY_ID = "rk_fake"
 
@@ -333,8 +386,8 @@ def make_handler(fake):
             if key == ("GET", "languages"):
                 codes = [c for c, _, _ in LANGUAGES]
                 return 200, {
-                    "languages": [{"code": c, "name": n, "flag": f} for c, n, f in LANGUAGES],
-                    "transcription": codes,
+                    "languages": [{"code": c, "name": n, "flag": f} for c, n, f in LANGUAGES + SPOKEN_TOO],
+                    "transcription": codes + [c for c, _, _ in SPOKEN_TOO],
                     "translation": codes,
                 }
             if key == ("GET", "broadcasts"):

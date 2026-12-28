@@ -78,6 +78,42 @@ int main()
 		return Settings::load().lastLanguageSeen.isEmpty();
 	}());
 	check("sign-out forgets the last language", l.signedOut().lastLanguageSeen.isEmpty());
+
+	// Auto detect only where someone picked it.
+	{
+		auto from = [](const char *json) {
+			QFile g(dir + "/settings.json");
+			g.open(QIODevice::WriteOnly);
+			g.write(json);
+			g.close();
+			return Settings::load();
+		};
+		check("a new install has not picked Auto detect", !Settings().autoDetect);
+		Settings s = from(R"({"apiKey":"vs_key"})");
+		s.setSpoken("de");
+		s.save();
+		check("a language read back", Settings::load().spokenLanguage == "de" && !Settings::load().autoDetect);
+		s.setSpoken("");
+		s.save();
+		const Settings back = Settings::load();
+		check("Auto detect, picked, read back", back.spokenLanguage.isEmpty() && back.autoDetect);
+		check("and the language before it, for One language", back.oneLanguage == "de");
+		const Settings gone = back.signedOut();
+		check("sign-out forgets Auto detect and the language before it", !gone.autoDetect && gone.oneLanguage.isEmpty());
+		s = from(R"({"apiKey":"vs_key","spokenLanguage":"","autoDetect":false})");
+		check("an empty language that nobody picked is not Auto detect", s.spokenLanguage.isEmpty() && !s.autoDetect);
+		s = from(R"({"apiKey":"vs_key","spokenLanguage":"en","autoDetect":true})");
+		check("a language is a language", !s.autoDetect);
+		// 1.2.23 and older kept no word of it.
+		s = from(R"({"apiKey":"vs_old","spokenLanguage":""})");
+		check("an older file with no language: not on Auto detect any more", !s.autoDetect);
+		s = from(R"({"apiKey":"vs_old","spokenLanguage":"","lastLanguageSeen":"de"})");
+		check("nor one that was set to Auto detect by hand: everybody moves once", !s.autoDetect);
+		check("to the last language transcribed", s.oneLanguage == "de");
+		s = from(R"({"apiKey":"vs_old","spokenLanguage":"it","lastLanguageSeen":"de"})");
+		check("an older file with a language keeps it", s.spokenLanguage == "it" && !s.autoDetect && s.oneLanguage == "it");
+		from(R"({"apiKey":"vs_old"})");
+	}
 	{
 		Settings d;
 		d.deviceId = "dev-1";

@@ -7,6 +7,9 @@
     "cardsFitAtMinimum: once the cards fit the dock at minimumWidth, set true: nothing in the scrolling page may then be cut, shortened or past its edge at that width. Until then what is cut is only listed.",
     "A scenario: settings (the plugin's settings.json; none: signed out; apiKey is replaced by the test's own), api (broadcasts and routes the made-up VocalStack answers with),",
     "open (things clicked first, by their words or accessible name), says / saysNot (words a visible label, button or list shows, or a visible widget's accessible name),",
+    "spoken: the code of the language the spoken language must start on, \"\" for Auto detect (only where settings say it was picked), \"OBS's\" for the one OBS is in; then both choices, the keys, the list and the window its (i) opens are tried at every width.",
+    "explains: titles of windows opened by the (i) of that name: whole over a small OBS window, in English without scrolling, closed by Escape.",
+    "choose: broadcasts chosen in turn (broadcast: its name) and the spoken language each must leave (spoken).",
     "startRow (start: the Start button's words; states: words the row must show in a state: idle, waiting for OBS, connecting, running, 0:07, running, 1:02:03, stopping).",
     "switches: OUTPUT's switches (by their names) flicked there and back at every width: nothing on the page may move, come or go for it, but the mark at the end of a row's options (ui::NoteMark). What the mark says is then opened, and must be whole.",
     "languages: OBS locales the scenarios of inLanguages are run in again, the dock drawn in that language (data/translations) and, with rightToLeft, laid out right to left: the same measurements; of what a scenario says, the words the language translates must show in it and not in English.",
@@ -143,7 +146,8 @@
       },
       "switches": [
         "Closed captions"
-      ]
+      ],
+      "spoken": "OBS's"
     },
     {
       "name": "follows-obs",
@@ -187,6 +191,7 @@
       },
       "says": [
         "Start captions",
+        "One language",
         "Closed captions",
         "Viewer link",
         "On video"
@@ -197,6 +202,102 @@
         "Waiting for OBS to stream or record",
         "Start now",
         "My preview"
+      ],
+      "spoken": "OBS's"
+    },
+    {
+      "name": "auto-detect-picked",
+      "//": "Auto detect was picked and kept: the one way it is on at the start.",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false,
+        "spokenLanguage": "",
+        "autoDetect": true,
+        "oneLanguage": "de"
+      },
+      "says": [
+        "Start captions",
+        "Auto detect"
+      ],
+      "spoken": ""
+    },
+    {
+      "name": "auto-detect-before",
+      "//": "Settings from 1.2.23 or older on Auto detect: moved to One language once, the last one transcribed.",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false,
+        "spokenLanguage": "",
+        "lastLanguageSeen": "de"
+      },
+      "says": [
+        "Start captions",
+        "One language"
+      ],
+      "spoken": "de"
+    },
+    {
+      "name": "broadcast-languages",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false,
+        "spokenLanguage": "en"
+      },
+      "api": {
+        "broadcasts": [
+          {
+            "id": "b1",
+            "name": "Sunday stream",
+            "code": "sunday-stream",
+            "access": "public",
+            "shareUrl": "https://live.vocalstack.com/sunday-stream",
+            "settings": {
+              "spokenLanguage": "de"
+            }
+          },
+          {
+            "id": "b2",
+            "name": "Morning show",
+            "code": "morning-show",
+            "access": "public",
+            "shareUrl": "https://live.vocalstack.com/morning-show",
+            "settings": {
+              "spokenLanguage": null
+            }
+          }
+        ]
+      },
+      "says": [
+        "Start captions"
+      ],
+      "choose": [
+        {
+          "broadcast": "Morning show",
+          "spoken": "en"
+        },
+        {
+          "broadcast": "Sunday stream",
+          "spoken": "de"
+        },
+        {
+          "broadcast": "Morning show",
+          "spoken": "de"
+        }
       ]
     },
     {
@@ -263,7 +364,8 @@
       ],
       "switches": [
         "Closed captions"
-      ]
+      ],
+      "spoken": "ru"
     },
     {
       "name": "translated-with-viewer-link",
@@ -298,7 +400,7 @@
       },
       "says": [
         "Start captions",
-        "Portuguese (Brazil)",
+        "Spoken language: Portuguese (Brazil)",
         "English",
         "Closed captions",
         "Viewer link",
@@ -377,6 +479,9 @@
     },
     {
       "name": "more-options",
+      "explains": [
+        "See who said what"
+      ],
       "settings": {
         "apiKey": "set",
         "account": "Sam Rivera",
@@ -407,6 +512,9 @@
     },
     {
       "name": "broadcast-editor",
+      "explains": [
+        "See who said what"
+      ],
       "settings": {
         "apiKey": "set",
         "account": "Sam Rivera",
@@ -424,7 +532,8 @@
         "Broadcast name",
         "Visibility",
         "Create broadcast"
-      ]
+      ],
+      "spoken": "OBS's"
     },
     {
       "name": "support",

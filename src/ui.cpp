@@ -594,6 +594,27 @@ static QFont eyebrow_font(QFont f)
 	return f;
 }
 
+void hugName(QLabel *name)
+{
+	// Its typeface is the page's once it shows, and OBS's font size may change.
+	class Hug : public QObject {
+	public:
+		explicit Hug(QLabel *l) : QObject(l), label(l) { fit(); }
+		void fit() { label->setMaximumWidth(label->fontMetrics().size(0, label->text()).width() + 2); }
+		bool eventFilter(QObject *, QEvent *e) override
+		{
+			if (e->type() == QEvent::Polish || e->type() == QEvent::FontChange || e->type() == QEvent::StyleChange || e->type() == QEvent::Show)
+				fit();
+			return false;
+		}
+
+	private:
+		QLabel *label;
+	};
+	name->setWordWrap(true);
+	name->installEventFilter(new Hug(name));
+}
+
 QLabel *eyebrow(const QString &text, QWidget *parent)
 {
 	auto *l = new QLabel(for_capitals(text), parent);

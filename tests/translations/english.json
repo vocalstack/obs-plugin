@@ -241,6 +241,75 @@
 		"Each stream gets its own link, so you share a new one every time. Choose or make a broadcast under BROADCAST at the top of the dock.": {
 			"note": "Text of the third card of the 'How broadcasts work' guide. 'a new one' is a new link; 'make' means create. BROADCAST is the title of the first card of the dock, which the dock draws in capitals: use that card's own string ('Broadcast'), in capitals as the dock shows it. 'dock' is the plugin's panel inside OBS. Wraps."
 		},
+		"Which language will people speak?": {
+			"note": "Title of the window that the (i) beside 'Spoken language' (dock) and 'Default spoken language' (a broadcast's page) opens; also that (i)'s name for screen readers. It explains the two choices, 'One language' and 'Auto detect'. 'People' are whoever talks on the stream. Wraps."
+		},
+		"One language": {
+			"note": "One half of the spoken language field (Spoken language in the INPUT card, Default spoken language on the Broadcast editor page), beside 'Auto detect': everything is transcribed in one language, which is named on a button under these words. Also a heading in the field's info bubble. Says how many languages, not which. Tight: one short line, about as long as the English."
+		},
+		"Everyone speaks the same language.": {
+			"note": "In the window that the (i) beside 'Spoken language' (dock) and 'Default spoken language' (a broadcast's page) opens: what the choice 'One language' is for, under its name. Wraps."
+		},
+		"The right language from the first line.": {
+			"note": "In the window that the (i) beside 'Spoken language' (dock) and 'Default spoken language' (a broadcast's page) opens, after a tick: what is good about 'One language': the language is known, so the transcript's very first line is already in it. No verb needed. Also read by screen readers as that choice's description. Wraps."
+		},
+		"Other languages may come out wrong.": {
+			"note": "In the window that the (i) beside 'Spoken language' (dock) and 'Default spoken language' (a broadcast's page) opens, after a caution sign: what to watch for with 'One language': if someone speaks another language than the chosen one, their words may be transcribed wrongly. Also read by screen readers. Wraps."
+		},
+		"Auto detect": {
+			"note": "The choice that lets VocalStack recognise the spoken language by itself: the other half, beside 'One language', of the spoken language field in the INPUT card and on the Broadcast editor page, and a heading in the field's info bubble. Other strings name this choice ('Auto detect: %1'): use the same words there. Tight: about as short as the English."
+		},
+		"People speak different languages.": {
+			"note": "In the window that the (i) beside 'Spoken language' (dock) and 'Default spoken language' (a broadcast's page) opens: what the choice 'Auto detect' is for, under its name. Wraps."
+		},
+		"Follows people from language to language.": {
+			"note": "In the window that the (i) beside 'Spoken language' (dock) and 'Default spoken language' (a broadcast's page) opens, after a tick: what is good about 'Auto detect': when the people talking change language, the transcript changes with them. Also read by screen readers. Wraps."
+		},
+		"Needs a moment at the start. The first lines may be corrected.": {
+			"note": "In the window that the (i) beside 'Spoken language' (dock) and 'Default spoken language' (a broadcast's page) opens, after a caution sign: what to watch for with 'Auto detect': it takes a moment to recognise the language, and the first lines of the transcript may be changed once it has. No number of seconds. Also read by screen readers. Wraps."
+		},
+		"Viewers pick the language they read.": {
+			"note": "Last line of that window when it is opened from a broadcast's page: on the broadcast's page each viewer chooses the language to read in, so the spoken language does not limit them. 'Viewers' as elsewhere. Wraps."
+		},
+		"For captions in another language, use Translate.": {
+			"note": "Last line of the info bubble beside the heading 'Spoken language' in the INPUT card. This field is the language spoken; captions in a different one are set with Translate, the name of the buttons in the OUTPUT card: use the same word as that string. Wraps."
+		},
+		"Use One language": {
+			"note": "In the window that the (i) beside 'Spoken language' (dock) and 'Default spoken language' (a broadcast's page) opens, when Auto detect is on: the button that changes to 'One language'. The choice's name is exactly the translation of 'One language', in quotation marks where the grammar needs it. Two buttons too long for one line stand one over the other."
+		},
+		"Use Auto detect": {
+			"note": "In the window that the (i) beside 'Spoken language' (dock) and 'Default spoken language' (a broadcast's page) opens, when One language is on: the button that changes to 'Auto detect'. The choice's name is exactly the translation of 'Auto detect', in quotation marks where the grammar needs it. Two buttons too long for one line stand one over the other."
+		},
+		"Keep Auto detect": {
+			"note": "In the window that the (i) beside 'Spoken language' (dock) and 'Default spoken language' (a broadcast's page) opens, when Auto detect is on: the main button, which closes the window and changes nothing. The choice's name is exactly the translation of 'Auto detect'."
+		},
+		"Keep One language": {
+			"note": "In the window that the (i) beside 'Spoken language' (dock) and 'Default spoken language' (a broadcast's page) opens, when One language is on: the main button, which closes the window and changes nothing. The choice's name is exactly the translation of 'One language'."
+		},
+		"See who said what": {
+			"note": "Title of the window that the (i) beside 'Detect speakers' opens; also that (i)'s name for screen readers. What the setting is good for: the transcript shows which person said each line. Wraps."
+		},
+		"VocalStack tells people apart by their voice and shows who is speaking. You can name them on the transcript.": {
+			"note": "In the window that the (i) beside 'Detect speakers' opens, under its title. 'Name them': give a speaker a name (Maria) in place of 'Speaker 1', on the transcript's page. 'Transcript' as elsewhere. Wraps."
+		},
+		"When needed": {
+			"note": "Option of Detect speakers (three choices: this, Always, Off), in More options of the OUTPUT card and under 'Detect speakers by default' on the Broadcast editor page. Speakers are told apart and named only once a second speaker is heard. Its tooltip starts with these same words. Tight: one of three options on a line, or on a line of its own in a narrow dock."
+		},
+		"Labels appear when more than one person speaks.": {
+			"note": "In the window that the (i) beside 'Detect speakers' opens: what 'When needed' does. A label is the speaker's name over their lines. The same word for 'label' as in the other texts about speakers. Wraps."
+		},
+		"Always": {
+			"note": "Option of Detect speakers (When needed / Always / Off), in More options of the OUTPUT card and under 'Detect speakers by default' on the Broadcast editor page: captions carry speaker names all the time, even with a single speaker. Tight: one of three options on a line, about as short as the English."
+		},
+		"Every line has a label, even with one speaker.": {
+			"note": "In the window that the (i) beside 'Detect speakers' opens: what 'Always' does. The same word for 'label' and 'speaker' as in the other texts about speakers. Wraps."
+		},
+		"Off": {
+			"note": "A state, not a command: the feature is turned off. Used as (1) the third option of Detect speakers (When needed / Always / Off), in More options and on the Broadcast editor page; (2) the first option of 'Subtitles beside recordings' on the Settings page (before SRT and SRT + VTT): no subtitle files; (3) the value on the Translate chips of the OUTPUT card, right after the word Translate: no translation, captions as spoken. For screen readers it is put into 'Translate: %1'. Tight: very short."
+		},
+		"Plain text, with no labels.": {
+			"note": "In the window that the (i) beside 'Detect speakers' opens: what 'Off' does: the transcript is text without the speakers' names. Wraps."
+		},
 		"Sign-in timed out. Try again.": {
 			"note": "Error shown when signing in through the web browser was not finished within 10 minutes: in red under the browser button on the sign-in page, or, when a workspace was being added or changed in the browser, in the notice under the dock's top bar and in the workspace menu. 'Sign-in' is a noun. Wraps."
 		},
@@ -414,15 +483,6 @@
 		"When needed: speaker names appear once more than one speaker is heard.": {
 			"note": "Tooltip of the first of Detect speakers' three options (When needed / Always / Off), in More options of the OUTPUT card and on the Broadcast editor page. It opens with that option's own name: use the same words as its string. Speaker names are the labels put before captions (a person's name, or Speaker 1). Wraps."
 		},
-		"When needed": {
-			"note": "Option of Detect speakers (three choices: this, Always, Off), in More options of the OUTPUT card and under 'Detect speakers by default' on the Broadcast editor page. Speakers are told apart and named only once a second speaker is heard. Its tooltip starts with these same words. Tight: one of three options on a line, or on a line of its own in a narrow dock."
-		},
-		"Always": {
-			"note": "Option of Detect speakers (When needed / Always / Off), in More options of the OUTPUT card and under 'Detect speakers by default' on the Broadcast editor page: captions carry speaker names all the time, even with a single speaker. Tight: one of three options on a line, about as short as the English."
-		},
-		"Off": {
-			"note": "A state, not a command: the feature is turned off. Used as (1) the third option of Detect speakers (When needed / Always / Off), in More options and on the Broadcast editor page; (2) the first option of 'Subtitles beside recordings' on the Settings page (before SRT and SRT + VTT): no subtitle files; (3) the value on the Translate chips of the OUTPUT card, right after the word Translate: no translation, captions as spoken. For screen readers it is put into 'Translate: %1'. Tight: very short."
-		},
 		"Captions drawn into your picture. Everyone sees them (open captions).": {
 			"note": "Tooltip of the name of the On video row in the OUTPUT card. 'Your picture' is the streamer's video image; 'them' is the captions; 'everyone' is every viewer, as the captions are part of the video. Open captions is the usual term for captions burnt into the picture, the opposite of closed captions. Wraps."
 		},
@@ -540,14 +600,8 @@
 		"The metadata change was not saved: %1": {
 			"note": "Warning line under the Stop button while captions run: a field of the METADATA part of the BROADCAST card (details saved with the stream, such as the event or the location) was edited and VocalStack refused the change. %1 is the error message from the server or the network, in English. Wraps."
 		},
-		"Auto detect": {
-			"note": "The choice that lets VocalStack recognise the spoken language by itself. Shown as the value on the Spoken language chip of the INPUT card, as the first choice in the Spoken language picker, and as an option (beside Custom) under 'Default spoken language' on the Broadcast editor page. Other strings name this choice ('Auto detect: %1', the chip's tooltip): use the same words there. Tight: about as short as the English."
-		},
 		"Spoken language": {
-			"note": "Heading over the language chip in the INPUT card (drawn in capitals there), title of the language picker that the chip opens (normal case there), and the chip's screen-reader name. The language the streamer speaks, which VocalStack transcribes; not a language captions are translated into. Tight: one line in a 228 px dock."
-		},
-		"The language you speak. Auto detect follows speakers who switch languages; naming one helps with noisy audio and heavy accents. For captions in another language, use Translate.": {
-			"note": "Tooltip of the Spoken language chip in the INPUT card. 'You' is the streamer (whoever speaks on the stream). Auto detect is the chip's first choice and Translate is the chip under each row of the OUTPUT card: use the same words as their own strings. 'Naming one' means picking a particular language rather than Auto detect. Wraps."
+			"note": "Heading over the spoken language field in the INPUT card (drawn in capitals there), title of the language picker that the field's button opens (normal case there), and the field's screen-reader name. The language the streamer speaks, which VocalStack transcribes; not a language captions are translated into. Tight: one line in a 228 px dock, with an info mark after it."
 		},
 		"Input": {
 			"note": "Title of the INPUT card on the dock's main page, which holds Spoken language, Send and Audio: what goes into VocalStack. A noun, the counterpart of the OUTPUT card's title. Tight: one line.",
@@ -807,7 +861,7 @@
 			"note": "Put into 'Auto detect: %1' in place of a language's name, in the small line at the right of the SPOKEN LANGUAGE heading, while captions run on Auto detect and no speech has been heard yet. It is the plugin that is listening, to find out the language. Lower-case: it follows a colon. Tight: one short word."
 		},
 		"Auto detect: %1": {
-			"note": "Small grey line at the right of the SPOKEN LANGUAGE heading in the INPUT card, after an ⓘ sign, while captions run with the spoken language on Auto detect: the language heard just now. %1 is a flag and a language's name, e.g. 🇬🇧 English, or the string 'listening…' before anything is heard. Auto detect is the name of the Spoken language option: use the same words as its own string. Tight: one line beside the heading, cut off with … where it does not fit."
+			"note": "Small grey line at the right of the SPOKEN LANGUAGE heading in the INPUT card, while captions run with the spoken language on Auto detect: the language heard just now. %1 is a flag and a language's name, e.g. 🇬🇧 English, or the string 'listening…' before anything is heard. Auto detect is the name of the Spoken language option: use the same words as its own string. Tight: one line beside the heading, cut off with … where it does not fit."
 		},
 		"Nothing said yet.": {
 			"note": "First sentence of the tooltip of the 'Auto detect: …' line beside the SPOKEN LANGUAGE heading, while captions run on Auto detect and no speech has been heard yet. The sentence 'Pick a language to set it yourself, even while captions run.' follows it. Wraps."
@@ -1236,17 +1290,8 @@
 			"note": "Link beside the Password field in the Broadcast editor (there when Visibility is Private): a command (verb), makes the typed password readable; the link then says 'Hide'. Tight."
 		},
 		"Default spoken language": {
-			"note": "Heading in the Broadcast editor over the Auto detect / Custom choice: the language spoken on this broadcast, which the dock's 'Spoken language' takes whenever the broadcast is chosen. 'Spoken language' is the name of that control in the INPUT card: use the same words as its own string. May wrap onto two lines.",
+			"note": "Heading in the Broadcast editor over the One language / Auto detect choice: the language spoken on this broadcast, which the dock's 'Spoken language' takes whenever the broadcast is chosen. 'Spoken language' is the name of that control in the INPUT card: use the same words as its own string. May wrap onto two lines.",
 			"capitals": true
-		},
-		"Custom": {
-			"note": "Option under 'Default spoken language' in the Broadcast editor, beside 'Auto detect': the streamer picks one particular language, from the drop-down that then appears below, instead of having it detected. Tight: the two options share one line."
-		},
-		"Every spoken segment is transcribed in this language.": {
-			"note": "Note in the Broadcast editor under the language drop-down of 'Default spoken language', while 'Custom' is chosen. 'This language' is the one picked in the drop-down just above; a 'segment' is a stretch of speech. Wraps."
-		},
-		"Each spoken segment gets its own detected language, so speakers can switch languages mid-conversation.": {
-			"note": "Note in the Broadcast editor under 'Default spoken language', while 'Auto detect' is chosen: the language is recognised separately for each stretch of speech, so people can change language as they talk. Wraps."
 		},
 		"Detect speakers by default": {
 			"note": "Heading in the Broadcast editor over the When needed / Always / Off choice: how this broadcast labels who is speaking, which the dock's 'Detect speakers' option takes whenever the broadcast is chosen. 'Detect speakers' is the name of that option under More options in the OUTPUT card: use the same words as its own string. May wrap onto two lines.",
@@ -1502,10 +1547,10 @@
 			"note": "Warning in the status line under the Start captions button after Stop: the captions did stop, but VocalStack answered the stop request with an error. The first word is a state (captions are stopped), not a command. %1 is that error message, in English. Wraps."
 		},
 		"The spoken language could not be changed: %1": {
-			"note": "Warning in the status line under the Start row while captions run: the streamer picked another language in the Spoken language chip of the INPUT card, VocalStack refused the change, and the chip went back to the language before. \"spoken language\" is that chip's name: use the same words as its own string. %1 is the error message from VocalStack or the network, in English. Wraps."
+			"note": "Warning in the status line under the Start row while captions run: the streamer picked another language in the Spoken language field of the INPUT card, VocalStack refused the change, and the chip went back to the language before. \"spoken language\" is that chip's name: use the same words as its own string. %1 is the error message from VocalStack or the network, in English. Wraps."
 		},
 		"You can change it under Spoken language.": {
-			"note": "Sentence added, after a space, to a message VocalStack sends (in English) when the speech it hears is not in the spoken language set; shown in a warning callout below the OUTPUT card while captions run. \"it\" = the spoken language set for the captions; \"You\" is the streamer. \"Spoken language\" is the name of the chip in the INPUT card: use the same words as that chip's own string. Wraps."
+			"note": "Sentence added, after a space, to a message VocalStack sends (in English) when the speech it hears is not in the spoken language set; shown in a warning callout below the OUTPUT card while captions run. \"it\" = the spoken language set for the captions; \"You\" is the streamer. \"Spoken language\" is the name of the field in the INPUT card: use the same words as that field's own string. Wraps."
 		},
 		"VocalStack stopped the captions (%1)": {
 			"note": "Text of a red error callout below the OUTPUT card while captions run: VocalStack's caption feed reported a fatal error and gave no message of its own, and captions no longer arrive. %1 is VocalStack's error code, a literal in English such as engine_lost. No full stop. Wraps."
@@ -1557,6 +1602,12 @@
 		},
 		"Continue with %1": {
 			"note": "Screen-reader name (not visible) of each button in the row of other ways to sign in on the sign-in page; pressing it signs in with that account in the web browser. %1 is the provider's name, one of: Google, Apple, Microsoft, GitHub (brand names, never translated)."
+		},
+		"+%1 more": {
+			"note": "Small words at the end of a row of flags under 'Auto detect' in the spoken language field: that many more languages can be recognised besides those whose flags show. %1 is a number, 97 at present. Very tight: a sign and one short word."
+		},
+		"Needs a moment": {
+			"note": "Small amber words after three dots, under 'Auto detect' in the spoken language field: recognising the language takes a short while at the start. It is Auto detect that needs it, not the person. No number of seconds and no 'minute'. No full stop. Tight: about as short as the English; a longer text makes the two halves stand one under the other in the dock's first width."
 		},
 		"Start captions": {
 			"note": "The big button pinned at the bottom of the dock: starts live captioning (a session). 'Start' is the verb. Tooltips and OBS's hotkey names repeat these words: keep them alike. Tight: one line in a 228 px dock, about as short as the English."

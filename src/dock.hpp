@@ -57,8 +57,9 @@ class LinkLine;
 class NoteMark;
 class OptionsLine;
 class ReloadingCombo;
-class StreamLinkOffer;
 class Segmented;
+class SpokenChoice;
+class StreamLinkOffer;
 class Switch;
 class WorkspaceButton;
 class WorkspaceMark;
@@ -284,10 +285,11 @@ private:
 
 	// Main page.
 	ui::ReloadingCombo *broadcastBox;
-	// The spoken language: Auto detect or a language, said in full, and its
-	// picker.
-	ui::LanguageChip *spokenBox;
+	// The spoken language: one language, or Auto detect.
+	ui::SpokenChoice *spokenChoice;
+	void settleSpoken();
 	void showSpoken();
+	QString oneLanguage() const;
 	// `byHand`: the person chose it (it then holds until the next
 	// transcription finishes), not the last language VocalStack said.
 	void chooseSpoken(const QString &lang, bool byHand = true);
@@ -363,9 +365,14 @@ private:
 	ui::LanguagePickerSetup linkPickerSetup() const;
 	QPointer<QDialog> linkPicker;
 	void saveCcChoice(const CcChoice &c, bool forLink = false);
-	void openSpokenPicker();
+	// The spoken language's picker, for the dock's choice or the broadcast
+	// editor's (`spokenPickerFor`).
+	void openSpokenPicker(ui::SpokenChoice *choice, const std::function<void(const QString &)> &done);
+	QWidget *spokenInfo(ui::SpokenChoice *choice, bool broadcast);
+	QWidget *speakersInfo();
 	ui::LanguagePickerSetup spokenPickerSetup() const;
 	QPointer<QDialog> spokenPicker;
+	ui::SpokenChoice *spokenPickerFor = nullptr;
 	bool linkWanted(const CaptionPlan &plan) const;
 	void createStreamLink();
 	void showCcChoice();
@@ -596,7 +603,7 @@ private:
 	QLabel *edTitle, *edSubtitle, *edLinkNote, *edAccessNote, *edLabelsNote, *edError;
 	ui::ElidedLabel *edLinkPrefix;
 	QLineEdit *edName, *edCode, *edPassword;
-	ui::Segmented *edAccess, *edSpokenMode, *edLabels;
-	QComboBox *edSpoken;
+	ui::Segmented *edAccess, *edLabels;
+	ui::SpokenChoice *edSpoken;
 	QPushButton *edSave;
 };

@@ -21,6 +21,8 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QComboBox>
+#include <QDialog>
+#include <QPointer>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -31,6 +33,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLocale>
 #include <QMap>
@@ -38,9 +41,11 @@
 #include <QPalette>
 #include <QPixmap>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QRegularExpression>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSet>
 #include <QStyleFactory>
 #include <QSysInfo>
@@ -52,6 +57,8 @@
 #include <cstdlib>
 
 #include "dock.hpp"
+#include "spoken-choice.hpp"
+#include "spoken-language.hpp"
 #include "start-panel.hpp"
 #include "translator.hpp"
 #include "ui.hpp"
@@ -461,6 +468,205 @@ static void flick(const QJsonArray &names, const QList<int> &widths, int tall)
 	}
 }
 
+// The field for the spoken language that shows now (INPUT's, or the broadcast
+// editor's).
+static ui::SpokenChoice *spokenField()
+{
+	for (ui::SpokenChoice *f : dock->findChildren<ui::SpokenChoice *>())
+		if (f->isVisible())
+			return f;
+	return nullptr;
+}
+
+static void press(QWidget *w, int key)
+{
+	QKeyEvent down(QEvent::KeyPress, key, Qt::NoModifier), up(QEvent::KeyRelease, key, Qt::NoModifier);
+	QCoreApplication::sendEvent(w, &down);
+	QCoreApplication::sendEvent(w, &up);
+	settle();
+}
+
+// The window that the (i) called `title` opens; null where it does not.
+static QDialog *explain(const char *title)
+{
+	const QString name = inLanguage(title);
+	ui::InfoButton *info = nullptr;
+	for (ui::InfoButton *b : dock->findChildren<ui::InfoButton *>())
+		if (b->isVisible() && plain(b->accessibleName()) == plain(name))
+			info = b;
+	check(info, QStringLiteral("an (i) says \"%1\"").arg(name));
+	if (!info)
+		return nullptr;
+	info->click();
+	settle();
+	for (QWidget *top : QApplication::topLevelWidgets())
+		if (auto *d = qobject_cast<QDialog *>(top); d && d->isVisible() && plain(d->windowTitle()) == plain(name))
+			return d;
+	check(false, QStringLiteral("it opens \"%1\"").arg(name));
+	return nullptr;
+}
+
+// That window, over an OBS as small as they come (it opens over OBS's own
+// window, not in the dock): its words and buttons whole, in English with
+// nothing to scroll; closed by Escape, which gives the keys back to the (i).
+static void explained(const char *title)
+{
+	resizeTo(800, 800);
+	const QPointer<QDialog> d = explain(title); // gone once closed
+	if (!d)
+		return;
+	QStringList cut;
+	for (QLabel *l : d->findChildren<QLabel *>())
+		if (l->isVisible() && (l->height() < l->heightForWidth(l->width()) || l->width() < l->minimumSizeHint().width()))
+			cut << l->text();
+	for (QPushButton *b : d->findChildren<QPushButton *>())
+		if (b->isVisible() && (b->width() < b->sizeHint().width() || b->mapTo(d, QPoint(0, 0)).x() < 0 || b->mapTo(d, QPoint(b->width(), 0)).x() > d->width()))
+			cut << b->text();
+	check(cut.isEmpty(), QStringLiteral("\"%1\" is whole").arg(inLanguage(title)), cut.join("; "));
+	for (QScrollArea *a : d->findChildren<QScrollArea *>())
+		if (language.isEmpty())
+			check(a->verticalScrollBar()->maximum() == 0, QStringLiteral("\"%1\" shows without scrolling").arg(inLanguage(title)),
+			      QStringLiteral("%1 px more").arg(a->verticalScrollBar()->maximum()));
+	d->grab().save(outDir + "/" + scenarioName + "-" + QString(title).toLower().replace(QRegularExpression("[^a-z0-9]+"), "-") + ".png");
+	press(d, Qt::Key_Escape);
+	auto *back = qobject_cast<ui::InfoButton *>(QApplication::focusWidget());
+	check((!d || !d->isVisible()) && back && plain(back->accessibleName()) == plain(inLanguage(title)),
+	      QStringLiteral("Escape closes it, and the keys are back on its (i)"));
+}
+
+// The spoken language: what it starts on ("" for Auto detect), that either
+// choice moves nothing and cuts nothing at any width, that going to Auto
+// detect and back keeps the language, by hand and by the arrow keys, that the
+// list its button opens has languages only, and that the window beside its
+// name is whole and changes the same choice.
+static void spoken(const QString &starts, const QList<int> &widths, int tall)
+{
+	auto named = [](const QString &code) { return code.isEmpty() ? QStringLiteral("Auto detect") : code; };
+	ui::SpokenChoice *field = spokenField();
+	check(field, "the spoken language can be chosen");
+	if (!field)
+		return;
+	check(field->value() == starts, QStringLiteral("the spoken language starts on %1").arg(named(starts)), "it is on " + named(field->value()));
+	QRadioButton *one = nullptr, *any = nullptr;
+	for (QRadioButton *b : field->findChildren<QRadioButton *>())
+		(plain(b->accessibleName()) == plain(inLanguage("One language")) ? one : any) = b;
+	check(one && any, "its two choices are radio buttons, by their names");
+	if (!one || !any)
+		return;
+	check(!one->accessibleDescription().isEmpty() && !any->accessibleDescription().isEmpty(), "each says what it means to a screen reader");
+	const QString language = field->language();
+	const int widest = *std::max_element(widths.begin(), widths.end());
+	for (int w : widths) {
+		resizeTo(w, tall);
+		check(field->cut().isEmpty(), QStringLiteral("at %1 px: the spoken language's words are whole").arg(w), field->cut().join("; "));
+		one->click();
+		settle();
+		for (QRadioButton *b : {any, one}) {
+			const auto before = places();
+			b->click();
+			settle();
+			const QStringList what = moved(before, places());
+			const QString want = b == one ? language : QString();
+			check(field->value() == want && what.isEmpty(), QStringLiteral("at %1 px: choosing %2 moves nothing").arg(w).arg(b == one ? "One language" : "Auto detect"),
+			      field->value() == want ? what.mid(0, 4).join("; ") : "it is on " + named(field->value()));
+			picture(QStringLiteral("%1-spoken-%2").arg(w).arg(b == one ? "one" : "auto"));
+		}
+	}
+	resizeTo(widest, tall);
+	host->activateWindow();
+	one->setFocus(Qt::TabFocusReason);
+	settle();
+	check(one->hasFocus(), "the choice takes the keyboard");
+	press(one, Qt::Key_Down);
+	check(field->value().isEmpty() && any->hasFocus(), "an arrow key chooses Auto detect", "it is on " + named(field->value()));
+	picture("spoken-focus-auto");
+	press(any, Qt::Key_Up);
+	check(field->value() == language && one->hasFocus(), "and back, with the same language", "it is on " + named(field->value()));
+	picture("spoken-focus-one");
+	check(field->languageButton()->focusPolicy() & Qt::TabFocus, "Tab reaches the language's button");
+
+	// The pictures of flags, as on Windows and Linux.
+	ui::setFlagPictures(true);
+	field->update();
+	picture("spoken-flag-pictures");
+#ifdef Q_OS_MACOS
+	ui::setFlagPictures(false);
+	field->update();
+#endif
+
+	// Its list, from Auto detect: languages only; one picked is One language.
+	any->click();
+	settle();
+	static_cast<QAbstractButton *>(field->languageButton())->click();
+	settle();
+	QDialog *list = nullptr;
+	for (QWidget *top : QApplication::topLevelWidgets())
+		if (auto *d = qobject_cast<QDialog *>(top); d && d->isVisible())
+			list = d;
+	check(list, "the language's button opens the list of languages");
+	if (list) {
+		check(!saidBy(list).contains(plain(inLanguage("Auto detect"))), "the list has languages only");
+		list->grab().save(outDir + "/" + scenarioName + "-spoken-list.png");
+		check(field->value().isEmpty(), "opening it chooses nothing");
+		list->close();
+		settle();
+	}
+	one->click();
+	settle();
+
+	// The window that the (i) beside its name opens: it keeps the choice, or
+	// makes the other one, and nothing else.
+	explained("Which language will people speak?");
+	resizeTo(widest, tall);
+	for (QRadioButton *now : {one, any}) {
+		now->click();
+		settle();
+		const bool automatic = now == any;
+		for (bool change : {false, true}) {
+			QDialog *info = explain("Which language will people speak?");
+			if (!info)
+				break;
+			const QString words = inLanguage(change ? (automatic ? "Use One language" : "Use Auto detect") : (automatic ? "Keep Auto detect" : "Keep One language"));
+			QPushButton *button = nullptr;
+			for (QPushButton *b : info->findChildren<QPushButton *>())
+				if (plain(b->text()) == plain(words))
+					button = b;
+			check(button, QStringLiteral("the window has a button \"%1\"").arg(words));
+			if (button)
+				button->click();
+			settle();
+			const QString want = automatic != change ? QString() : language;
+			check(button && field->value() == want && field->language() == language,
+			      QStringLiteral("\"%1\" leaves it on %2").arg(words, named(want)), "it is on " + named(field->value()));
+		}
+	}
+	resizeTo(widest, tall);
+	if (starts.isEmpty())
+		any->click();
+	settle();
+}
+
+// Broadcasts chosen one after the other, and the spoken language after each: a
+// broadcast's own becomes the dock's, one without leaves it.
+static void chooseBroadcasts(const QJsonArray &picks)
+{
+	for (const QJsonValue v : picks) {
+		const QString name = v.toObject().value("broadcast").toString(), want = v.toObject().value("spoken").toString();
+		QComboBox *box = nullptr;
+		for (QComboBox *b : dock->findChildren<QComboBox *>())
+			if (b->isVisible() && b->findText(name) >= 0)
+				box = b;
+		check(box, QStringLiteral("the broadcast \"%1\" can be chosen").arg(name));
+		if (!box)
+			continue;
+		box->setCurrentIndex(box->findText(name));
+		emit box->activated(box->currentIndex());
+		settle();
+		const QString is = spokenField() ? spokenField()->value() : QStringLiteral("nothing");
+		check(is == want, QStringLiteral("with \"%1\" chosen, the spoken language is %2").arg(name, want), "it is \"" + is + "\"");
+	}
+}
+
 static int run(const QJsonObject &all, const QJsonObject &scenario)
 {
 	// The narrowest the dock must fit in: on a system whose letters come out
@@ -530,6 +736,17 @@ static int run(const QJsonObject &all, const QJsonObject &scenario)
 	}
 
 	flick(scenario.value("switches").toArray(), widths, tall);
+
+	if (scenario.contains("spoken")) {
+		QString starts = scenario.value("spoken").toString();
+		if (starts == "OBS's") // the language OBS is in
+			starts = one_language(QString(), language.isEmpty() ? QStringLiteral("en-US") : language, {});
+		spoken(starts, widths, tall);
+	}
+	chooseBroadcasts(scenario.value("choose").toArray());
+	for (const QJsonValue v : scenario.value("explains").toArray())
+		explained(v.toString().toUtf8().constData());
+	resizeTo(widest, tall);
 
 	// 3. The cards, at the dock's narrowest.
 	resizeTo(minimum, tall);

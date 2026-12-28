@@ -15,6 +15,8 @@
 #include "cc608.hpp"
 #include "scene-sources.hpp"
 #include "social-buttons.hpp"
+#include "spoken-choice.hpp"
+#include "spoken-language.hpp"
 #include "stream-captions.hpp"
 #include "stream-link.hpp"
 #include "subtitles.hpp"
@@ -119,6 +121,31 @@ static void heading_info(QVBoxLayout *body, ui::InfoButton *info)
 	head->addStretch(1);
 	body->insertLayout(0, head);
 }
+
+// A name and the (i) right after it.
+static QLayout *named(QLabel *name, QWidget *info)
+{
+	auto *head = new QHBoxLayout;
+	head->setContentsMargins(0, 0, 0, 0);
+	head->setSpacing(6);
+	ui::hugName(name);
+	head->addWidget(name, 1000);
+	head->addWidget(info, 0, Qt::AlignVCenter);
+	head->addStretch(1);
+	return head;
+}
+
+// A window closed (a language picker, a guide): the keys back on what opened it.
+static void focus_back_on_close(QDialog *picker, QWidget *chip)
+{
+	if (!picker || !chip)
+		return;
+	QObject::connect(picker, &QDialog::finished, chip, [chip]() {
+		chip->window()->activateWindow();
+		chip->setFocus(Qt::OtherFocusReason);
+	});
+}
+
 // Sign in and create an account in the dock (AuthPanel), on since the
 // app sign-in API took "VocalStack for OBS" in production
 // (2026-12-07); the browser sign-in stays for Google and company SSO.
@@ -390,6 +417,7 @@ Dock::Dock(QWidget *parent)
 	// are taken when a broadcast is chosen, not again at every OBS start
 	// (that undid a Detect speakers or language picked here since).
 	appliedBroadcastId = settings.broadcastId;
+	settleSpoken();
 	// The scene's caption sources and the stream's captions take theirs
 	// from the session's feeds.
 	SceneHub::instance()->setFeeds(session->captionFeeds());
@@ -516,7 +544,7 @@ Dock::Dock(QWidget *parent)
 	connect(session, &Session::status, this, &Dock::onStatus);
 	connect(session, &Session::notices, this, &Dock::showNotices);
 	connect(session, &Session::spokenLanguageChanged, this, [this](const QString &lang) {
-		spokenBox->setCurrentIndex(qMax(0, spokenBox->findData(lang)));
+		showSpoken();
 		updateLiveSummary();
 		if (lang.isEmpty())
 			heard.clear(); // back on Auto: heard afresh
@@ -1032,19 +1060,11 @@ QWidget *Dock::buildSignedIn()
 		onStatus(tr("The metadata change was not saved: %1").arg(error), Session::Level::Warn);
 	});
 
-	// One chip, as wide as the field: Auto detect or the language, in
-	// words. Its picker has Auto detect above every language.
-	spokenBox = new ui::LanguageChip;
-	spokenBox->addItem(tr("Auto detect"), QString());
-	spokenBox->setAccessibleName(tr("Spoken language"));
-	spokenBox->setToolTip(tr("The language you speak. Auto detect follows speakers who switch languages; naming "
-				 "one helps with noisy audio and heavy accents. For captions in another language, "
-				 "use Translate."));
-	spokenBox->setOpener([this]() { openSpokenPicker(); });
-	spokenBox->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-	// Whichever way the language changes (a broadcast's default, the
-	// server's, the list arriving with its names), the chip says it.
-	connect(spokenBox, &QComboBox::currentIndexChanged, this, &Dock::showSpoken);
+	// One language, named on a button that opens the picker, or Auto detect.
+	spokenChoice = new ui::SpokenChoice(tr("Spoken language"));
+	connect(spokenChoice, &ui::SpokenChoice::changed, this, [this](const QString &lang) { chooseSpoken(lang); });
+	connect(spokenChoice, &ui::SpokenChoice::languageAsked, this,
+		[this]() { openSpokenPicker(spokenChoice, [this](const QString &lang) { chooseSpoken(lang); }); });
 	showSpoken();
 	// INPUT: Spoken language, Send and Audio track, in a panel of their
 	// own; hidden while live (the panel's gap above it with it).
@@ -1054,19 +1074,23 @@ QWidget *Dock::buildSignedIn()
 	QVBoxLayout *iv = nullptr;
 	inputOuter->addWidget(section_panel(tr("Input"), iv));
 	v->addWidget(inputBlock);
-	spokenBlock = ui::field(iv, tr("Spoken language"), spokenBox);
+	spokenBlock = ui::field(iv, tr("Spoken language"), spokenChoice);
 	spokenBlock->layout()->setContentsMargins(0, PANEL_PAD, 0, 0);
 	{
-		// Its name, and on its right, while live on Auto detect, the
-		// language heard: in the name's own small type, so the line is
-		// the same height with it or without.
+		// Its name with the (i) that says what the two mean, and on its
+		// right, while live on Auto detect, the language heard: in the
+		// name's own small type, so the line is the same height with it or
+		// without.
 		auto *block = static_cast<QVBoxLayout *>(spokenBlock->layout());
-		QWidget *name = block->itemAt(0)->widget();
+		auto *name = static_cast<QLabel *>(block->itemAt(0)->widget());
 		block->removeWidget(name);
+		ui::hugName(name);
 		auto *head = new QHBoxLayout;
 		head->setContentsMargins(0, 0, 0, 0);
-		head->setSpacing(8);
-		head->addWidget(name);
+		head->setSpacing(0); // none is lost where nothing is heard: a narrow dock
+		head->addWidget(name, 1000);
+		head->addSpacing(6);
+		head->addWidget(spokenInfo(spokenChoice, false), 0, Qt::AlignVCenter);
 		heardLabel = new ui::ElidedLabel;
 		heardLabel->setElideMode(Qt::ElideRight);
 		heardLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -1384,9 +1408,8 @@ QWidget *Dock::buildSignedIn()
 		QFont f = label->font();
 		f.setWeight(QFont::DemiBold);
 		label->setFont(f);
-		label->setWordWrap(true); // in a dock too narrow for it on one line
 		label->setToolTip(tr("Follows the broadcast's default until you change it here."));
-		mv->addWidget(label);
+		mv->addLayout(named(label, speakersInfo()));
 	}
 	mv->addSpacing(GAP_LABEL);
 	speakersSwitch = speakers_switch();
@@ -2309,7 +2332,7 @@ void Dock::showHeard()
 		heardLabel->setToolTip(QString());
 		return;
 	}
-	// "ⓘ Auto detect: 🇬🇧 English", in the heading's grey; hover says more.
+	// "Auto detect: 🇬🇧 English", in the heading's grey; hover says more.
 	const QString code = heard.shown();
 	QString lang;
 	if (code.isEmpty()) {
@@ -2318,7 +2341,7 @@ void Dock::showHeard()
 		const QString flag = languageFlags.value(code);
 		lang = (flag.isEmpty() ? QString() : flag + QLatin1Char(' ')) + languageName(code);
 	}
-	heardLabel->setFullText(QStringLiteral("ⓘ ") + tr("Auto detect: %1").arg(lang));
+	heardLabel->setFullText(tr("Auto detect: %1").arg(lang));
 	QStringList lines;
 	for (const auto &[c, n] : heard.all())
 		lines << QStringLiteral("%1 %2").arg(languageName(c)).arg(n);
@@ -2626,42 +2649,56 @@ QStringList Dock::translateQuickPicks() const
 	return first;
 }
 
-// A language picker closed: the keys back on the chip that opened it.
-static void focus_back_on_close(QDialog *picker, QWidget *chip)
+// Beside a spoken language's name: what its two choices are, in a window that
+// can change the choice too.
+QWidget *Dock::spokenInfo(ui::SpokenChoice *choice, bool broadcast)
 {
-	if (!picker || !chip)
-		return;
-	QObject::connect(picker, &QDialog::finished, chip, [chip]() {
-		chip->window()->activateWindow();
-		chip->setFocus(Qt::OtherFocusReason);
+	auto *info = new ui::InfoButton(tr("Which language will people speak?"));
+	connect(info, &QAbstractButton::clicked, this, [this, info, choice, broadcast]() {
+		const bool automatic = choice->value().isEmpty();
+		focus_back_on_close(ui::showSpokenGuide(this, static_cast<QWidget *>(obs_frontend_get_main_window()), automatic, broadcast,
+							[choice, automatic]() { choice->choose(automatic); }),
+				    info);
 	});
+	return info;
+}
+
+// Beside Detect speakers' name: what its three choices look like.
+QWidget *Dock::speakersInfo()
+{
+	auto *info = new ui::InfoButton(tr("See who said what"));
+	connect(info, &QAbstractButton::clicked, this, [this, info]() {
+		focus_back_on_close(ui::showSpeakersGuide(this, static_cast<QWidget *>(obs_frontend_get_main_window())), info);
+	});
+	return info;
 }
 
 // The spoken language's picker, over the OBS window (or the dock's, when
-// it floats): Auto detect above every language VocalStack transcribes.
-// Live too: chooseSpoken sends the change to the transcription.
-void Dock::openSpokenPicker()
+// it floats): every language VocalStack transcribes (Auto detect is the other
+// half of the choice it opens from). Live too: chooseSpoken sends the change
+// to the transcription.
+void Dock::openSpokenPicker(ui::SpokenChoice *choice, const std::function<void(const QString &)> &done)
 {
 	// Not loaded yet (offline at start): asked for again, for next time.
 	if (spokenLanguages.isEmpty())
 		loadLists();
 	QPointer<Dock> self(this);
+	spokenPickerFor = choice;
 	spokenPicker = ui::showLanguagePicker(this, static_cast<QWidget *>(obs_frontend_get_main_window()),
-					      spokenPickerSetup(), [self](const QString &code) {
+					      spokenPickerSetup(), [self, done](const QString &code) {
 						      if (self)
-							      self->chooseSpoken(code);
+							      done(code);
 					      });
-	focus_back_on_close(spokenPicker, spokenBox);
+	focus_back_on_close(spokenPicker, choice->languageButton());
 }
 
 ui::LanguagePickerSetup Dock::spokenPickerSetup() const
 {
 	ui::LanguagePickerSetup setup;
 	setup.title = tr("Spoken language");
-	setup.pinned << ui::LanguagePickerOption{tr("Auto detect"), QString(), QStringLiteral("🌐")};
 	for (const auto &[name, code] : spokenLanguages)
 		setup.languages << ui::LanguagePickerOption{name, code, languageFlags.value(code)};
-	setup.current = spokenBox->currentData().toString();
+	setup.current = spokenPickerFor->language();
 	return setup;
 }
 
@@ -4457,6 +4494,8 @@ void Dock::signOut(const QString &why)
 		return;
 	}
 	settings = settings.signedOut();
+	settleSpoken();
+	showSpoken();
 	broadcastObjects.clear();
 	broadcastOrder.clear();
 	broadcastsShown.clear();
@@ -4471,30 +4510,44 @@ void Dock::signOut(const QString &why)
 
 // ---------------------------------------------------------------- lists
 
-// The chip as chosen: a globe and Auto detect, or the language's flag and
-// name (its code until the list has come).
-void Dock::showSpoken()
+// Nothing chosen yet (a new install, signed out): One language, set as if it
+// had been picked, so what is shown is what is sent from the first Start on.
+// Auto detect stands only where someone picked it.
+void Dock::settleSpoken()
 {
-	const QString lang = spokenBox->currentData().toString();
-	ui::LanguageChip::Sentence s;
-	s.badge = false;
-	s.flag = lang.isEmpty() ? QStringLiteral("🌐") : languageFlags.value(lang);
-	s.name = lang.isEmpty() ? tr("Auto detect") : spokenBox->currentText();
-	spokenBox->setSentence(s);
-	spokenBox->setAccessibleDescription(s.name);
+	if (!settings.spokenLanguage.isEmpty() || settings.autoDetect)
+		return;
+	settings.setSpoken(oneLanguage());
+	if (!settings.apiKey.isEmpty())
+		settings.save(); // an install from before: moved this once
 }
 
-// Auto detect (empty) or a language, from the chip's picker.
+// The spoken language as it is set, whichever way it changed (by hand, a
+// broadcast's default, the server's, the list arriving with its names).
+void Dock::showSpoken()
+{
+	spokenChoice->setLanguage(oneLanguage());
+	spokenChoice->setValue(settings.spokenLanguage);
+}
+
+// The language One language stands for while the choice is Auto detect.
+QString Dock::oneLanguage() const
+{
+	QStringList offered;
+	for (const auto &l : spokenLanguages)
+		offered << l.second;
+	return one_language(settings.oneLanguage, QString::fromUtf8(obs_get_locale()), offered);
+}
+
+// Auto detect (empty) or a language.
 void Dock::chooseSpoken(const QString &lang, bool byHand)
 {
 	if (byHand)
 		lastLanguage.setByHand();
-	if (!lang.isEmpty() && spokenBox->findData(lang) < 0)
-		spokenBox->addItem(lang.toUpper(), lang); // until the list arrives
-	spokenBox->setCurrentIndex(qMax(0, spokenBox->findData(lang)));
 	const bool changed = lang != settings.spokenLanguage;
 	const QString was = settings.spokenLanguage;
-	settings.spokenLanguage = lang;
+	settings.setSpoken(lang);
+	showSpoken();
 	settings.save();
 	if (changed)
 		warm->languageChanged();
@@ -4510,16 +4563,10 @@ void Dock::chooseSpoken(const QString &lang, bool byHand)
 void Dock::loadLists()
 {
 	api->get("/v1/languages", [this](int, const QJsonDocument &doc, const QString &error) {
-		spokenBox->clear();
-		spokenBox->addItem(tr("Auto detect"), QString());
 		if (!error.isEmpty()) {
 			// The saved language stays choosable; the list is asked for
 			// again when it is opened.
 			obs_log(LOG_WARNING, "languages: %s", error.toUtf8().constData());
-			if (!settings.spokenLanguage.isEmpty())
-				spokenBox->addItem(settings.spokenLanguage, settings.spokenLanguage);
-			spokenBox->setCurrentIndex(qMax(0, spokenBox->findData(settings.spokenLanguage)));
-			showSpoken();
 			return;
 		}
 		const QJsonObject o = doc.object();
@@ -4529,22 +4576,19 @@ void Dock::loadLists()
 			names.insert(l.value("code").toString(), language_name(l.value("name").toString()));
 			flags.insert(l.value("code").toString(), l.value("flag").toString());
 		}
-		spokenBox->setFlags(flags);
 		languageFlags = flags;
 		spokenLanguages.clear();
 		for (const QJsonValue c : o.value("transcription").toArray())
 			spokenLanguages.append({names.value(c.toString(), c.toString()), c.toString()});
 		sort_by_name(spokenLanguages);
-		for (const auto &[name, code] : spokenLanguages)
-			spokenBox->addItem(name, code);
-		ui::setLanguageFlags(spokenBox, languageFlags, {{QString(), QStringLiteral("🌐")}});
+		spokenChoice->setLanguages(spokenLanguages, languageFlags);
+		edSpoken->setLanguages(spokenLanguages, languageFlags);
 		translationLanguages.clear();
 		for (const QJsonValue c : o.value("translation").toArray())
 			translationLanguages.append({names.value(c.toString(), c.toString()), c.toString()});
 		sort_by_name(translationLanguages);
 		SceneHub::instance()->setTranslationLanguages(translationLanguages);
 		fillLanguageBoxes();
-		spokenBox->setCurrentIndex(qMax(0, spokenBox->findData(settings.spokenLanguage)));
 		showSpoken(); // by name, with its flag
 		// A picker opened before the list came: it shows the list now.
 		if (spokenPicker)
@@ -4848,7 +4892,9 @@ void Dock::chooseBroadcast(const QString &id)
 }
 
 // The broadcast's own spoken language and speaker labels (and mode), as
-// set in VocalStack, become the dock's. "None" changes nothing.
+// set in VocalStack, become the dock's. "None" changes nothing, and a
+// broadcast without a language leaves the dock's: nobody picked Auto detect
+// here, and the broadcast doesn't say whether anyone did there.
 void Dock::applyBroadcastDefaults(const QString &id)
 {
 	appliedBroadcastId = id;
@@ -4856,8 +4902,9 @@ void Dock::applyBroadcastDefaults(const QString &id)
 		return;
 	const QJsonObject s = broadcastObjects.value(id).value("settings").toObject();
 	const QString lang = s.value("spokenLanguage").toString();
-	const bool langChanged = lang != settings.spokenLanguage;
-	settings.spokenLanguage = lang;
+	const bool langChanged = !lang.isEmpty() && lang != settings.spokenLanguage;
+	if (langChanged)
+		settings.setSpoken(lang);
 	if (s.value("speakerLabels").isString()) {
 		settings.speakerLabels = s.value("speakerLabels").toString();
 		CaptionTrack::setLabelMode(settings.speakerLabels);
@@ -4865,8 +4912,8 @@ void Dock::applyBroadcastDefaults(const QString &id)
 	}
 	if (s.value("latencyMode").isString())
 		settings.latencyMode = s.value("latencyMode").toString();
+	showSpoken();
 	settings.save();
-	spokenBox->setCurrentIndex(qMax(0, spokenBox->findData(settings.spokenLanguage)));
 	set_speakers(speakersSwitch, settings.speakerLabels);
 	showMoreCaptions();
 	updateLiveSummary();
@@ -5035,31 +5082,16 @@ QWidget *Dock::buildBroadcastEditor()
 	sv->setSpacing(GAP_LABEL);
 	// Two lines in a dock too narrow for it on one, as the name of Detect
 	// speakers by default under it.
-	auto *spokenName = ui::eyebrow(tr("Default spoken language"));
-	spokenName->setWordWrap(true);
-	sv->addWidget(spokenName);
-	edSpokenMode = new ui::Segmented;
-	edSpokenMode->addOption(tr("Auto detect"), "auto");
-	edSpokenMode->addOption(tr("Custom"), "custom");
-	sv->addWidget(edSpokenMode);
-	edSpoken = new QComboBox;
-	edSpoken->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-	sv->addWidget(edSpoken);
-	auto *spokenNote = ui::muted();
-	sv->addWidget(spokenNote);
-	auto spokenShown = [this, spokenNote]() {
-		const bool custom = edSpokenMode->value().toString() == "custom";
-		edSpoken->setVisible(custom);
-		spokenNote->setText(custom ? tr("Every spoken segment is transcribed in this language.")
-					   : tr("Each spoken segment gets its own detected language, so speakers can "
-						"switch languages mid-conversation."));
-	};
-	connect(edSpokenMode, &ui::Segmented::changed, this, [spokenShown, dirty]() {
-		dirty();
-		spokenShown();
+	edSpoken = new ui::SpokenChoice(tr("Default spoken language"));
+	sv->addLayout(named(ui::eyebrow(tr("Default spoken language")), spokenInfo(edSpoken, true)));
+	connect(edSpoken, &ui::SpokenChoice::changed, this, dirty);
+	connect(edSpoken, &ui::SpokenChoice::languageAsked, this, [this, dirty]() {
+		openSpokenPicker(edSpoken, [this, dirty](const QString &lang) {
+			edSpoken->setValue(lang);
+			dirty();
+		});
 	});
-	connect(edSpoken, &QComboBox::activated, this, dirty);
-	spokenShown();
+	sv->addWidget(edSpoken);
 	v->addLayout(sv);
 	v->addSpacing(GAP_FIELD);
 
@@ -5069,8 +5101,12 @@ QWidget *Dock::buildBroadcastEditor()
 		dirty();
 		edLabelsNote->setText(tr(labels_note(value.toString())));
 	});
-	QWidget *labelsField = ui::field(v, tr("Detect speakers by default"), edLabels, edLabelsNote);
-	static_cast<QLabel *>(labelsField->layout()->itemAt(0)->widget())->setWordWrap(true);
+	{
+		auto *block = static_cast<QVBoxLayout *>(ui::field(v, tr("Detect speakers by default"), edLabels, edLabelsNote)->layout());
+		auto *name = static_cast<QLabel *>(block->itemAt(0)->widget());
+		block->removeWidget(name);
+		block->insertLayout(0, named(name, speakersInfo()));
+	}
 	v->addStretch(1);
 	outer->addWidget(scrolling(content), 1);
 
@@ -5115,13 +5151,8 @@ void Dock::openBroadcastEditor(const QString &id)
 	edPassword->clear();
 	edPassword->setEchoMode(QLineEdit::Password);
 	edPasswordShow->setText(tr("Show"));
-	edSpoken->clear();
-	for (const auto &[name, code] : spokenLanguages)
-		edSpoken->addItem(name, code);
-	const QString lang = editing ? bs.value("spokenLanguage").toString() : settings.spokenLanguage;
-	edSpokenMode->setValue(lang.isEmpty() ? "auto" : "custom");
-	emit edSpokenMode->changed(edSpokenMode->value());
-	edSpoken->setCurrentIndex(qMax(0, edSpoken->findData(lang.isEmpty() ? QStringLiteral("en") : lang)));
+	edSpoken->setLanguage(oneLanguage());
+	edSpoken->setValue(editing ? bs.value("spokenLanguage").toString() : settings.spokenLanguage);
 	const QString labels = bs.value("speakerLabels").toString(editing ? "off" : settings.speakerLabels);
 	set_speakers(edLabels, labels);
 	edLabelsNote->setText(tr(labels_note(edLabels->value().toString())));
@@ -5187,9 +5218,9 @@ void Dock::saveBroadcast()
 	const QString code = slugify(edCode->text());
 	const bool isPrivate = edAccess->value().toString() == "private";
 	const QString password = edPassword->text();
-	const bool custom = edSpokenMode->value().toString() == "custom";
+	const QString spoken = edSpoken->value();
 	QJsonObject bsettings{
-		{"spokenLanguage", custom ? QJsonValue(edSpoken->currentData().toString()) : QJsonValue()},
+		{"spokenLanguage", spoken.isEmpty() ? QJsonValue() : QJsonValue(spoken)},
 		{"speakerLabels", edLabels->value().toString()},
 	};
 	QJsonObject body{{"name", name}, {"access", isPrivate ? "private" : "public"}};

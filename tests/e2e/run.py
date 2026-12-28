@@ -791,6 +791,8 @@ def new_install_after(report, args, state, out, config):
         stream_video(report, args, flv, out, "a. the stream's own video shows the caption")
         screen, pairs = cc_reader.read_screen(flv)
         report.check("closed captions are off: the stream carries none", not screen.marks, "%d byte pairs, %d letters and marks" % (pairs, len(screen.marks)))
+    sent = [t["settings"].get("spokenLanguage") for t in state["transcriptions"].values()]
+    report.check("nobody chose a language: English was sent (OBS is in English), not Auto detect", sent == ["en"], "spokenLanguage sent: %s" % json.dumps(sent))
     saved = saved_settings(config)
     report.check("the install now counts as one that has had the captions on the video", saved.get("captionsPlaced") is True, "captionsPlaced: %r" % saved.get("captionsPlaced"))
 
@@ -1004,7 +1006,7 @@ SCENARIOS = [
     {
         "name": "russian",
         "title": "Auto detect, closed captions as spoken: nothing of Russian in them, English back in them",
-        "settings": dict(SIGNED_IN, followObs=False, spokenLanguage="", streamCaptions=True, streamCaptionDefault="", streamCaptionLanguages=[{"code": ""}]),
+        "settings": dict(SIGNED_IN, followObs=False, spokenLanguage="", autoDetect=True, streamCaptions=True, streamCaptionDefault="", streamCaptionLanguages=[{"code": ""}]),
         "run": russian,
         "after": russian_after,
     },

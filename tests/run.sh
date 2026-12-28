@@ -168,6 +168,7 @@ build connect-url-test "$QT_INC" "$QT_LIB $RPATH" tests/connect-url-test.cpp src
 build caption-plan-test "$QT_INC" "$QT_LIB $RPATH" tests/caption-plan-test.cpp src/caption-plan.cpp src/cc608.cpp
 build language-search-test "-Isrc $QT_INC" "$QT_LIB $RPATH" tests/language-search-test.cpp
 build language-choice-test "-Isrc $QT_INC" "$QT_LIB $RPATH" tests/language-choice-test.cpp
+build spoken-language-test "-Isrc $QT_INC" "$QT_LIB $RPATH" tests/spoken-language-test.cpp
 build captions-strip-test "-Isrc $QT_INC" "$QT_LIB $RPATH" tests/captions-strip-test.cpp
 build language-grid-test "" "" tests/language-grid-test.cpp src/language-grid.cpp
 build credit-test "$QT_INC" "$QT_LIB $RPATH" tests/credit-test.cpp src/credit.cpp

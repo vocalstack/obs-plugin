@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 class QDialog;
 class QWidget;
 
@@ -14,5 +16,12 @@ QDialog *showCaptionsGuide(QWidget *from, QWidget *over = nullptr);
 // shared once, live each time you go live with it; without one, each
 // stream has a new link.
 QDialog *showBroadcastGuide(QWidget *from, QWidget *over = nullptr);
+// "Which language will people speak?", in the same modal: what One language
+// and Auto detect each are, with an example. `automatic`: Auto detect is the
+// choice now; `broadcast`: it is a broadcast's. Its two buttons keep the
+// choice, or make the other one (`other`).
+QDialog *showSpokenGuide(QWidget *from, QWidget *over, bool automatic, bool broadcast, const std::function<void()> &other);
+// "See who said what": what Detect speakers' three choices look like.
+QDialog *showSpeakersGuide(QWidget *from, QWidget *over = nullptr);
 
 } // namespace ui

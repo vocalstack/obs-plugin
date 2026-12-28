@@ -74,6 +74,13 @@ Settings Settings::load()
 	s.attachedBroadcastId = str(d, "attachedBroadcastId");
 	s.spokenLanguage = str(d, "spokenLanguage");
 	s.lastLanguageSeen = str(d, "lastLanguageSeen");
+	s.oneLanguage = s.spokenLanguage.isEmpty() ? str(d, "oneLanguage") : s.spokenLanguage;
+	if (s.oneLanguage.isEmpty())
+		s.oneLanguage = s.lastLanguageSeen;
+	// A file from before this was kept (1.2.23 and older) has the same empty
+	// language for "never touched" and "Auto detect": everybody starts on One
+	// language once. Picked after that, it is in the file.
+	s.autoDetect = s.spokenLanguage.isEmpty() && obs_data_get_bool(d, "autoDetect");
 	s.deviceId = str(d, "deviceId");
 	s.captionLanguage = str(d, "captionLanguage");
 	s.transcriptionName = str(d, "transcriptionName");
@@ -170,6 +177,8 @@ void Settings::save() const
 	set("broadcastId", broadcastId);
 	set("attachedBroadcastId", attachedBroadcastId);
 	set("spokenLanguage", spokenLanguage);
+	obs_data_set_bool(d, "autoDetect", autoDetect && spokenLanguage.isEmpty());
+	set("oneLanguage", spokenLanguage.isEmpty() ? oneLanguage : spokenLanguage);
 	set("lastLanguageSeen", lastLanguageSeen);
 	set("deviceId", deviceId);
 	set("captionLanguage", captionLanguage);

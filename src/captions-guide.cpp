@@ -1,4 +1,6 @@
 #include "captions-guide.hpp"
+#include "mirror.hpp"
+#include "spoken-choice.hpp"
 #include "translator.hpp"
 #include "ui.hpp"
 
@@ -134,6 +136,50 @@ public:
 		c.without.headline = tr("A new link each stream");
 		c.without.body = tr("Each stream gets its own link, so you share a new one every time. Choose or make a "
 				    "broadcast under BROADCAST at the top of the dock.");
+		return c;
+	}
+};
+
+// "Which language will people speak?" and "See who said what".
+struct SettingGuideCopy {
+	Q_DECLARE_TR_FUNCTIONS(SettingGuide)
+
+public:
+	struct Choice {
+		QString name, body;
+		// One thing it is good for, one to watch for; both may be empty.
+		QString good, mind;
+	};
+	QString title, intro, foot;
+	QList<Choice> choices;
+	// The other choice, and the one there is.
+	QString other, keep;
+
+	static SettingGuideCopy spoken(bool automatic, bool broadcast)
+	{
+		SettingGuideCopy c;
+		c.title = tr("Which language will people speak?");
+		c.choices = {
+			{tr("One language"), tr("Everyone speaks the same language."), tr("The right language from the first line."),
+			 tr("Other languages may come out wrong.")},
+			{tr("Auto detect"), tr("People speak different languages."), tr("Follows people from language to language."),
+			 tr("Needs a moment at the start. The first lines may be corrected.")},
+		};
+		c.foot = broadcast ? tr("Viewers pick the language they read.") : tr("For captions in another language, use Translate.");
+		c.other = automatic ? tr("Use One language") : tr("Use Auto detect");
+		c.keep = automatic ? tr("Keep Auto detect") : tr("Keep One language");
+		return c;
+	}
+	static SettingGuideCopy speakers()
+	{
+		SettingGuideCopy c;
+		c.title = tr("See who said what");
+		c.intro = tr("VocalStack tells people apart by their voice and shows who is speaking. You can name them on the transcript.");
+		c.choices = {
+			{tr("When needed"), tr("Labels appear when more than one person speaks."), QString(), QString()},
+			{tr("Always"), tr("Every line has a label, even with one speaker."), QString(), QString()},
+			{tr("Off"), tr("Plain text, with no labels."), QString(), QString()},
+		};
 		return c;
 	}
 };
@@ -587,7 +633,7 @@ private:
 // The cards' badges and the ✕.
 // ---------------------------------------------------------------------------
 
-enum class Glyph { Monitor, Cc, Phone, Link, Fresh };
+enum class Glyph { Monitor, Cc, Phone, Link, Fresh, Person, People, Lines };
 
 class Badge : public QWidget {
 public:
@@ -651,13 +697,135 @@ protected:
 			p.setBrush(colour);
 			p.drawEllipse(QPointF(15.5, 20.5), 0.9, 0.9);
 			break;
+		case Glyph::Person:
+			person(p, QPointF(15, 15), 1);
+			break;
+		case Glyph::People:
+			person(p, QPointF(12.6, 15), 0.92);
+			person(p, QPointF(20.4, 16), 0.68);
+			break;
+		case Glyph::Lines:
+			p.drawLine(QPointF(9, 11), QPointF(21, 11));
+			p.drawLine(QPointF(9, 15), QPointF(21, 15));
+			p.drawLine(QPointF(9, 19), QPointF(16.5, 19));
+			break;
 		}
 	}
 
 private:
+	// A head and shoulders round `at`.
+	static void person(QPainter &p, const QPointF &at, qreal k)
+	{
+		p.drawEllipse(at + QPointF(0, -3.8 * k), 2.9 * k, 2.9 * k);
+		QPainterPath body(at + QPointF(-5.4 * k, 6.4 * k));
+		body.cubicTo(at + QPointF(-5.4 * k, 0.2 * k), at + QPointF(5.4 * k, 0.2 * k), at + QPointF(5.4 * k, 6.4 * k));
+		body.closeSubpath();
+		p.drawPath(body);
+	}
+
 	Glyph glyph;
 	QColor colour;
 	bool dark;
+};
+
+// A few lines of a transcript, as a choice makes them: a flag before each,
+// or the speaker's label over it. Decoration: what it shows is said in words
+// beside it.
+class Example : public QWidget {
+public:
+	struct Line {
+		QString flag, speaker;
+		QColor colour;
+		QString words;
+	};
+	Example(const Pal &pal, const QList<Line> &said, QWidget *parent = nullptr) : QWidget(parent), c(pal), lines(said)
+	{
+		int h = 0;
+		for (const Line &l : lines)
+			h += l.speaker.isEmpty() ? LINE : LABEL + LINE;
+		setFixedHeight(h);
+		setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+	}
+
+protected:
+	void paintEvent(QPaintEvent *) override
+	{
+		QPainter p(this);
+		p.setRenderHint(QPainter::Antialiasing);
+		Mirror mirror(p, this);
+		p.setPen(Qt::NoPen);
+		p.setBrush(alpha(c.fg, 36));
+		p.drawRoundedRect(QRectF(0, 0, 2, height()), 1, 1);
+		const qreal left = 14;
+		qreal y = 0;
+		for (const Line &l : lines) {
+			qreal x = left;
+			if (!l.speaker.isEmpty()) {
+				const QFont f = pxFont(11, QFont::DemiBold);
+				const qreal w = QFontMetricsF(f).horizontalAdvance(l.speaker);
+				const QRectF pill(left, y + 2, 22 + w + 10, 20);
+				p.setPen(Qt::NoPen);
+				p.setBrush(alpha(l.colour, c.dark ? 56 : 30));
+				p.drawRoundedRect(pill, 10, 10);
+				p.setBrush(l.colour);
+				p.drawEllipse(QPointF(pill.left() + 10, pill.center().y()), 7, 7);
+				p.setFont(pxFont(9, QFont::Bold));
+				p.setPen(c.onAccent);
+				mirror.text(QRectF(pill.left() + 3, pill.top(), 14, 20), Qt::AlignCenter, l.speaker.left(1));
+				p.setFont(f);
+				p.setPen(c.fg);
+				mirror.text(QRectF(pill.left() + 22, pill.top(), w + 8, 20), Qt::AlignLeft | Qt::AlignVCenter, l.speaker);
+				y += LABEL;
+			}
+			if (!l.flag.isEmpty()) {
+				p.setFont(pxFont(15));
+				p.setPen(c.fg);
+				mirror.upright(QRectF(x - 1, y, 20, LINE), [&](const QRectF &box) { drawFlag(p, box, l.flag); });
+				x += 28;
+			}
+			const QFont f = pxFont(13);
+			p.setFont(f);
+			p.setPen(alpha(c.fg, 225));
+			const qreal room = width() - x;
+			// Its own direction, whichever way the window is laid out: a full
+			// stop stays at its end.
+			mirror.text(QRectF(x, y, room, LINE), Qt::AlignLeft | Qt::AlignVCenter,
+				    QChar(0x2066) + QFontMetricsF(f).elidedText(l.words, Qt::ElideRight, room) + QChar(0x2069));
+			y += LINE;
+		}
+	}
+
+private:
+	static constexpr int LINE = 23, LABEL = 24;
+	Pal c;
+	QList<Line> lines;
+};
+
+// Before a note: a tick, or a ring with an i in the colour of a caution.
+class Sign : public QWidget {
+public:
+	Sign(const QColor &col, bool tick, QWidget *parent = nullptr) : QWidget(parent), colour(col), good(tick) { setFixedSize(14, 18); }
+
+protected:
+	void paintEvent(QPaintEvent *) override
+	{
+		QPainter p(this);
+		p.setRenderHint(QPainter::Antialiasing);
+		p.setPen(QPen(colour, good ? 1.8 : 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+		if (good) {
+			p.drawPolyline(QPolygonF{{2.5, 9.5}, {5.6, 12.6}, {11.5, 5.6}});
+			return;
+		}
+		p.drawEllipse(QPointF(7, 9), 5.6, 5.6);
+		p.drawLine(QPointF(7, 8.6), QPointF(7, 11.6));
+		p.setPen(Qt::NoPen);
+		p.setBrush(colour);
+		p.drawEllipse(QPointF(7, 6.2), 0.95, 0.95);
+	}
+
+private:
+	QColor colour;
+	bool good;
 };
 
 class CloseX : public QAbstractButton {
@@ -709,9 +877,14 @@ private:
 // between scrolls when the window is short.
 // ---------------------------------------------------------------------------
 
+enum class Page { Captions, Broadcasts, Spoken, Speakers };
+
 class Guide : public QDialog {
 public:
-	Guide(QWidget *from, QWidget *over, bool broadcasts = false);
+	// `automatic`, `broadcast`: the Spoken page's (showSpokenGuide).
+	Guide(QWidget *from, QWidget *over, Page page, bool automatic = false, bool broadcast = false);
+	// The Spoken page's other choice was made.
+	std::function<void()> otherChosen;
 
 protected:
 	void paintEvent(QPaintEvent *) override;
@@ -724,14 +897,18 @@ private:
 	QWidget *card(const CaptionsGuideCopy::Kind &k, Glyph g, const QColor &col);
 	// The three in one table: what each is, and where its captions go.
 	QWidget *table(const CaptionsGuideCopy &t, bool narrow);
+	// A choice of a setting: what it is, how it looks, what to know of it.
+	QWidget *choice(const SettingGuideCopy::Choice &t, Glyph g, const QList<Example::Line> &example);
 	void place();
 
 	Pal c;
 	QPointer<QWidget> over;
 	QWidget *panel = nullptr, *body = nullptr, *header = nullptr, *footer = nullptr;
 	QScrollArea *scroll = nullptr;
-	QPushButton *gotIt = nullptr;
+	QPushButton *gotIt = nullptr, *other = nullptr;
+	QBoxLayout *buttons = nullptr;
 	QString metaStyle;
+	QColor caution;
 	// The captions guide side by side (the diagram left, the cards in a
 	// grid right) when the window is wide enough; else one column.
 	bool wide = false;
@@ -903,14 +1080,59 @@ QWidget *Guide::card(const CaptionsGuideCopy::Kind &k, Glyph g, const QColor &co
 	return f;
 }
 
-Guide::Guide(QWidget *from, QWidget *overWidget, bool broadcasts)
+QWidget *Guide::choice(const SettingGuideCopy::Choice &t, Glyph g, const QList<Example::Line> &example)
+{
+	auto *w = new QWidget;
+	auto *h = new QHBoxLayout(w);
+	h->setContentsMargins(0, 0, 0, 0);
+	h->setSpacing(12);
+	h->addWidget(new Badge(g, c.onVideo, c.dark, w), 0, Qt::AlignTop);
+	auto *v = new QVBoxLayout;
+	v->setSpacing(0);
+	h->addLayout(v, 1);
+	auto *name = new QLabel(t.name);
+	QFont nf = name->font();
+	nf.setWeight(QFont::DemiBold);
+	name->setFont(nf);
+	name->setWordWrap(true);
+	v->addWidget(name);
+	auto says = [this](const QString &words) {
+		auto *l = new QLabel(words);
+		l->setWordWrap(true);
+		l->setStyleSheet(QStringLiteral("color: %1;").arg(c.muted.name()));
+		return l;
+	};
+	v->addSpacing(2);
+	v->addWidget(says(t.body));
+	v->addSpacing(8);
+	v->addWidget(new Example(c, example, w));
+	bool first = true;
+	for (const auto &[words, good] : {qMakePair(t.good, true), qMakePair(t.mind, false)}) {
+		if (words.isEmpty())
+			continue;
+		v->addSpacing(first ? 8 : 4);
+		first = false;
+		auto *row = new QHBoxLayout;
+		row->setSpacing(8);
+		row->addWidget(new Sign(good ? c.onVideo : caution, good, w), 0, Qt::AlignTop);
+		row->addWidget(says(words), 1);
+		v->addLayout(row);
+	}
+	return w;
+}
+
+Guide::Guide(QWidget *from, QWidget *overWidget, Page page, bool automatic, bool broadcast)
 	: QDialog(overWidget, Qt::Dialog | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint),
 	  c(Pal::of(from)),
 	  over(overWidget)
 {
 	const CaptionsGuideCopy t = CaptionsGuideCopy::get();
 	const BroadcastGuideCopy b = BroadcastGuideCopy::get();
-	const QString title = broadcasts ? b.title : t.title, intro = broadcasts ? b.intro : t.intro;
+	const bool broadcasts = page == Page::Broadcasts, setting = page == Page::Spoken || page == Page::Speakers;
+	const SettingGuideCopy s = page == Page::Spoken     ? SettingGuideCopy::spoken(automatic, broadcast)
+				   : page == Page::Speakers ? SettingGuideCopy::speakers()
+							    : SettingGuideCopy();
+	const QString title = setting ? s.title : broadcasts ? b.title : t.title, intro = setting ? s.intro : broadcasts ? b.intro : t.intro;
 	setObjectName("vsGuide");
 	setAttribute(Qt::WA_TranslucentBackground);
 	setAttribute(Qt::WA_DeleteOnClose);
@@ -923,6 +1145,7 @@ Guide::Guide(QWidget *from, QWidget *overWidget, bool broadcasts)
 			    .arg(rgba(c.fg, c.dark ? 175 : 185), QStringLiteral("%1"), QStringLiteral("%2"));
 
 	const Theme theme = Theme::of(from);
+	caution = QColor(theme.warn);
 	setStyleSheet(theme.stylesheet() + QStringLiteral(R"(
 #vsGuide { background: transparent; }
 #vsGuidePanel, #vsGuideBody { background: transparent; }
@@ -940,7 +1163,7 @@ QFrame[role="guideCard"] QLabel { border: none; }
 				   .arg(rgba(c.fg, c.dark ? 9 : 6), rgba(c.fg, c.dark ? 22 : 20), rgba(c.fg, 50),
 					rgba(c.fg, 90)));
 
-	wide = !broadcasts && over && over->window()->width() >= WIDE_AT + 32;
+	wide = page == Page::Captions && over && over->window()->width() >= WIDE_AT + 32;
 	panel = new QWidget(this);
 	panel->setObjectName("vsGuidePanel");
 	{
@@ -981,12 +1204,39 @@ QFrame[role="guideCard"] QLabel { border: none; }
 	auto *bv = new QVBoxLayout(body);
 	bv->setContentsMargins(PAD, 0, PAD, 4);
 	bv->setSpacing(0);
-	auto *introLabel = new QLabel(intro);
-	introLabel->setWordWrap(true);
-	introLabel->setStyleSheet(QStringLiteral("color: %1;").arg(c.muted.name()));
-	bv->addWidget(introLabel);
-	bv->addSpacing(GAP_FIELD);
-	if (broadcasts) {
+	if (!intro.isEmpty()) {
+		auto *introLabel = new QLabel(intro);
+		introLabel->setWordWrap(true);
+		introLabel->setStyleSheet(QStringLiteral("color: %1;").arg(c.muted.name()));
+		bv->addWidget(introLabel);
+		bv->addSpacing(GAP_FIELD);
+	}
+	if (page == Page::Spoken) {
+		const Example::Line hello{QStringLiteral("🇬🇧"), QString(), QColor(), QStringLiteral("Good morning, everyone.")};
+		bv->addWidget(choice(s.choices[0], Glyph::Person,
+				     {hello, {QStringLiteral("🇬🇧"), QString(), QColor(), QStringLiteral("Shall we begin?")}}));
+		bv->addSpacing(GAP_FIELD);
+		bv->addWidget(choice(s.choices[1], Glyph::People,
+				     {hello,
+				      {QStringLiteral("🇪🇸"), QString(), QColor(), QStringLiteral("Buenos días a todos.")},
+				      {QStringLiteral("🇯🇵"), QString(), QColor(), QStringLiteral("皆さん、おはようございます。")}}));
+		bv->addSpacing(GAP_FIELD);
+		auto *foot = new QLabel(s.foot);
+		foot->setWordWrap(true);
+		foot->setStyleSheet(QStringLiteral("color: %1;").arg(c.muted.name()));
+		bv->addWidget(foot);
+	} else if (page == Page::Speakers) {
+		const QColor maria = c.onVideo, john = c.dark ? QColor("#f0907c") : QColor("#c0341d");
+		const QString hello = QStringLiteral("Good morning, everyone."), begin = QStringLiteral("Shall we begin?");
+		bv->addWidget(choice(s.choices[0], Glyph::People,
+				     {{QString(), QStringLiteral("Maria"), maria, begin},
+				      {QString(), QStringLiteral("John"), john, QStringLiteral("Yes, I’m ready.")}}));
+		bv->addSpacing(GAP_FIELD);
+		bv->addWidget(choice(s.choices[1], Glyph::Person, {{QString(), QStringLiteral("Maria"), maria, hello}}));
+		bv->addSpacing(GAP_FIELD);
+		bv->addWidget(choice(s.choices[2], Glyph::Lines, {{QString(), QString(), QColor(), hello + QLatin1Char(' ') + begin}}));
+		bv->addStretch(1);
+	} else if (broadcasts) {
 		bv->addWidget(card(b.page, Glyph::Link, c.link));
 		bv->addSpacing(8);
 		bv->addWidget(card(b.live, Glyph::Phone, c.link));
@@ -1021,12 +1271,26 @@ QFrame[role="guideCard"] QLabel { border: none; }
 	body->setAutoFillBackground(false);
 	pv->addWidget(scroll, 1);
 
-	// Got it.
+	// Got it; or the other choice, and keeping this one.
 	footer = new QWidget;
-	auto *fh = new QHBoxLayout(footer);
+	auto *fh = buttons = new QBoxLayout(QBoxLayout::LeftToRight, footer);
 	fh->setContentsMargins(PAD, 14, PAD, PAD);
+	fh->setSpacing(8);
 	fh->addStretch(1);
-	gotIt = new QPushButton(t.button.close);
+	if (!s.other.isEmpty()) {
+		other = new QPushButton(s.other);
+		other->setProperty("role", "secondary");
+		other->setCursor(Qt::PointingHandCursor);
+		other->setAutoDefault(false);
+		other->setFocusPolicy(Qt::StrongFocus);
+		connect(other, &QPushButton::clicked, this, [this]() {
+			accept();
+			if (otherChosen)
+				otherChosen();
+		});
+		fh->addWidget(other);
+	}
+	gotIt = new QPushButton(s.keep.isEmpty() ? t.button.close : s.keep);
 	gotIt->setProperty("role", "primary");
 	gotIt->setMinimumWidth(120);
 	gotIt->setCursor(Qt::PointingHandCursor);
@@ -1037,7 +1301,12 @@ QFrame[role="guideCard"] QLabel { border: none; }
 	fh->addWidget(gotIt);
 	pv->addWidget(footer);
 
-	setTabOrder(x, gotIt);
+	if (other) {
+		setTabOrder(x, other);
+		setTabOrder(other, gotIt);
+	} else {
+		setTabOrder(x, gotIt);
+	}
 	setTabOrder(gotIt, x);
 
 	if (over)
@@ -1052,6 +1321,10 @@ void Guide::place()
 	if (host)
 		setGeometry(host->geometry());
 	const int w = qMin(wide ? WIDE_W : PANEL_W, width() - 32);
+	// Two buttons too long for one line stand one over the other.
+	if (other)
+		buttons->setDirection(other->sizeHint().width() + 8 + gotIt->sizeHint().width() > w - 2 * PAD ? QBoxLayout::TopToBottom
+													      : QBoxLayout::LeftToRight);
 	const int want = header->sizeHint().height() + body->heightForWidth(w) + footer->sizeHint().height();
 	const int room = height() - 48;
 	int h = qMin(want, room);
@@ -1126,22 +1399,34 @@ void Guide::mousePressEvent(QMouseEvent *e)
 
 } // namespace
 
-QDialog *showCaptionsGuide(QWidget *from, QWidget *over)
+static QDialog *open(Guide *g)
 {
-	auto *g = new Guide(from, over ? over : from->window());
 	g->show();
 	g->raise();
 	g->activateWindow();
 	return g;
 }
 
+QDialog *showCaptionsGuide(QWidget *from, QWidget *over)
+{
+	return open(new Guide(from, over ? over : from->window(), Page::Captions));
+}
+
 QDialog *showBroadcastGuide(QWidget *from, QWidget *over)
 {
-	auto *g = new Guide(from, over ? over : from->window(), true);
-	g->show();
-	g->raise();
-	g->activateWindow();
-	return g;
+	return open(new Guide(from, over ? over : from->window(), Page::Broadcasts));
+}
+
+QDialog *showSpokenGuide(QWidget *from, QWidget *over, bool automatic, bool broadcast, const std::function<void()> &other)
+{
+	auto *g = new Guide(from, over ? over : from->window(), Page::Spoken, automatic, broadcast);
+	g->otherChosen = other;
+	return open(g);
+}
+
+QDialog *showSpeakersGuide(QWidget *from, QWidget *over)
+{
+	return open(new Guide(from, over ? over : from->window(), Page::Speakers));
 }
 
 } // namespace ui
