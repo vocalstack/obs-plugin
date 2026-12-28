@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QBasicTimer>
 #include <QHash>
 #include <QList>
 #include <QPair>
@@ -21,6 +22,9 @@ void drawFlag(QPainter &p, const QRectF &box, const QString &emoji);
 // Whether flags are drawn from the pictures: the system's own way until this
 // is called (the dock test looks at both).
 void setFlagPictures(bool on);
+// Whether the dots that wait stand still: as the system asks for less motion
+// until this is called (the dock test looks at both).
+void setStill(bool on);
 
 // The spoken language, as one choice of two: One language (with a button that
 // names it and asks for another) or Auto detect (which needs a moment, and
@@ -66,6 +70,9 @@ protected:
 	void paintEvent(QPaintEvent *event) override;
 	void resizeEvent(QResizeEvent *event) override;
 	void changeEvent(QEvent *event) override;
+	void showEvent(QShowEvent *event) override;
+	void hideEvent(QHideEvent *event) override;
+	void timerEvent(QTimerEvent *event) override;
 	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
@@ -79,7 +86,11 @@ private:
 		struct {
 			qreal flag = 0, px = 0, name = 0, after = 0, edge = 0;
 		} button;
+		// One half, where Auto detect's wait is said on one line; `grow`:
+		// what its other lines add, to both halves side by side.
 		QSizeF half;
+		qreal grow = 0;
+		qreal grown(int which) const { return stacked && which == 0 ? 0 : grow; }
 		// The words' edge and room, from the half's left: nearer to the
 		// outline where nothing stands beside them.
 		qreal text() const { return pad + col + gap; }
@@ -88,10 +99,13 @@ private:
 	Plan plan(int width) const;
 	QRectF halfAt(const Plan &at, int which) const;
 	QRectF buttonAt(const Plan &at) const;
+	QRectF dotsAt(const Plan &at) const;
 	void place();
 	void paintHalf(QPainter &p, const Plan &at, int which);
+	void wave();
 	QFont wordsFont(qreal by, int weight) const;
 	QFont fitted(QFont f, const QString &words, qreal room) const;
+	QFont waitFont(qreal room) const;
 	QString languageName() const;
 	qreal commonNames() const;
 	QString moreText() const;
@@ -102,6 +116,8 @@ private:
 	QList<QPair<QString, QString>> languages;
 	QHash<QString, QString> flags;
 	QString name, lang = QStringLiteral("en");
+	QBasicTimer waving;
+	bool standing = false;
 };
 
 } // namespace ui

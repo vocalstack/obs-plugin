@@ -62,6 +62,7 @@ target_link_libraries(dock-test PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Net
 
 if(APPLE)
   target_compile_options(dock-test PRIVATE -Wno-quoted-include-in-framework-header)
+  target_link_libraries(dock-test PRIVATE objc)
 endif()
 
 if(OBS_RPATH)

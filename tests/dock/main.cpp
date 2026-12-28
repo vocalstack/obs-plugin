@@ -585,6 +585,19 @@ static void spoken(const QString &starts, const QList<int> &widths, int tall)
 	picture("spoken-focus-one");
 	check(field->languageButton()->focusPolicy() & Qt::TabFocus, "Tab reaches the language's button");
 
+	// The dots by Auto detect's wait move, in a wave; and stand still where the
+	// system asks for less motion.
+	auto after = [field](int ms) {
+		for (QElapsedTimer t = [] { QElapsedTimer n; n.start(); return n; }(); t.elapsed() < ms;)
+			QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents | QEventLoop::AllEvents, 10);
+		return field->grab().toImage();
+	};
+	check(after(0) != after(300), "the dots of the wait move");
+	ui::setStill(true);
+	const QImage stands = after(200);
+	check(stands == after(300), "asked for less motion, they stand still");
+	ui::setStill(false);
+
 	// The pictures of flags, as on Windows and Linux.
 	ui::setFlagPictures(true);
 	field->update();
@@ -862,6 +875,7 @@ static int run(const QJsonObject &all, const QJsonObject &scenario)
 int main(int argc, char **argv)
 {
 	QApplication app(argc, argv);
+	ui::setStill(false); // however this machine is set
 	const QStringList args = app.arguments();
 	if (args.size() < 4) {
 		std::fprintf(stderr, "usage: dock-test <scenarios.json> <scenario name> <out folder> [OBS locale [rtl]]\n");

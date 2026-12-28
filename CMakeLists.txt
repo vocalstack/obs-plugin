@@ -28,7 +28,11 @@ endif()
 
 if(ENABLE_QT)
   find_package(Qt6 COMPONENTS Widgets Core Network Svg)
-  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE Qt6::Core Qt6::Widgets Qt6::Network Qt6::Svg)
+  # objc: whether macOS is set to reduce motion (src/spoken-choice.cpp).
+  target_link_libraries(
+    ${CMAKE_PROJECT_NAME}
+    PRIVATE Qt6::Core Qt6::Widgets Qt6::Network Qt6::Svg $<$<PLATFORM_ID:Darwin>:objc>
+  )
   target_compile_options(
     ${CMAKE_PROJECT_NAME}
     PRIVATE $<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-quoted-include-in-framework-header -Wno-comma>

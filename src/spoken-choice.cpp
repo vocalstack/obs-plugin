@@ -4,6 +4,8 @@
 #include "spoken-language.hpp"
 #include "ui.hpp"
 
+#include <QEasingCurve>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QFontInfo>
 #include <QFontMetricsF>
@@ -13,7 +15,28 @@
 #include <QPixmap>
 #include <QRadioButton>
 #include <QStyle>
+#include <QTextLayout>
+#include <QTimerEvent>
 #include <QtMath>
+
+#include <cmath>
+#include <optional>
+
+#if defined(Q_OS_MACOS)
+#include <objc/message.h>
+#include <objc/runtime.h>
+#elif defined(Q_OS_WIN)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <QCoreApplication>
+#include <QProcess>
+#endif
 
 namespace ui {
 
@@ -61,6 +84,48 @@ void drawFlag(QPainter &p, const QRectF &box, const QString &emoji)
 	p.drawText(box, Qt::AlignCenter | Qt::TextDontClip, emoji);
 }
 
+// ---------------------------------------------------------------- motion
+
+static std::optional<bool> told_still;
+
+void setStill(bool on)
+{
+	told_still = on;
+}
+
+// Whether the system asks for less motion.
+static bool still()
+{
+	if (told_still)
+		return *told_still;
+#if defined(Q_OS_MACOS)
+	// [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion]
+	const Class workspace = objc_getClass("NSWorkspace");
+	if (!workspace)
+		return false;
+	const id shared = reinterpret_cast<id (*)(Class, SEL)>(objc_msgSend)(workspace, sel_registerName("sharedWorkspace"));
+	return reinterpret_cast<BOOL (*)(id, SEL)>(objc_msgSend)(shared, sel_registerName("accessibilityDisplayShouldReduceMotion"));
+#elif defined(Q_OS_WIN)
+	BOOL animated = TRUE;
+	return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animated, 0) && !animated;
+#else
+	// GNOME's setting, which KDE's own is copied to. Asked for once; where
+	// there is no such setting, nothing asks for less.
+	static bool less = false, asked = false;
+	if (!asked) {
+		asked = true;
+		auto *ask = new QProcess(qApp);
+		QObject::connect(ask, &QProcess::finished, ask, [ask]() {
+			less = ask->readAllStandardOutput().trimmed() == "false";
+			ask->deleteLater();
+		});
+		QObject::connect(ask, &QProcess::errorOccurred, ask, &QObject::deleteLater);
+		ask->start(QStringLiteral("gsettings"), {QStringLiteral("get"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("enable-animations")});
+	}
+	return less;
+#endif
+}
+
 // ---------------------------------------------------------------- the parts pressed
 
 namespace {
@@ -97,6 +162,31 @@ const QList<int> LINE_WORDS[3] = {{5, 3, 7, 4}, {3, 6, 4}, {6, 4, 3, 5}};
 constexpr qreal LINE_MOST = 150;
 // The one word of the last line on Auto detect, before "+97 more".
 constexpr qreal SHORT_LINE = 34;
+// The three dots that wait: a wave through them, each a little after the one
+// before it, and a rest before the next.
+constexpr qreal WAVE_S = 1.4, WAVE_LATER_S = 0.18, WAVE_UP = 0.35;
+constexpr int WAVE_FRAME_MS = 40, STILL_LOOK_MS = 2000;
+
+// How far up the wave a dot is, 0 to 1.
+qreal wave_at(int dot)
+{
+	static const QElapsedTimer since = []() { QElapsedTimer t; t.start(); return t; }();
+	static const QEasingCurve ease(QEasingCurve::InOutSine);
+	const qreal s = qreal(since.elapsed()) / 1000 - dot * WAVE_LATER_S;
+	const qreal at = s < 0 ? 1 : std::fmod(s, WAVE_S) / WAVE_S;
+	return at < WAVE_UP ? ease.valueForProgress(at / WAVE_UP) : at < 2 * WAVE_UP ? 1 - ease.valueForProgress((at - WAVE_UP) / WAVE_UP) : 0;
+}
+
+// Words on as many lines as they need in `room`.
+QSizeF wrapped(const QFont &f, const QString &words, qreal room)
+{
+	return QFontMetricsF(f).boundingRect(QRectF(0, 0, room, 100000), Qt::TextWordWrap, words).size();
+}
+
+int lines_of(const QFont &f, const QString &words, qreal room)
+{
+	return qMax(1, qRound(wrapped(f, words, room).height() / QFontMetricsF(f).lineSpacing()));
+}
 
 QColor with(QColor c, int a)
 {
@@ -239,6 +329,17 @@ QFont SpokenChoice::fitted(QFont f, const QString &words, qreal room) const
 	return f;
 }
 
+// The wait's: whole words, on more lines where they need them; smaller only
+// for one word too long for a line.
+QFont SpokenChoice::waitFont(qreal room) const
+{
+	QFont f = wordsFont(0.93, QFont::Medium);
+	const qreal asks = wrapped(f, tr("Needs a moment to start"), 1).width();
+	if (asks > room && asks > 0)
+		scaleFont(f, qMax(0.78, room / asks * 0.99));
+	return f;
+}
+
 // ---------------------------------------------------------------- where things are
 
 SpokenChoice::Plan SpokenChoice::plan(int width) const
@@ -247,11 +348,13 @@ SpokenChoice::Plan SpokenChoice::plan(int width) const
 	// Drawn for words of 13.5 px; larger ones (OBS's own font setting) take
 	// everything with them.
 	at.scale = qMax(1.0, QFontInfo(font()).pixelSize() / 13.5);
-	const QFontMetricsF names(wordsFont(1, QFont::DemiBold)), small(wordsFont(0.93, QFont::Medium)), least(wordsFont(0.89, QFont::Medium));
+	const QFontMetricsF names(wordsFont(1, QFont::DemiBold)), least(wordsFont(0.89, QFont::Medium));
+	const QFont waiting = wordsFont(0.93, QFont::Medium);
+	const QString waits = tr("Needs a moment to start");
 	// Before the list has come, room for what it will say.
 	const QString more = languages.isEmpty() ? tr("+%1 more").arg(97) : moreText();
 	const qreal words = qMax(qMax(names.horizontalAdvance(tr("One language")), names.horizontalAdvance(tr("Auto detect"))),
-				 qMax(small.horizontalAdvance(tr("Needs a moment")),
+				 qMax(wrapped(waiting, waits, 1).width(),
 				      more.isEmpty() ? 0 : (SHORT_LINE + 8) * at.scale + least.horizontalAdvance(more)));
 	const qreal common = commonNames();
 	struct Room {
@@ -269,10 +372,18 @@ SpokenChoice::Plan SpokenChoice::plan(int width) const
 	auto fits = [&at, words, common]() {
 		return at.room() >= words && at.button.name + common + at.button.after <= at.half.width() - at.text() - at.button.edge;
 	};
+	// The wait on two lines at most side by side: more would leave One
+	// language's half with a hole.
+	auto grow = [this, &at, &waits]() {
+		const QFont f = waitFont(at.room());
+		const int lines = lines_of(f, waits, at.room());
+		at.grow = qCeil((lines - 1) * QFontMetricsF(f).lineSpacing());
+		return lines;
+	};
 	for (const Room &r : {wide, normal, tight}) {
 		take(r);
 		at.half = QSizeF(width / 2.0, qCeil(HALF_H * at.scale));
-		if (fits())
+		if (fits() && grow() <= 2)
 			return at;
 	}
 	at.stacked = true;
@@ -282,6 +393,7 @@ SpokenChoice::Plan SpokenChoice::plan(int width) const
 		if (fits())
 			break;
 	}
+	grow();
 	return at;
 }
 
@@ -302,7 +414,15 @@ qreal SpokenChoice::commonNames() const
 QRectF SpokenChoice::halfAt(const Plan &at, int which) const
 {
 	const QPointF from = which == ONE ? QPointF() : at.stacked ? QPointF(0, at.half.height()) : QPointF(at.half.width(), 0);
-	return QRectF(from, at.half);
+	return QRectF(from, at.half + QSizeF(0, at.grown(which)));
+}
+
+// The dots, by the first line of the wait (left to right).
+QRectF SpokenChoice::dotsAt(const Plan &at) const
+{
+	const QRectF half = halfAt(at, ANY);
+	const QPointF mid(half.left() + at.pad + at.col / 2, half.top() + UNDER_Y * at.scale);
+	return QRectF(mid - QPointF(10, 3) * at.scale, QSizeF(20, 6) * at.scale);
 }
 
 // The language's button: from the words' edge, as wide as it says, a little
@@ -313,7 +433,7 @@ QRectF SpokenChoice::buttonAt(const Plan &at) const
 	const qreal asks = at.button.name + QFontMetricsF(wordsFont(0.96, QFont::Medium)).horizontalAdvance(languageName()) + at.button.after;
 	const qreal most = at.half.width() - at.text() - at.button.edge;
 	const QRectF half = halfAt(at, ONE);
-	return QRectF(half.left() + at.text(), half.top() + UNDER_Y * s - h / 2, qMin(asks, most), h);
+	return QRectF(half.left() + at.text(), half.top() + UNDER_Y * s + at.grown(ONE) / 2 - h / 2, qMin(asks, most), h);
 }
 
 void SpokenChoice::place()
@@ -329,7 +449,7 @@ void SpokenChoice::place()
 int SpokenChoice::heightForWidth(int width) const
 {
 	const Plan at = plan(width);
-	return int(at.half.height()) * (at.stacked ? 2 : 1);
+	return int(at.half.height() * (at.stacked ? 2 : 1) + at.grow);
 }
 
 QSize SpokenChoice::sizeHint() const
@@ -354,7 +474,9 @@ QStringList SpokenChoice::cut() const
 	};
 	whole(wordsFont(1, QFont::DemiBold), tr("One language"));
 	whole(wordsFont(1, QFont::DemiBold), tr("Auto detect"));
-	whole(wordsFont(0.93, QFont::Medium), tr("Needs a moment"));
+	const QFont waits = waitFont(at.room());
+	if (wrapped(waits, tr("Needs a moment to start"), 1).width() > at.room() + 0.5)
+		out << tr("Needs a moment to start");
 	if (!more.isEmpty() && (SHORT_LINE / 2 + 8) * at.scale + least.horizontalAdvance(more) > at.room() + 0.5)
 		out << more;
 	return out;
@@ -374,6 +496,39 @@ void SpokenChoice::changeEvent(QEvent *event)
 		place();
 	}
 	update();
+}
+
+// The dots move while they can be seen, and only they are drawn again; where
+// the system asks for less motion they stand, and it is asked now and then.
+void SpokenChoice::wave()
+{
+	standing = still();
+	waving.start(standing ? STILL_LOOK_MS : WAVE_FRAME_MS, this);
+}
+
+void SpokenChoice::showEvent(QShowEvent *event)
+{
+	QWidget::showEvent(event);
+	wave();
+}
+
+void SpokenChoice::hideEvent(QHideEvent *event)
+{
+	QWidget::hideEvent(event);
+	waving.stop();
+}
+
+void SpokenChoice::timerEvent(QTimerEvent *event)
+{
+	if (event->timerId() != waving.timerId()) {
+		QWidget::timerEvent(event);
+		return;
+	}
+	const QRect dots = QStyle::visualRect(layoutDirection(), rect(), dotsAt(plan(width())).toAlignedRect());
+	if (!window()->isMinimized() && visibleRegion().intersects(dots))
+		update(dots);
+	if (still() != standing)
+		wave();
 }
 
 bool SpokenChoice::eventFilter(QObject *watched, QEvent *event)
@@ -408,7 +563,7 @@ bool SpokenChoice::eventFilter(QObject *watched, QEvent *event)
 
 // ---------------------------------------------------------------- drawn
 
-void SpokenChoice::paintEvent(QPaintEvent *)
+void SpokenChoice::paintEvent(QPaintEvent *event)
 {
 	QPainter p(this);
 	p.setRenderHint(QPainter::Antialiasing);
@@ -418,13 +573,15 @@ void SpokenChoice::paintEvent(QPaintEvent *)
 	if (!isEnabled())
 		p.setOpacity(0.5);
 	// The outline of the dock's switches (Segmented), round both halves.
-	const QRectF all(0, 0, width(), at.half.height() * (at.stacked ? 2 : 1));
+	const QRectF all(0, 0, width(), at.half.height() * (at.stacked ? 2 : 1) + at.grow);
 	const qreal r = RADIUS * at.scale;
 	p.setPen(QPen(with(fg, 26), 1));
 	p.setBrush(with(fg, 13));
 	p.drawRoundedRect(all.adjusted(0.5, 0.5, -0.5, -0.5), r, r);
-	paintHalf(p, at, ONE);
-	paintHalf(p, at, ANY);
+	// The dots alone, most of the time: the other half is as it was.
+	for (int which : {ONE, ANY})
+		if (event->rect().intersects(QStyle::visualRect(layoutDirection(), rect(), halfAt(at, which).toAlignedRect())))
+			paintHalf(p, at, which);
 }
 
 void SpokenChoice::paintHalf(QPainter &p, const Plan &at, int which)
@@ -432,7 +589,7 @@ void SpokenChoice::paintHalf(QPainter &p, const Plan &at, int which)
 	const Theme t = Theme::of(this);
 	const QColor fg = from(t.fgRgb), brand(t.brand), brandRgb = from(t.brandRgb);
 	Mirror mirror(p, this);
-	const qreal s = at.scale;
+	const qreal s = at.scale, grown = at.grown(which);
 	const QRadioButton *button = which == ONE ? one : any;
 	const bool on = button->isChecked(), hot = button->underMouse() && !(which == ONE && other->underMouse());
 	const QRectF half = halfAt(at, which);
@@ -456,7 +613,7 @@ void SpokenChoice::paintHalf(QPainter &p, const Plan &at, int which)
 		const QFontMetricsF fm(f);
 		p.setFont(f);
 		p.setPen(ink);
-		mirror.text(QRectF(x, half.top() + y * s - fm.height() / 2, width, fm.height()), Qt::AlignVCenter | Qt::TextDontClip,
+		mirror.text(QRectF(x, half.top() + y - fm.height() / 2, width, fm.height()), Qt::AlignVCenter | Qt::TextDontClip,
 			    fm.horizontalAdvance(words) > width + 0.5 ? fm.elidedText(words, Qt::ElideRight, width) : words);
 	};
 	auto flag = [&](const QString &emoji, qreal x, qreal y, qreal px) {
@@ -464,7 +621,7 @@ void SpokenChoice::paintHalf(QPainter &p, const Plan &at, int which)
 		f.setPixelSize(qRound(px));
 		p.setFont(f);
 		p.setPen(fg);
-		mirror.upright(QRectF(x - 14 * s, half.top() + y * s - 12 * s, 28 * s, 24 * s), [&](const QRectF &box) { drawFlag(p, box, emoji); });
+		mirror.upright(QRectF(x - 14 * s, half.top() + y - 12 * s, 28 * s, 24 * s), [&](const QRectF &box) { drawFlag(p, box, emoji); });
 	};
 
 	// The radio button, and what this half is.
@@ -473,7 +630,7 @@ void SpokenChoice::paintHalf(QPainter &p, const Plan &at, int which)
 	p.setBrush(Qt::NoBrush);
 	p.drawEllipse(QPointF(mid, half.top() + NAME_Y * s), dot, dot);
 	const QString what = which == ONE ? tr("One language") : tr("Auto detect");
-	say(fitted(wordsFont(1, QFont::DemiBold), what, room), with(fg, on || hot ? 245 : 204), what, text, NAME_Y, room);
+	say(fitted(wordsFont(1, QFont::DemiBold), what, room), with(fg, on || hot ? 245 : 204), what, text, NAME_Y * s, room);
 
 	if (which == ONE) {
 		const QRectF b = buttonAt(at);
@@ -488,8 +645,8 @@ void SpokenChoice::paintHalf(QPainter &p, const Plan &at, int which)
 		}
 		const QColor ink = with(fg, over || on ? 245 : 178);
 		const QString emoji = flags.value(lang);
-		flag(emoji.isEmpty() ? QStringLiteral("🌐") : emoji, b.left() + at.button.flag, UNDER_Y, at.button.px);
-		say(wordsFont(0.96, QFont::Medium), ink, languageName(), b.left() + at.button.name, UNDER_Y,
+		flag(emoji.isEmpty() ? QStringLiteral("🌐") : emoji, b.left() + at.button.flag, UNDER_Y * s + grown / 2, at.button.px);
+		say(wordsFont(0.96, QFont::Medium), ink, languageName(), b.left() + at.button.name, UNDER_Y * s + grown / 2,
 		    b.width() - at.button.name - at.button.after);
 		// The arrow: another one can be picked.
 		const QPointF c(b.right() - at.button.after / 2 - 1 * s, b.center().y());
@@ -497,13 +654,36 @@ void SpokenChoice::paintHalf(QPainter &p, const Plan &at, int which)
 		p.setBrush(Qt::NoBrush);
 		p.drawPolyline(QPolygonF{c + QPointF(-3.5 * s, -1.8 * s), c + QPointF(0, 1.8 * s), c + QPointF(3.5 * s, -1.8 * s)});
 	} else {
-		// It listens first: three dots, in the colour of a wait.
+		// It listens first: three dots, in the colour of a wait, and why.
 		p.setPen(Qt::NoPen);
-		p.setBrush(QColor(t.warn));
-		for (int i = -1; i <= 1; i++)
-			p.drawEllipse(QPointF(mid + i * 7 * s, half.top() + UNDER_Y * s), 2 * s, 2 * s);
-		const QString waits = tr("Needs a moment");
-		say(fitted(wordsFont(0.93, QFont::Medium), waits, room), QColor(t.warn), waits, text, UNDER_Y, room);
+		const QPointF dots = dotsAt(at).center();
+		for (int i = 0; i < 3; i++) {
+			const qreal up = standing ? 1 : wave_at(i), size = 2 * s * (0.75 + 0.25 * up);
+			p.setBrush(with(QColor(t.warn), qRound(255 * (0.35 + 0.65 * up))));
+			p.drawEllipse(dots + QPointF((i - 1) * 7 * s, 0), size, size);
+		}
+		const QString waits = tr("Needs a moment to start");
+		const QFont f = waitFont(room);
+		// Its lines of a length: no wider than as many lines ask.
+		const int lines = lines_of(f, waits, room);
+		qreal least = 0, most = room;
+		while (lines > 1 && most - least > 1) {
+			const qreal width = (least + most) / 2;
+			(lines_of(f, waits, width) > lines || wrapped(f, waits, width).width() > width ? least : most) = width;
+		}
+		p.setFont(f);
+		p.setPen(QColor(t.warn));
+		// Line by line: right to left, Qt would start all but the last a
+		// space away from the edge.
+		const qreal high = QFontMetricsF(f).lineSpacing();
+		qreal y = half.top() + UNDER_Y * s - high / 2;
+		QTextLayout layout(waits, f);
+		layout.beginLayout();
+		for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine(), y += high) {
+			line.setLineWidth(most);
+			mirror.text(QRectF(text, y, room, high), Qt::AlignVCenter | Qt::TextDontClip, waits.mid(line.textStart(), line.textLength()).trimmed());
+		}
+		layout.endLayout();
 	}
 
 	// Three lines of what is said: one language throughout, or each its own.
@@ -512,17 +692,18 @@ void SpokenChoice::paintHalf(QPainter &p, const Plan &at, int which)
 	auto word = [&](qreal x, qreal y, qreal width) {
 		p.setPen(Qt::NoPen);
 		p.setBrush(on ? brand : with(fg, 102));
-		p.drawRoundedRect(QRectF(x, half.top() + y * s - 2.5 * s, width, 5 * s), 2.5 * s, 2.5 * s);
+		p.drawRoundedRect(QRectF(x, half.top() + y - 2.5 * s, width, 5 * s), 2.5 * s, 2.5 * s);
 	};
 	for (int i = 0; i < 3; i++) {
+		const qreal y = LINE_Y[i] * s + grown;
 		if (i < each.size())
-			flag(each[i], mid, LINE_Y[i], 17 * s);
+			flag(each[i], mid, y, 17 * s);
 		if (i == 2 && !more.isEmpty()) {
 			const QFont f = wordsFont(0.89, QFont::Medium);
 			const qreal says = QFontMetricsF(f).horizontalAdvance(more), gap = 8 * s;
 			const qreal line = qBound(SHORT_LINE / 2 * s, room - gap - says, SHORT_LINE * s);
-			word(text, LINE_Y[i], line);
-			say(f, on ? brand : with(fg, 178), more, text + line + gap, LINE_Y[i], room - line - gap);
+			word(text, y, line);
+			say(f, on ? brand : with(fg, 178), more, text + line + gap, y, room - line - gap);
 			continue;
 		}
 		const qreal gap = 4 * s, whole = qMin(room, LINE_MOST * s) * LINE_TO[i];
@@ -532,7 +713,7 @@ void SpokenChoice::paintHalf(QPainter &p, const Plan &at, int which)
 		const qreal unit = (whole - gap * (LINE_WORDS[i].size() - 1)) / parts;
 		qreal x = text;
 		for (int n : LINE_WORDS[i]) {
-			word(x, LINE_Y[i], n * unit);
+			word(x, y, n * unit);
 			x += n * unit + gap;
 		}
 	}

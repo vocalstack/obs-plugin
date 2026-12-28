@@ -1606,8 +1606,8 @@
 		"+%1 more": {
 			"note": "Small words at the end of a row of flags under 'Auto detect' in the spoken language field: that many more languages can be recognised besides those whose flags show. %1 is a number, 97 at present. Very tight: a sign and one short word."
 		},
-		"Needs a moment": {
-			"note": "Small amber words after three dots, under 'Auto detect' in the spoken language field: recognising the language takes a short while at the start. It is Auto detect that needs it, not the person. No number of seconds and no 'minute'. No full stop. Tight: about as short as the English; a longer text makes the two halves stand one under the other in the dock's first width."
+		"Needs a moment to start": {
+			"note": "Small amber words after three moving dots, under 'Auto detect' in the spoken language field: recognising the language takes a short while at the start of the captions. It is Auto detect that needs it, not the person. No number of seconds and no 'minute'. No full stop. Wraps: two lines side by side with the other half; keep it short all the same."
 		},
 		"Start captions": {
 			"note": "The big button pinned at the bottom of the dock: starts live captioning (a session). 'Start' is the verb. Tooltips and OBS's hotkey names repeat these words: keep them alike. Tight: one line in a 228 px dock, about as short as the English."
