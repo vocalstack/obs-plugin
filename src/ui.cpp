@@ -311,6 +311,7 @@ QComboBox QAbstractItemView::item {
 QComboBox QAbstractItemView::item:selected { background: SEGON; color: SEGONTEXT; }
 QComboBox QAbstractItemView::item:disabled { color: MUTED; }
 
+QComboBox[level="error"] { color: ERROR; }
 QLineEdit[invalid="true"], QComboBox[invalid="true"] { border: 1px solid ERROR; border-radius: CTRL_Rpx; }
 QScrollArea[role="page"], QScrollArea[role="page"] > QWidget > QWidget { background: transparent; }
 QWidget[role="subpanel"] { background: rgba(FGRGB,9); border: 1px solid rgba(FGRGB,16); border-radius: 16px; }
@@ -436,13 +437,18 @@ void InfoButton::paintEvent(QPaintEvent *)
 
 namespace {
 
-// What a NoteMark says, over the page beside it, until a click elsewhere or
+// Words over the page beside what they are about, until a click elsewhere or
 // Esc.
 class NoteBubble : public QFrame {
 public:
-	NoteBubble(NoteMark *of, const QString &html) : QFrame(of, Qt::Popup | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint)
+	NoteBubble(QWidget *of, const QString &html, const std::function<void(const QString &)> &followed) : QFrame(of, Qt::Popup | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint)
 	{
-		const Theme t = Theme::of(of);
+		// The page's colours: a frame with a see-through tint has that
+		// tint (white, on a dark page) for its own.
+		const QWidget *page = of;
+		while (page->parentWidget() && page->palette().window().color().alpha() < 255)
+			page = page->parentWidget();
+		const Theme t = Theme::of(page);
 		fill = QColor(t.popup);
 		const QStringList rgb = t.fgRgb.split(',');
 		edge = QColor(rgb.value(0).toInt(), rgb.value(1).toInt(), rgb.value(2).toInt(), 40);
@@ -456,9 +462,10 @@ public:
 		words->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
 		// No wider than the dock's own page would have it.
 		words->setFixedWidth(qBound(160, of->window()->width() - 60, 260));
-		connect(words, &QLabel::linkActivated, this, [this, of](const QString &link) {
+		connect(words, &QLabel::linkActivated, this, [this, followed](const QString &link) {
 			close();
-			emit of->linkActivated(link);
+			if (followed)
+				followed(link);
 		});
 		v->addWidget(words);
 		adjustSize();
@@ -479,6 +486,25 @@ private:
 };
 
 } // namespace
+
+QWidget *say_beside(QWidget *of, const QRect &beside, const QString &html, const std::function<void(const QString &)> &followed)
+{
+	auto *bubble = new NoteBubble(of, html, followed);
+	// Under it, its end at the thing's own, inside the screen.
+	const QSize size = bubble->size();
+	const QRect at(of->mapToGlobal(beside.topLeft()), beside.size());
+	int x = of->layoutDirection() == Qt::RightToLeft ? at.left() - 4 : at.right() + 5 - size.width();
+	int y = at.bottom() + 6;
+	if (const QScreen *on = of->screen()) {
+		const QRect room = on->availableGeometry();
+		x = qBound(room.left() + 4, x, qMax(room.left() + 4, room.right() - 4 - size.width()));
+		if (y + size.height() > room.bottom())
+			y = at.top() - 6 - size.height();
+	}
+	bubble->move(x, y);
+	bubble->show();
+	return bubble;
+}
 
 NoteMark::NoteMark(QWidget *parent) : QAbstractButton(parent)
 {
@@ -513,20 +539,7 @@ void NoteMark::say()
 {
 	if (note.isEmpty() || !isVisible() || (bubble && bubble->isVisible()))
 		return;
-	bubble = new NoteBubble(this, note);
-	// Under the mark, its end at the mark's, inside the screen.
-	const QSize size = bubble->size();
-	const QRect at(mapToGlobal(QPoint(0, 0)), this->size());
-	int x = layoutDirection() == Qt::RightToLeft ? at.left() - 4 : at.right() + 5 - size.width();
-	int y = at.bottom() + 6;
-	if (const QScreen *on = screen()) {
-		const QRect room = on->availableGeometry();
-		x = qBound(room.left() + 4, x, qMax(room.left() + 4, room.right() - 4 - size.width()));
-		if (y + size.height() > room.bottom())
-			y = at.top() - 6 - size.height();
-	}
-	bubble->move(x, y);
-	bubble->show();
+	bubble = say_beside(this, rect(), note, [this](const QString &link) { emit linkActivated(link); });
 }
 
 void NoteMark::hideEvent(QHideEvent *event)
@@ -841,6 +854,11 @@ void draw_line_icon(QPainter &p, const QString &kind)
 		const QPointF head[3] = {{14, 5}, {19, 5}, {19, 10}};
 		p.drawPolyline(head, 3);
 		p.drawLine(QPointF(19, 5), QPointF(11, 13));
+	} else if (kind == QLatin1String("retry")) {
+		// Once round, and an arrow where it comes back to the top.
+		p.drawArc(QRectF(5, 5, 14, 14), 35 * 16, 290 * 16);
+		const QPointF head[3] = {{18.6, 3.8}, {18.6, 8.2}, {14.2, 8.2}};
+		p.drawPolyline(head, 3);
 	} else if (kind == QLatin1String("signout")) {
 		// A door frame, an arrow going out of it.
 		const QPointF door[4] = {{10, 4}, {5, 4}, {5, 20}, {10, 20}};
@@ -1110,6 +1128,7 @@ void Segmented::addOption(const QString &label, const QVariant &value, const QSt
 	bold.setWeight(QFont::DemiBold);
 	const int around = property("dense").toBool() ? 2 * 6 + 6 : 2 * 12 + 8;
 	b->setMinimumWidth(QFontMetrics(bold).horizontalAdvance(label) + around);
+	b->installEventFilter(this);
 	group->addButton(b);
 	static_cast<QBoxLayout *>(layout())->addWidget(b, 1);
 	if (group->buttons().size() == 1)
@@ -1129,6 +1148,34 @@ void Segmented::setValue(const QVariant &value)
 			b->setChecked(true);
 			return;
 		}
+}
+
+// A greyed button takes its clicks and says nothing: answered here, before it
+// gets them.
+bool Segmented::eventFilter(QObject *watched, QEvent *event)
+{
+	auto *b = qobject_cast<QAbstractButton *>(watched);
+	if (b && !b->isEnabled() && !whyDisabled.isEmpty()) {
+		if (event->type() == QEvent::ToolTip) {
+			QToolTip::showText(static_cast<QHelpEvent *>(event)->globalPos(), whyDisabled, b);
+			return true;
+		}
+		if (event->type() == QEvent::MouseButtonRelease && static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton) {
+			if (bubble)
+				bubble->close();
+			bubble = say_beside(this, b->geometry(), whyDisabled.toHtmlEscaped());
+			return true;
+		}
+	}
+	return QFrame::eventFilter(watched, event);
+}
+
+QWidget *Segmented::option(const QVariant &value) const
+{
+	for (QAbstractButton *b : group->buttons())
+		if (b->property("value") == value)
+			return b;
+	return nullptr;
 }
 
 Callout::Callout(QWidget *parent) : QFrame(parent)

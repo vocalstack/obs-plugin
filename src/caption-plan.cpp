@@ -71,20 +71,6 @@ CcChoice cc_set(const CcChoice &c, const QString &code)
 	return out;
 }
 
-CcChoice link_set(const CcChoice &c, const QStringList &codes)
-{
-	CcChoice out = c;
-	out.extras.clear();
-	for (const QString &code : codes) {
-		if (code == QLatin1String(CC_OFF) || out.extras.contains(code))
-			continue;
-		if (code.isEmpty() && !c.extras.contains(code))
-			continue;
-		out.extras << code;
-	}
-	return out;
-}
-
 CaptionPlan plan_captions(const CcChoice &choice, const QString &spoken)
 {
 	CaptionPlan p;
@@ -173,41 +159,6 @@ CcNote cc_how(StreamService service)
 	return service == StreamService::YouTube  ? CcNote::HowYouTube
 	       : service == StreamService::Twitch ? CcNote::HowTwitch
 						  : CcNote::HowViewers;
-}
-
-LinkPick link_pick_from(const LinkSettings &s)
-{
-	LinkPick p;
-	if (!s.broadcastId.isEmpty()) {
-		p.kind = LinkPick::Broadcast;
-		p.broadcastId = s.broadcastId;
-	}
-	return p;
-}
-
-LinkSettings apply_link_pick(const LinkSettings &now, bool onLink, const LinkPick &pick)
-{
-	if (!onLink)
-		return now;
-	LinkSettings out;
-	if (pick.kind == LinkPick::Broadcast) {
-		// A broadcast with no id is no choice.
-		if (pick.broadcastId.isEmpty())
-			return now;
-		out.broadcastId = pick.broadcastId;
-		return out;
-	}
-	out.playerLink = true;
-	return out;
-}
-
-LinkState link_state(bool onLink, const LinkSettings &s)
-{
-	if (!onLink)
-		return LinkState::Nothing;
-	if (!s.broadcastId.isEmpty())
-		return LinkState::Broadcast;
-	return s.playerLink ? LinkState::StreamLink : LinkState::Unchosen;
 }
 
 QString share_link_url(const QJsonObject &link, bool video, const QString &videoBase)

@@ -153,7 +153,7 @@
 			"note": "Label written for the dashed arrow in the diagram of the 'How captions work' guide that carries the sound from OBS down to VocalStack. A noun, lower-case because it labels a line in a drawing. The diagram as it is now does not draw this label. Tight: one short word."
 		},
 		"Viewer link": {
-			"note": "Name of the output that is a web page viewers open (from a link or QR code) to read captions or listen in their own language. It is the name of that switch in the OUTPUT card (and the screen-reader description of the Translate chip under it), the name of its row in the table of the 'How captions work' guide, and the label on an arrow in that guide's diagram. Other strings refer to it by this name. Tight: about 12 characters fit on a line beside the switch in a 228 px dock; longer names wrap between words."
+			"note": "Name of the output that is a web page viewers open (from a link or QR code) to read captions or listen in their own language. It is the name of that switch in the OUTPUT card, the name of its row in the table of the 'How captions work' guide, and the label on an arrow in that guide's diagram. Other strings refer to it by this name. Tight: about 12 characters fit on a line beside the switch in a 228 px dock; longer names wrap between words."
 		},
 		"CC": {
 			"note": "The abbreviation for closed captions as it is written on the button of video players. Drawn on the little player button, and struck through beside the film strip (recordings carry none), in the diagram of the 'How captions work' guide. A literal: stays exactly as written.",
@@ -173,7 +173,7 @@
 			"note": "The negative answer, the opposite of 'Yes'. One of the two options of the two-way switch of a yes/no metadata field in the BROADCAST card, and that field's value in the one-line summary of the metadata. Also, for screen readers only, what an unticked cell (—) of the table in the 'How captions work' guide says after its column's name ('Recording: …'). Tight: one short word."
 		},
 		"On video": {
-			"note": "Name of the output that draws captions into the video picture itself, so everyone watching the stream or a recording sees them (open captions). It is the name of that switch in the OUTPUT card (and the screen-reader description of the Translate chip under it) and of its row in the table of the 'How captions work' guide. Other strings refer to it by this name. Tight: about 12 characters fit on a line beside the switch in a 228 px dock; longer names wrap between words."
+			"note": "Name of the output that draws captions into the video picture itself, so everyone watching the stream or a recording sees them (open captions). It is the name of that switch in the OUTPUT card and of its row in the table of the 'How captions work' guide. Other strings refer to it by this name. Tight: about 12 characters fit on a line beside the switch in a 228 px dock; longer names wrap between words."
 		},
 		"Captions drawn into your picture. Everyone sees them, recordings included.": {
 			"note": "Description of the On video output in the table of the 'How captions work' guide. 'your picture' is the video image OBS sends out; 'them' is the captions; the last two words mean the captions are in recordings as well, so whoever watches a recording sees them too. Wraps."
@@ -209,7 +209,7 @@
 			"note": "Title of the guide dialog (and of its window) that the round (i) button opens beside the BROADCAST heading and at the top of the Broadcast editor: it explains why a broadcast's link is the one to share. Also those buttons' screen-reader name. 'broadcasts' are VocalStack's permanent pages, not OBS streams. Wraps in the dialog."
 		},
 		"A broadcast gives your captions one link that never changes.": {
-			"note": "Line under the title of the 'How broadcasts work' guide. 'your' is the streamer; the link is the address of the web page where viewers read the captions, and it stays the same at every stream. 'broadcast' is VocalStack's permanent page, not an OBS stream. Wraps."
+			"note": "Line under the title of the 'How broadcasts work' guide. 'your' is the streamer; the link is the address of the web page where viewers read the captions, and it stays the same at every stream. 'broadcast' is VocalStack's permanent page, not an OBS stream. Also the tooltip of the Broadcast line under the Viewer link row, greyed while no broadcast is chosen. Wraps."
 		},
 		"Share once": {
 			"note": "Small heading drawn in capitals on the first card of the 'How broadcasts work' guide, over the headline 'A page of your own'. A command to the streamer: share the broadcast's link a single time, since it never changes. One line: keep it to two or three words.",
@@ -520,11 +520,11 @@
 		"Create one free": {
 			"note": "Words of the link put into 'No account? %1' at the bottom of the sign-in page (shown only when the dock's own sign-in form is off). 'One' is a VocalStack account; 'free' means at no cost. Clicking opens VocalStack's website. Translate it in the form that follows that question."
 		},
-		"Copy transcript link": {
-			"note": "Button in the Last transcript card (shown while a session runs and after it). 'Copy' is the verb: makes a link anyone can read the transcript with and puts it on the clipboard. Long form; the short form 'Copy link' takes its place in a narrow dock."
+		"Open ↗": {
+			"note": "'Open' is a verb; the ↗ arrow marks a link that opens in the web browser and stays. (1) Short form of 'Open transcript ↗', a button in the Last transcript card, shown when the long one does not fit: keep it clearly shorter. (2) Small link beside 'Copy', in the Viewer link row of the OUTPUT card, drawn as its arrow alone, with these words for a screen reader: opens the viewer link. Tight: one word."
 		},
-		"✓ Link copied": {
-			"note": "Shown on the 'Copy transcript link' button of the Last transcript card for a moment after the link went to the clipboard; then the button's own words come back. Keep the ✓. Tight: the button is sized to hold it, about as short as the English."
+		"For YouTube": {
+			"note": "Short form of 'Copy for YouTube', a button in the Last transcript card, shown when the long one does not fit: keep it clearly shorter. The button copies text prepared for a YouTube video's description. YouTube is a brand and stays."
 		},
 		"‹  Back": {
 			"note": "Link at the top left of the Settings page and of the Broadcast editor page: returns to the dock's main page. A command. Keep the ‹ mark and the two spaces after it. Tight: one short word."
@@ -585,13 +585,7 @@
 			"capitals": true
 		},
 		"Loading…": {
-			"note": "Stands in while something is fetched from VocalStack: the only item of the broadcast drop-down, and the line under it, in the BROADCAST card while the list of broadcasts loads; and in the Support panel in place of a request's subject while the request loads. Short: one line."
-		},
-		"Copy": {
-			"note": "Link button at the end of a link's line: beside the broadcast's link in the BROADCAST card, and beside the viewer link under the Viewer link row of the OUTPUT card. The verb: puts that link on the clipboard (the button then says '✓ Copied', or '✓' alone, for a moment). Tight: about as short as the English."
-		},
-		"Copy the broadcast's link, for viewers": {
-			"note": "Tooltip of the Copy link beside the broadcast's link in the BROADCAST card. 'Copy' is the verb; the link is the one the streamer hands to viewers so they can follow the captions. Broadcast is VocalStack's page for the stream, not OBS's stream."
+			"note": "Stands in while something is fetched from VocalStack: the only item of the broadcast drop-down in the BROADCAST card while the list of broadcasts loads; and in the Support panel in place of a request's subject while the request loads. Short: one line."
 		},
 		"Script": {
 			"note": "Heading over the list of scripts in the BROADCAST card, shown when the chosen broadcast has any. A noun: a prepared text (a sermon, a keynote) that the transcription follows; the streamer picks one, or 'No script'. Tight: one line, with a count ('%n scripts') at its right.",
@@ -608,13 +602,16 @@
 			"capitals": true
 		},
 		"Audio only": {
-			"note": "Option under SEND in the INPUT card (two choices: this, and Audio + video): only OBS's sound goes to VocalStack, no picture. Tight: one of two options on a line (one per line in a narrow dock), about as short as the English."
+			"note": "Option under SEND in the INPUT card (two choices: this, and Audio + video): only OBS's sound goes to VocalStack, no picture. Tight: one of two options on a line (one per line in a narrow dock), about as short as the English. Also the tooltip of the Video line in the Last transcript card, greyed when only the sound was sent."
 		},
 		"Audio + video": {
 			"note": "Option under SEND in the INPUT card (beside Audio only): OBS's sound and picture both go to VocalStack, which keeps the video with the transcript. Keep the + sign. Tight: one of two options on a line (one per line in a narrow dock), about as short as the English."
 		},
 		"Also keeps your video with the transcript in VocalStack": {
 			"note": "Tooltip of the Audio + video option under SEND in the INPUT card. Subject left out: this option. 'Also' means besides captioning; 'your video' is the streamer's picture from OBS, stored with the transcript in the VocalStack account. VocalStack is the brand and stays. Wraps."
+		},
+		"To change this, stop captions first, then start them again.": {
+			"note": "In a small bubble, and on hover, when the streamer clicks the greyed choice under SEND in the INPUT card (Audio only / Audio + video) while captions run. 'This' is that choice, which is fixed for as long as captions run. 'Stop captions' and 'start' are the button at the bottom of the dock: use its words. A command. Wraps."
 		},
 		"Send": {
 			"note": "Field heading in the INPUT card, over the two options Audio only and Audio + video: what is sent to VocalStack. A verb used as a label, not a button. Tight: one short word.",
@@ -639,9 +636,6 @@
 		"Sent in your stream as 608 closed captions. Viewers choose size and colours in their player.": {
 			"note": "Tooltip of the Translate chip under Closed captions in the OUTPUT card. Subject left out: the captions in the language chosen there. 608 is the closed-captions standard (CEA-608) and stays. 'Your stream' is OBS's stream; 'their player' is the viewers' video player (YouTube, Twitch). Wraps."
 		},
-		"A page viewers open from a link or QR code, on any phone or browser. No app.": {
-			"note": "Tooltip that explains what the viewer link is: on the name of the Viewer link row in the OUTPUT card and on the Translate chip under it. A web page where viewers read the captions in their own language. The last two words say viewers need not install an app. Wraps."
-		},
 		"Output": {
 			"note": "Title of the OUTPUT card on the dock's main page, which has one row with a switch for each place captions go (On video, Closed captions, Viewer link). A noun, the counterpart of the INPUT card's title. Tight: one line beside an (i) button.",
 			"capitals": true
@@ -661,8 +655,8 @@
 		"Closed captions": {
 			"note": "Name of a switch row in the OUTPUT card, and the screen-reader description of the Translate chip under it. Captions carried inside OBS's stream (CEA-608), which viewers turn on with the CC button of their player. Other strings mention this row by name: use the same words. Tight: beside its switch; it wraps between words in a 228 px dock."
 		},
-		"Open ↗": {
-			"note": "'Open' is a verb; the ↗ arrow marks a link that opens in the web browser and stays. (1) Short form of 'Open transcript ↗', a button in the Last transcript card, shown when the long one does not fit: keep it clearly shorter. (2) Small link beside 'Copy', in the Viewer link row of the OUTPUT card, drawn as its arrow alone, with these words for a screen reader: opens the viewer link. Tight: one word."
+		"A page viewers open from a link or QR code, on any phone or browser. No app.": {
+			"note": "Tooltip that explains what the viewer link is on the name of the Viewer link row in the OUTPUT card. A web page where viewers read the captions in their own language. The last two words say viewers need not install an app. Wraps."
 		},
 		"More options": {
 			"note": "Name of the fold at the bottom of the OUTPUT card; clicking its chevron opens the rarer choices (Detect speakers, Preview background). 'More' as in further. Tight: one line, shared with a short summary and the chevron; cut with … where it does not fit."
@@ -712,17 +706,8 @@
 		"Open transcript ↗": {
 			"note": "Button in the Last transcript card, also there while captions run. 'Open' is a verb: it opens the transcript's page in VocalStack's dashboard in the web browser; the ↗ arrow marks a link that leaves OBS and stays. Long form; the short form 'Open ↗' takes its place in a narrow dock."
 		},
-		"Copy link": {
-			"note": "Short form of 'Copy transcript link', a button in the Last transcript card, shown when the long one does not fit: keep it clearly shorter. A command: makes a link with which anyone can read the transcript and copies it to the clipboard."
-		},
-		"Copy a link anyone can read the transcript with": {
-			"note": "Tooltip of the 'Copy transcript link' button in the Last transcript card. The link is a web address: whoever has it can read the transcript. Wraps."
-		},
 		"Copy for YouTube": {
 			"note": "Button in the Last transcript card, shown after captions stop. A command: copies the transcript's title, summary and chapter list to the clipboard, laid out to paste into a YouTube video's description. YouTube is a brand and stays. Long form; the short form 'For YouTube' takes its place in a narrow dock."
-		},
-		"For YouTube": {
-			"note": "Short form of 'Copy for YouTube', a button in the Last transcript card, shown when the long one does not fit: keep it clearly shorter. The button copies text prepared for a YouTube video's description. YouTube is a brand and stays."
 		},
 		"Copy the title, summary and chapters, for a video's description. Chapter times count from the start of the session.": {
 			"note": "Tooltip of the 'Copy for YouTube' button in the Last transcript card. The title and summary are the ones VocalStack wrote for the transcript; the chapters are a list of times, each with a few words, of the kind a YouTube video's description holds. 'The session' is the run of captions: chapter times are counted from the moment captions started. Wraps."
@@ -888,10 +873,10 @@
 			"note": "Tooltip of the On video switch in the OUTPUT card while it is off and the current OBS scene holds no captions: says what turning it on does. VocalStack Captions is the plugin's captions source as OBS lists it: use that same name. 'They' are the captions. Wraps."
 		},
 		"Goes on air right away": {
-			"note": "Tooltip in OBS's Studio mode while OBS is streaming or recording, on two controls that add something to the Program scene: the On video switch in the OUTPUT card (adds the captions) and the 'Add QR code to Program' link in the Viewer link row (adds the QR code). It has no subject on purpose and must fit both: what is added is seen by viewers at once. Wraps."
+			"note": "Tooltip in OBS's Studio mode while OBS is streaming or recording, on two controls that add something to the Program scene: the On video switch in the OUTPUT card (adds the captions) and the QR code button in the Viewer link row (adds the QR code). It has no subject on purpose and must fit both: what is added is seen by viewers at once. Wraps."
 		},
 		"Adds to the Program scene": {
-			"note": "Tooltip in OBS's Studio mode while OBS is not streaming or recording, on two controls: the On video switch in the OUTPUT card (adds the captions) and the 'Add QR code to Program' link in the Viewer link row (adds the QR code). It names neither on purpose and must fit both. Program is OBS's name for the side of Studio mode that goes out: call it what OBS calls it. Wraps."
+			"note": "Tooltip in OBS's Studio mode while OBS is not streaming or recording, on two controls: the On video switch in the OUTPUT card (adds the captions) and the QR code button in the Viewer link row (adds the QR code). It names neither on purpose and must fit both. Program is OBS's name for the side of Studio mode that goes out: call it what OBS calls it. Wraps."
 		},
 		"Translate captions to": {
 			"note": "Title at the top of the language picker dialog opened from the Translate chip of the On video row; under it are 'As spoken' and every language. It reads on into the language that is picked. One line, beside the dialog's search box."
@@ -935,9 +920,6 @@
 		"Closed captions drop some of this language's letters. On video and the viewer link show them all.": {
 			"note": "Tooltip of a language in the 'Closed captions language' picker that can be chosen but loses some of its letters (accented ones, for example) in closed captions. 'Drop' = leave out; 'them all' is all the letters. On video is the name of a switch in the dock's OUTPUT card and 'the viewer link' is what its Viewer link switch turns on: use the same words as their own strings. Wraps."
 		},
-		"Languages on the viewer link": {
-			"note": "Title at the top of the language picker dialog opened from the Translate chip of the Viewer link row in the OUTPUT card, where several languages are ticked: the languages viewers can choose from on the viewer link's page. A count such as '2 chosen' stands after it. One line, beside the dialog's search box."
-		},
 		"Closed captions can't show %1. Use On video or the viewer link.": {
 			"note": "Line in the warning colour under the Closed captions row of the OUTPUT card: the language chosen for them (or heard, on Auto detect) is written in letters closed captions cannot carry, so nothing is sent. %1 is that language's name, e.g. Japanese. On video is the name of a switch in the same card and 'the viewer link' is what its Viewer link switch turns on: use the same words as their own strings. Wraps."
 		},
@@ -948,7 +930,7 @@
 			"note": "Line in the warning colour under the Closed captions row of the OUTPUT card: closed captions leave out some letters (accented ones, for example) of the language chosen for them. %1 is that language's name, describing the letters, e.g. Polish (several names would be separated by commas). The link 'Show them all with a viewer link' may follow it on the same line. Wraps."
 		},
 		"Show them all with a viewer link": {
-			"note": "Link at the end of the warning 'Closed captions drop some %1 letters.' under the Closed captions row of the OUTPUT card. A command; 'them all' is all the letters of that language. A click adds the language to the viewer link and turns the Viewer link row on: use the same words for viewer link as that switch's own string. Wraps."
+			"note": "Link at the end of the warning 'Closed captions drop some %1 letters.' under the Closed captions row of the OUTPUT card. A command; 'them all' is all the letters of that language. A click turns the Viewer link row on: use the same words for viewer link as that switch's own string. Wraps."
 		},
 		"On YouTube, set Closed captions to Embedded 608/708 in your stream settings.": {
 			"note": "Grey line under the Closed captions row of the OUTPUT card, shown while closed captions are on and OBS is set up to stream to YouTube. It says what to change on YouTube's side: 'Closed captions' and 'Embedded 608/708' are a setting and its option in YouTube's own live stream settings: call them what YouTube calls them. YouTube and 608/708 stay. Wraps."
@@ -962,11 +944,14 @@
 		"Sent only while OBS streams.": {
 			"note": "Sentence added at the end of the tooltip of the name 'Closed captions' in the OUTPUT card, after 'Viewers turn them on with the CC button…', while closed captions are on but OBS is not streaming. What is sent is the closed captions: they travel inside OBS's stream and nowhere else. OBS is a brand and stays. Wraps."
 		},
-		"Copy the viewer link": {
-			"note": "Tooltip of the Copy link beside the viewer link's address, under the Viewer link row of the OUTPUT card. 'Copy' is the verb. Viewer link is the name of that row: use the same words as its own string."
+		"Start captions, then press + here to make this link.": {
+			"note": "In a small bubble when the streamer clicks the Transcript or Video line under the Viewer link row (OUTPUT card) before captions run while a broadcast is chosen, and on hover. A command in two steps: press the Start captions button (use its words), then the + that is then at the end of this line. Keep the +. Wraps."
 		},
-		"Open the viewer link in your browser": {
-			"note": "Tooltip of the 'Open ↗' link beside the viewer link's address, under the Viewer link row of the OUTPUT card. 'Open' is the verb: shows the viewers' page in the streamer's web browser. Viewer link is the name of that row: use the same words as its own string."
+		"This link is made when you start captions.": {
+			"note": "In a small bubble when the streamer clicks the Transcript or Video line under the Viewer link row (OUTPUT card) before captions run, and on hover: there is no address yet; the plugin makes it by itself. 'Start captions' is the big button at the bottom of the dock: use its words. Wraps."
+		},
+		"To get a video link, choose Audio + video before you start captions.": {
+			"note": "On hover over the greyed Video line under the Viewer link row (OUTPUT card), and while captions run in a small bubble when it is clicked: only the sound is sent, so there is no video to link to. 'Audio + video' is the option under SEND in the INPUT card: use the same words as its own string. Wraps."
 		},
 		"Your broadcast's link. To turn it off, choose No broadcast.": {
 			"note": "Tooltip of the Viewer link switch in the OUTPUT card while a broadcast is chosen in the BROADCAST card: the switch is on and cannot be flicked, because the viewer link is then that broadcast's own. 'It' is the link. No broadcast is the start of the option 'No broadcast (save only)' in the BROADCAST card's list: use the same words. Wraps."
@@ -978,7 +963,7 @@
 			"note": "Line under 'Viewers see' in the live card (the card for while captions run, which the current dock keeps hidden): there is no viewer link for this session. The Viewer link switch in the OUTPUT card has the words for viewer link in its own string. The dash and the two spaces after it stay. Tight: one line."
 		},
 		"no link came back": {
-			"note": "Reason put in as %1 of 'Couldn't make a transcript link: %1' (red line under the Start button) and of 'Couldn't make the viewer link: %1' (Viewer link row of the OUTPUT card), when VocalStack's server answered without an error but also without a link. Lower-case, the end of that sentence after its colon: translate it to fit there."
+			"note": "Reason put in as %1 of 'Couldn't make the viewer link: %1' (Viewer link row of the OUTPUT card, and Last transcript card), when VocalStack's server answered without an error but also without a link. Lower-case, the end of that sentence after its colon: translate it to fit there."
 		},
 		"Done": {
 			"note": "Two buttons, both meaning 'I have finished choosing'. (1) In the AUDIO field of the INPUT card: what the 'Change' link says while the list of audio tracks is open; a click hides the list. (2) Main button at the foot of the Language picker dialog when several languages can be ticked: applies them and closes. Tight: about as short as the English."
@@ -1017,6 +1002,9 @@
 			"note": "Heading of the Last transcript card, shown in the dock after a captions session has ended. %1 is how long the session lasted, made from the strings '%1 s', '%1 min' or '%1 h %2 min', e.g. 42 s, 12 min, 1 h 05 min. Keep the ' · ' separator. May wrap onto two lines in a narrow dock.",
 			"capitals": true
 		},
+		"Retry": {
+			"note": "Tooltip of the round button beside the broadcast drop-down in the BROADCAST card while the drop-down says 'Couldn't load broadcasts': a command (verb), fetches the list of broadcasts again. Tight."
+		},
 		"Edit broadcast": {
 			"note": "Two uses. (1) Screen-reader name (not visible) of the round pencil button beside the broadcast list in the BROADCAST card: a command, opens the Broadcast editor for the chosen broadcast. (2) Title of the Broadcast editor page while an existing broadcast is being changed. 'Broadcast' is VocalStack's permanent page and link, not OBS's stream."
 		},
@@ -1029,16 +1017,6 @@
 		"Make a broadcast: a link viewers open": {
 			"note": "Tooltip of the round plus button beside the broadcast list in the BROADCAST card, while no broadcast is chosen. 'Make' is a command; the part after the colon says what a broadcast is: a permanent web link that viewers open to read the captions. No full stop. Wraps."
 		},
-		"✓ Copied": {
-			"note": "Shown for a moment in place of a button's own words, right after it copied something to the clipboard: on the 'Copy' links beside the broadcast's link (BROADCAST card) and beside the viewer link (Viewer link row of the OUTPUT card), and on 'Copy for YouTube' in the Last transcript card. Keep the ✓. Tight: it stands where 'Copy' was, so as short as possible."
-		},
-		"OBS": {
-			"note": "Not shown in the dock: the label saved in VocalStack for a share link made with 'Copy transcript link', which tells in the dashboard where that link was made. The program's name.",
-			"same": true
-		},
-		"Couldn't make a transcript link: %1": {
-			"note": "Red error line under the Start button at the bottom of the dock (under Stop while captions run), when 'Copy transcript link' in the Last transcript card could not get a share link for the transcript. %1 is the reason: the server's or network's error message, in English, or the string 'no link came back'. Wraps."
-		},
 		"Couldn't read the transcript: %1": {
 			"note": "Red error line under the Start button at the bottom of the dock, when 'Copy for YouTube' in the Last transcript card could not fetch the transcript's text from VocalStack. %1 is the server's or network's error message, in English. Wraps."
 		},
@@ -1047,6 +1025,9 @@
 		},
 		"✓ Copied · summary not ready yet": {
 			"note": "Shown for a couple of seconds on the 'Copy for YouTube' button in the Last transcript card, in place of its words: the chapters were copied, but VocalStack is still writing the transcript's title and summary, so those are missing from what was copied. Keep the ✓ and the ' · '. Tight: one line on a button, as short as possible."
+		},
+		"✓ Copied": {
+			"note": "Shown for a moment on 'Copy for YouTube' in the Last transcript card, right after it copied to the clipboard; and what the clipboard button beside an address under the Viewer link row says to a screen reader then. Keep the ✓. Tight: as short as possible."
 		},
 		"Not in closed captions": {
 			"note": "Small heading inside the list of languages behind the Translate choice of the Closed captions row (OUTPUT card), over the languages that closed captions cannot carry because they are not written in Latin letters. Means: the languages under this heading are not available in closed captions. Tight: one line in a list.",
@@ -1239,22 +1220,7 @@
 			"note": "Last entry of the broadcast drop-down in the BROADCAST card, under a separator line: opens the Broadcast editor to make a broadcast. Keep the + in front and the … at the end."
 		},
 		"Couldn't load broadcasts": {
-			"note": "Red line under the broadcast drop-down in the BROADCAST card, when the list of the workspace's broadcasts could not be fetched from VocalStack; the link 'Retry' follows it. No full stop. One line, cut with … when too long (its tooltip shows it whole): keep it short."
-		},
-		"Retry": {
-			"note": "Link beside the error 'Couldn't load broadcasts' under the broadcast drop-down in the BROADCAST card: a command (verb), fetches the list of broadcasts again. Tight."
-		},
-		"Viewers need a link to follow along.": {
-			"note": "Line under the broadcast drop-down in the BROADCAST card, when the workspace has no broadcast yet; the link 'Create one' follows it. Means: for viewers to read the captions as they come, there must be a link they can open. One line, cut with … when too long (its tooltip shows it whole): keep it short."
-		},
-		"Create one": {
-			"note": "Link after the line 'Viewers need a link to follow along.' under the broadcast drop-down in the BROADCAST card. A command; 'one' is the link viewers need, that is, a broadcast: it opens the Broadcast editor to make the first one. Tight."
-		},
-		"The transcript is saved; no one follows it live.": {
-			"note": "Line under the broadcast drop-down in the BROADCAST card while 'No broadcast (save only)' is chosen: the session's text is kept in VocalStack, but there is no page where viewers read it as it happens. 'It' is the transcript; 'live' means while it is happening. One line, cut with … when too long (its tooltip shows it whole): keep it short."
-		},
-		"Private · %1": {
-			"note": "Line under the broadcast drop-down in the BROADCAST card, when the chosen broadcast is private (viewers need a password). %1 is the broadcast's link without https://, e.g. live.vocalstack.com/sunday-stream. 'Private' describes the broadcast: the same word as the Visibility option 'Private' in the Broadcast editor. Keep the ' · '."
+			"note": "In red in the broadcast drop-down of the BROADCAST card, when the list of the workspace's broadcasts could not be fetched from VocalStack; the round button beside it fetches it again ('Retry'). No full stop. One line, cut with … when too long: keep it short."
 		},
 		"Each line in this transcript will be labelled with its speaker, even if only one person is talking.": {
 			"note": "Note in the Broadcast editor under 'Detect speakers by default', while 'Always' is chosen: every line of the transcript carries the name or number of the person speaking (e.g. Speaker 1), even with a single speaker. Wraps."
@@ -1607,7 +1573,10 @@
 			"note": "Small words at the end of a row of flags under 'Auto detect' in the spoken language field: that many more languages can be recognised besides those whose flags show. %1 is a number, 97 at present. Very tight: a sign and one short word."
 		},
 		"Needs a moment to start": {
-			"note": "Small amber words after three moving dots, under 'Auto detect' in the spoken language field: recognising the language takes a short while at the start of the captions. It is Auto detect that needs it, not the person. No number of seconds and no 'minute'. No full stop. Wraps: two lines side by side with the other half; keep it short all the same."
+			"note": "Small amber words after three small bars, under 'Auto detect' in the spoken language field: recognising the language takes a short while at the start of the captions. It is Auto detect that needs it, not the person. No number of seconds and no 'minute'. No full stop. Wraps: two lines side by side with the other half; keep it short all the same."
+		},
+		"Multiple Languages": {
+			"note": "Under the name of the choice 'Auto detect' (SPOKEN LANGUAGE in the INPUT card) while the other choice, One language, is on, and once captions run and the language is known: what Auto detect is for, people speaking several languages. Else 'Needs a moment to start' stands in its place. A noun phrase; capitals as this language writes a short label. Tight: at most two short lines."
 		},
 		"Start captions": {
 			"note": "The big button pinned at the bottom of the dock: starts live captioning (a session). 'Start' is the verb. Tooltips and OBS's hotkey names repeat these words: keep them alike. Tight: one line in a 228 px dock, about as short as the English."
@@ -1656,41 +1625,59 @@
 		"OBS is already streaming or recording: start here. Next time captions start by themselves.": {
 			"note": "Tooltip of the Start captions button when 'Start with stream or recording' is on but OBS was streaming or recording already, so nothing starts the captions by itself this time. 'Start here' means press this button; 'next time' is the next time OBS starts streaming or recording. OBS stays. Wraps."
 		},
+		"Copy": {
+			"note": "Link button at the end of a link's line: beside the broadcast's link in the BROADCAST card, and beside the viewer link under the Viewer link row of the OUTPUT card. The verb: puts that link on the clipboard (the button then says '✓ Copied', or '✓' alone, for a moment). Tight: about as short as the English."
+		},
+		"Copy the viewer link": {
+			"note": "Tooltip of the clipboard button at the end of an address's line under the Viewer link row of the OUTPUT card (and in the Last transcript card); the address stands under it. 'Copy' is the verb. Viewer link is the name of that row: use the same words as its own string."
+		},
+		"Open the viewer link in your browser": {
+			"note": "Tooltip of an address under the Viewer link row of the OUTPUT card (and in the Last transcript card), which a click opens; the whole address stands under it. 'Open' is the verb: shows the viewers' page in the streamer's web browser. Viewer link is the name of that row: use the same words as its own string."
+		},
 		"Couldn't make the viewer link: %1": {
-			"note": "Warning under the Viewer link row of the OUTPUT card while captions run, when the link for this stream could not be created; the link 'Try again' follows it on the same line. %1 is the error: the server's or the network's message, in English, or the interface string 'no link came back'. Viewer link is that row's name: same words. Wraps."
+			"note": "In the bubble of a warning mark on the Transcript line (Viewer link row of the OUTPUT card, and Last transcript card), when the links for this stream could not be created; beside the mark stands 'Try again'. %1 is the error: the server's or the network's message, in English, or the interface string 'no link came back'. Viewer link is that row's name: same words. Wraps."
+		},
+		"Broadcast|beside its address": {
+			"note": "Name at the start of a line under the Viewer link row of the OUTPUT card, followed by an address (live.vocalstack.com/sunday-stream): the page of the chosen broadcast. A noun: VocalStack's permanent page and link for a recurring stream; not OBS's stream, and not the verb. In ordinary letters: it is not drawn in capitals. Under it stand 'Transcript' and 'Video'. Tight: one word if the language allows."
+		},
+		"Transcript|beside its address": {
+			"note": "Name at the start of a line under the Viewer link row of the OUTPUT card and in the Last transcript card, followed by an address (share.vocalstack.com/…): the page where this stream's transcript is read. A noun: the saved text of a captions session. In ordinary letters: it is not drawn in capitals. Beside it stand 'Broadcast' and 'Video'. Tight: one word if the language allows."
+		},
+		"Video": {
+			"note": "Name at the start of a line under the Viewer link row of the OUTPUT card and in the Last transcript card, followed by an address (video.vocalstack.com/…): the page where this stream's video is watched with captions. A noun, one video. Beside it stand 'Broadcast' and 'Transcript'. Tight: one word."
+		},
+		"Copy link": {
+			"note": "What a clipboard button at the end of an address's line says to a screen reader, after the line's name ('Transcript: Copy link'), and on hover where the button first makes the link; under the Viewer link row of the OUTPUT card and in the Last transcript card. A command: puts the address on the clipboard."
+		},
+		"Private · %1": {
+			"note": "Tooltip of the padlock at the start of the Broadcast line under the Viewer link row of the OUTPUT card, when the chosen broadcast is private (viewers need a password). %1 is the broadcast's link without https://, e.g. live.vocalstack.com/sunday-stream. 'Private' describes the broadcast: the same word as the Visibility option 'Private' in the Broadcast editor. Keep the ' · '."
+		},
+		"Copy a link anyone can read the transcript with": {
+			"note": "Tooltip of the plus at the end of the Transcript line (Viewer link row of the OUTPUT card, and Last transcript card), which makes the link and copies it. The link is a web address: whoever has it can read the transcript. Wraps."
 		},
 		"Try again": {
-			"note": "A link that repeats what has just failed: at the end of the warning 'Couldn't make the viewer link: %1' under the Viewer link row of the OUTPUT card, and beside the error when the list of requests in the Support panel could not be loaded. A command, pressed by the streamer. Tight: about as short as the English."
+			"note": "A link that repeats what has just failed: beside the warning mark in place of an address (Viewer link row of the OUTPUT card, and Last transcript card), and beside the error when the list of requests in the Support panel could not be loaded. A command, pressed by the streamer. Tight: about as short as the English."
 		},
-		"Add QR code to scene": {
-			"note": "Link under the viewer link's address in the Viewer link row of the OUTPUT card, offered for a broadcast's link. 'Add' is the verb: puts the VocalStack Broadcast Link source, a card with the link's QR code, into the current OBS scene. Scene is OBS's word. Long form; the short form 'Add QR code' takes its place in a narrow dock."
+		"%1 on the link now": {
+			"note": "What the count on the Broadcast line under the Viewer link row (a small person and a number, OUTPUT card) says to a screen reader while captions run: how many people have the broadcast's link open at this moment. %1 is that number (0, 1, 12…); the one wording serves every number and the English names no noun for the people."
 		},
-		"✓ QR in scene": {
-			"note": "Shown in place of the 'Add QR code to scene' link (Viewer link row, OUTPUT card) once the QR code source is in the scene: a state, not a button. Keep the ✓ and QR. Scene is OBS's word. Tight: one line beside the count of people on the link."
-		},
-		"No scene to add it to": {
-			"note": "Shown for a moment in place of the 'Add QR code to scene' link (Viewer link row, OUTPUT card) when it was clicked and OBS has no scene at all. 'It' is the QR code. Scene is OBS's word. Tight: one line, about as short as the English."
+		"How many people have the viewer link open now": {
+			"note": "Tooltip of the count ('%1 on the link now') under the Viewer link row of the OUTPUT card. A description of that number, not a question. Viewer link is that row's name: use the same words as its own string."
 		},
 		"Add QR code to Program": {
-			"note": "The 'Add QR code to scene' link (Viewer link row, OUTPUT card) as worded in OBS's Studio mode, where the QR code source goes on the Program scene, the one viewers see. Program is OBS's own name for it: use what OBS calls it in this language. Long form; the short form 'QR to Program' takes its place in a narrow dock."
+			"note": "The QR code button on the Broadcast line under the Viewer link row (OUTPUT card), on hover and to a screen reader, in OBS's Studio mode, where the QR code source goes on the Program scene, the one viewers see. Program is OBS's own name for it: use what OBS calls it in this language."
 		},
-		"QR to Program": {
-			"note": "Short form of 'Add QR code to Program' (link in the Viewer link row in OBS's Studio mode: puts the QR code source on the Program scene), shown when the long one does not fit: keep it clearly shorter. Program is OBS's own name for the scene viewers see: use OBS's word."
+		"Add QR code to scene": {
+			"note": "What the QR code button on the Broadcast line under the Viewer link row (OUTPUT card) is called to a screen reader; it is there for a broadcast's link. 'Add' is the verb: puts the VocalStack Broadcast Link source, a card with the link's QR code, into the current OBS scene. Scene is OBS's word."
 		},
-		"Add QR code": {
-			"note": "Short form of 'Add QR code to scene' (the link in the Viewer link row of the OUTPUT card that puts the link's QR code source into the OBS scene), shown when the long one does not fit: keep it clearly shorter. 'Add' is the verb."
-		},
-		"The VocalStack Broadcast Link source is in this scene: viewers scan its QR code to open the viewer link": {
-			"note": "Tooltip of the words '✓ QR in scene' in the Viewer link row of the OUTPUT card. VocalStack Broadcast Link is the name of the source the plugin adds to OBS: use the name it has in OBS in this language. 'This scene' is the OBS scene viewers see; they scan the code on the video with a phone. Viewer link is that row's name: same words as its own string. Wraps."
+		"Remove QR code from scene": {
+			"note": "The QR code button on the Broadcast line under the Viewer link row (OUTPUT card) while the QR code is in the OBS scene, on hover and to a screen reader. 'Remove' is the verb, the opposite of 'Add QR code to scene': use the same words for QR code and scene. Scene is OBS's word."
 		},
 		"Add the VocalStack Broadcast Link source to this scene: a QR code viewers scan to open the viewer link": {
 			"note": "Tooltip of the 'Add QR code to scene' link in the Viewer link row of the OUTPUT card. 'Add' is the verb, a command. VocalStack Broadcast Link is the name of the source the plugin adds to OBS: use the name it has in OBS in this language. Viewer link is that row's name: same words as its own string. Wraps."
 		},
-		"%1 on the link now": {
-			"note": "Line under the viewer link's address in the Viewer link row of the OUTPUT card, while captions run: how many people have the link open at this moment. %1 is that number (0, 1, 12…); the one wording serves every number and the English names no noun for the people. Tight: one line beside the Add QR code link, cut with … where it does not fit."
-		},
-		"How many people have the viewer link open now": {
-			"note": "Tooltip of the count ('%1 on the link now') under the Viewer link row of the OUTPUT card. A description of that number, not a question. Viewer link is that row's name: use the same words as its own string."
+		"No scene to add it to": {
+			"note": "Shown for a moment under the QR code button on the Broadcast line under the Viewer link row (OUTPUT card) when it was clicked and OBS has no scene at all. 'It' is the QR code. Scene is OBS's word. Short: one line."
 		},
 		"Chapters": {
 			"note": "Heading line inside the text that the \"Copy for YouTube\" button of the Last transcript card copies to the clipboard, for pasting into a YouTube video's description: under it comes a list of time stamps, each with the first words said there (like: 0:00 Welcome everyone…). It names YouTube's video chapters; the people who read it are the video's viewers, not the streamer."

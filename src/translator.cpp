@@ -29,9 +29,9 @@ const char *const OURS[] = {
 	"MetadataPanel", "NativeAuth", "Net", "Painter", "RecordingSubtitles", "SceneHub", "Session", "SettingGuide", "Silence",
 	"SocialButtons", "StartPanel", "StreamCaptions", "SupportPanel", "TrackMeterBar", "TrackReader", "TranscriptPanel", "Updater",
 	"VocalStackOutput", "WarmPing", "WebSocket", "ui::Callout", "ui::Card", "ui::Disclosure", "ui::ElidedLabel",
-	"ui::FitButton", "ui::FoldingRow", "ui::IconButton", "ui::InfoButton", "ui::LanguageChip", "ui::LinkLine",
-	"ui::NameLine", "ui::NoteMark", "ui::OptionsLine", "ui::ReloadingCombo", "ui::ScriptRow", "ui::Segmented", "ui::SpokenChoice",
-	"ui::StreamLinkOffer", "ui::Switch", "ui::WorkspaceButton", "ui::WorkspaceMark", "ui::WorkspaceRow",
+	"ui::FitButton", "ui::FoldingRow", "ui::GlyphButton", "ui::IconButton", "ui::InfoButton", "ui::LanguageChip",
+	"ui::LinkAudience", "ui::LinkLine", "ui::LinkLines", "ui::LinkWords", "ui::NameLine", "ui::NoteMark", "ui::OptionsLine",
+	"ui::ReloadingCombo", "ui::ScriptRow", "ui::Segmented", "ui::SpokenChoice", "ui::Switch", "ui::WorkspaceButton", "ui::WorkspaceMark", "ui::WorkspaceRow",
 };
 
 // One language's file, answering the plugin's tr() by the English text: the

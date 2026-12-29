@@ -27,6 +27,31 @@ int main()
 							  h.all()[0].second == 3 && h.all()[1].second == 1);
 	h.clear();
 	check("cleared: none shown", h.shown().isEmpty() && h.all().isEmpty());
+
+	// Whether it is still being detected: what Auto detect's wait goes by.
+	check("nothing heard: being detected", h.detecting());
+	h.add("ru");
+	check("the first line has a language: detected", !h.detecting());
+	h.add("ru");
+	check("more of the same: detected", !h.detecting());
+	h.add("es");
+	check("a line in another language: being detected", h.detecting() && h.shown() == "es");
+	h.add("es");
+	check("a second one agrees: detected", !h.detecting());
+	h.add("ru");
+	h.add("es");
+	check("one line of another, then back: detected", !h.detecting() && h.shown() == "es");
+	h.add("de");
+	h.add("fr");
+	check("a third language after it: being detected", h.detecting());
+	h.settle();
+	check("nothing went back on it: detected", !h.detecting() && h.shown() == "fr");
+	h.add("");
+	check("a line with no language changes nothing", !h.detecting() && h.shown() == "fr");
+	h.clear();
+	check("cleared: being detected again", h.detecting());
+	h.settle();
+	check("nothing heard settles nothing", h.detecting());
 	std::printf("%d failure(s)\n", failures);
 	return failures ? 1 : 0;
 }

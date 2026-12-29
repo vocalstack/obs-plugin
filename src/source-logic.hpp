@@ -46,6 +46,9 @@ obs_source_t *captions_source_in_scene(obs_source_t *scene);
 // shows one, and a hidden one shown where it is.
 bool scene_shows_link(obs_source_t *scene);
 bool show_link_in_scene(obs_source_t *scene);
+// Every link card the scene shows, hidden where it is: its place, its size and
+// the source stay. False when it showed none.
+bool hide_link_in_scene(obs_source_t *scene);
 
 // A VocalStack Captions source's settings from before 1.2.5, when the labels
 // were a checkbox ("speakers", default on): one the user set keeps its

@@ -1335,3 +1335,14 @@ bool add_link_to_scene()
 		put_in_scene(copyScene, source, link_position);
 	return true;
 }
+
+bool hide_link_in_program_scene()
+{
+	OBSSourceAutoRelease scene = obs_frontend_get_current_scene();
+	if (!scene)
+		return false;
+	// The copy on the program output first: found by the scene's name.
+	OBSSourceAutoRelease copy = program_output_copy(scene);
+	const bool onAir = copy && hide_link_in_scene(copy);
+	return hide_link_in_scene(scene) || onAir;
+}

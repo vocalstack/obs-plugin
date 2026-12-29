@@ -20,6 +20,7 @@
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDialog>
 #include <QPointer>
@@ -34,6 +35,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QMouseEvent>
 #include <QLabel>
 #include <QLocale>
 #include <QMap>
@@ -57,9 +59,11 @@
 #include <cstdlib>
 
 #include "dock.hpp"
+#include "session.hpp"
 #include "spoken-choice.hpp"
 #include "spoken-language.hpp"
 #include "start-panel.hpp"
+#include "stream-link.hpp"
 #include "translator.hpp"
 #include "ui.hpp"
 
@@ -478,6 +482,360 @@ static ui::SpokenChoice *spokenField()
 	return nullptr;
 }
 
+// The addresses under the Viewer link row, in every state they can be in: each
+// is whole or shortened to its own code, in its line and beside its button, and
+// going from one state to another moves nothing.
+static void addresses(const QList<int> &widths, int tall)
+{
+	using Lines = ui::LinkLines;
+	using Line = Lines::Line;
+	using State = Lines::State;
+	Lines *lines = nullptr;
+	for (Lines *l : dock->findChildren<Lines *>())
+		if (l->isVisible())
+			lines = l;
+	auto *audience = dock->findChild<ui::LinkAudience *>();
+	check(lines && audience, "the viewer link's addresses are there");
+	if (!lines || !audience)
+		return;
+	const State was[3] = {lines->state(Line::Broadcast), lines->state(Line::Transcript), lines->state(Line::Video)};
+	auto of = [](State::Is is, const QString &url = QString(), bool canMake = false) {
+		State s;
+		s.is = is;
+		s.url = url;
+		s.canMake = canMake;
+		return s;
+	};
+	const State live = of(State::There, "https://live.vocalstack.com/sunday-stream"), read = of(State::There, "https://share.vocalstack.com/makpd4kvjje4"),
+		    watch = of(State::There, "https://video.vocalstack.com/makpd4kvjje4"), none = of(State::None), notYet = of(State::NotYet);
+	State hidden = live, failed = of(State::Failed);
+	hidden.locked = true;
+	failed.why = "Couldn't make the viewer link: no link came back";
+	const struct {
+		const char *name;
+		State broadcast, transcript, video;
+		int viewers;
+		ui::LinkAudience::Qr qr;
+	} STATES[] = {
+		{"off", none, none, none, -1, ui::LinkAudience::Qr::None},
+		{"before", none, notYet, notYet, -1, ui::LinkAudience::Qr::None},
+		{"making", none, of(State::Making), of(State::Making), -1, ui::LinkAudience::Qr::None},
+		{"made", none, read, watch, -1, ui::LinkAudience::Qr::None},
+		{"failed", none, failed, notYet, -1, ui::LinkAudience::Qr::None},
+		{"broadcast", live, of(State::NotYet, QString(), true), of(State::NotYet, QString(), true), 1, ui::LinkAudience::Qr::Add},
+		{"broadcast and links", hidden, read, watch, 250, ui::LinkAudience::Qr::InScene},
+	};
+	// The row as with its switch on, whichever way that is here.
+	QWidget *off = nullptr;
+	for (QWidget *w = lines; w && !w->isEnabled(); w = w->parentWidget())
+		off = w;
+	if (off)
+		off->setEnabled(true);
+	ui::setStill(true);
+	for (int w : widths) {
+		resizeTo(w, tall);
+		QHash<QWidget *, QRect> before;
+		for (const auto &s : STATES) {
+			lines->setState(Line::Broadcast, s.broadcast);
+			lines->setState(Line::Transcript, s.transcript);
+			lines->setState(Line::Video, s.video);
+			audience->setViewers(s.viewers);
+			audience->setQr(s.qr);
+			settle();
+			// Within a line its address is as wide as it is, and its
+			// button there or not; nothing else changes its place.
+			QHash<QWidget *, QRect> now = places();
+			for (auto *part : lines->findChildren<QAbstractButton *>())
+				now.remove(part);
+			now.remove(audience);
+			if (!before.isEmpty())
+				check(moved(before, now).isEmpty(), QStringLiteral("at %1 px: the viewer link's addresses, %2: nothing moves").arg(w).arg(s.name),
+				      moved(before, now).mid(0, 4).join("; "));
+			before = now;
+			QStringList wrong;
+			for (auto *words : lines->findChildren<ui::LinkWords *>()) {
+				if (!words->isVisible())
+					continue;
+				const QString said = words->accessibleName();
+				const char *code = said.contains("sunday-stream") ? "sunday-stream" : said.contains("vocalstack.com") ? "makpd4kvjje4" : "";
+				// In the narrowest dock the broadcast's address, beside its QR
+				// code, may be cut to its end: whole on hover and when copied.
+				const QString tail = QString(words->text()).remove(QStringLiteral("…"));
+				if (w < 240 && said.contains("sunday-stream") && tail.size() >= 6 && QString(code).endsWith(tail))
+					; // its end is there
+				else if (!words->text().endsWith(code) || (!*code && words->text().contains(QStringLiteral("…"))))
+					wrong << "cut: " + words->text();
+				for (auto *button : lines->findChildren<ui::GlyphButton *>(QString(), Qt::FindDirectChildrenOnly))
+					if (button->isVisible() && button->geometry().intersects(words->geometry().adjusted(3, 0, -3, 0)))
+						wrong << "over a button: " + words->text();
+				if (audience->geometry().intersects(words->geometry().adjusted(3, 0, -3, 0)))
+					wrong << "over the QR code: " + words->text();
+				if (!lines->rect().adjusted(-1, 0, 1, 0).contains(words->geometry().adjusted(3, 0, -3, 0)))
+					wrong << "past the edge: " + words->text();
+			}
+			if (!lines->rect().contains(audience->geometry()))
+				wrong << "the QR code past the edge";
+			const int end = lines->layoutDirection() == Qt::RightToLeft ? 0 : lines->width() - 28;
+			for (auto *button : lines->findChildren<ui::GlyphButton *>(QString(), Qt::FindDirectChildrenOnly))
+				if (button->isVisible() && button->x() != end)
+					wrong << "a button out of its column";
+			check(wrong.isEmpty(), QStringLiteral("at %1 px: the viewer link's addresses, %2: whole in their lines").arg(w).arg(s.name), wrong.join("; "));
+			picture(QStringLiteral("%1-links-%2").arg(w).arg(QString(s.name).replace(' ', '-')));
+		}
+	}
+	ui::setStill(false);
+	// The clipboard copies the whole address and says so with a tick; the plus
+	// asks for the link.
+	lines->copy(Line::Video);
+	check(QGuiApplication::clipboard()->text() == watch.url, "a clipboard copies the line's whole address", QGuiApplication::clipboard()->text());
+	int ticks = 0;
+	for (auto *button : lines->findChildren<ui::GlyphButton *>(QString(), Qt::FindDirectChildrenOnly))
+		ticks += button->glyph() == ui::GlyphButton::Glyph::Tick;
+	check(ticks == 1, "and ticks, on its line alone", QString::number(ticks));
+	// (Not the dock's own answer to it: there is no stream to make one for.)
+	lines->setState(Line::Transcript, of(State::NotYet, QString(), true));
+	int asked = 0;
+	const auto counts = QObject::connect(lines, &Lines::make, lines, [&asked](Line line) { asked += line == Line::Transcript; });
+	for (auto *button : lines->findChildren<ui::GlyphButton *>(QString(), Qt::FindDirectChildrenOnly))
+		if (button->glyph() == ui::GlyphButton::Glyph::Plus)
+			button->click();
+	QObject::disconnect(counts);
+	check(asked == 1, "a plus asks for the link");
+	// With no address to be had yet, a click on the line or its button says why.
+	// (The dock answered the plus by setting the row as its switch is.)
+	if (off)
+		off->setEnabled(true);
+	State waits = of(State::NotYet);
+	waits.why = "This link is made when you start captions.";
+	auto bubble = [lines]() -> QWidget * {
+		for (QWidget *w : lines->findChildren<QWidget *>())
+			if (w->windowType() == Qt::Popup && w->isVisible())
+				return w;
+		return nullptr;
+	};
+	lines->setState(Line::Transcript, waits);
+	settle();
+	for (const bool onButton : {true, false}) {
+		if (onButton) {
+			for (auto *button : lines->findChildren<ui::GlyphButton *>(QString(), Qt::FindDirectChildrenOnly))
+				if (button->accessibleDescription() == waits.why)
+					button->click();
+		} else {
+			const QPointF at(40, 28 + 14);
+			QMouseEvent down(QEvent::MouseButtonPress, at, lines->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+			QMouseEvent up(QEvent::MouseButtonRelease, at, lines->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(lines, &down);
+			QCoreApplication::sendEvent(lines, &up);
+		}
+		settle();
+		QWidget *says = bubble();
+		auto *words = says ? says->findChild<QLabel *>() : nullptr;
+		check(words && words->text() == waits.why, onButton ? "an empty line's button says when there is a link" : "and so does the line");
+		if (says && onButton)
+			says->grab().save(outDir + "/" + scenarioName + "-link-why.png");
+		lines->setState(Line::Transcript, read);
+		settle();
+		check(!bubble(), "and is gone once there is one");
+		lines->setState(Line::Transcript, waits);
+	}
+	// The QR code's button puts it in the scene, and takes it out again.
+	int added = 0, removed = 0;
+	const auto adds = QObject::connect(audience, &ui::LinkAudience::addQr, audience, [&added]() { added++; });
+	const auto removes = QObject::connect(audience, &ui::LinkAudience::removeQr, audience, [&removed]() { removed++; });
+	auto *qrButton = audience->findChild<ui::GlyphButton *>();
+	audience->setQr(ui::LinkAudience::Qr::InScene);
+	qrButton->click();
+	check(added == 0 && removed == 1, "the QR code in the scene is taken out by its button");
+	audience->setQr(ui::LinkAudience::Qr::Add);
+	qrButton->click();
+	check(added == 1 && removed == 1, "and put there by it");
+	QObject::disconnect(adds);
+	QObject::disconnect(removes);
+	lines->setState(Line::Broadcast, was[0]);
+	lines->setState(Line::Transcript, was[1]);
+	lines->setState(Line::Video, was[2]);
+	audience->setViewers(-1);
+	audience->setQr(ui::LinkAudience::Qr::None);
+	if (off)
+		off->setEnabled(false);
+	settle();
+	// What is sent, greyed as while captions run: a click says why, and
+	// changes nothing.
+	ui::Segmented *send = nullptr;
+	for (auto *s : dock->findChildren<ui::Segmented *>())
+		if (auto *b = qobject_cast<QPushButton *>(s->option(true)); b && b->isVisible() && plain(b->text()) == plain(inLanguage("Audio + video")))
+			send = s;
+	check(send, "what is sent can be chosen");
+	if (send && send->isEnabled()) {
+		const QVariant sends = send->value();
+		send->setEnabled(false);
+		settle();
+		QWidget *both = send->option(true);
+		const QPointF at = QRectF(both->rect()).center();
+		QMouseEvent down(QEvent::MouseButtonPress, at, both->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+		QMouseEvent up(QEvent::MouseButtonRelease, at, both->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+		QCoreApplication::sendEvent(both, &down);
+		QCoreApplication::sendEvent(both, &up);
+		settle();
+		QWidget *says = QApplication::activePopupWidget();
+		auto *words = says ? says->findChild<QLabel *>() : nullptr;
+		check(words && plain(words->text()) == plain(inLanguage("To change this, stop captions first, then start them again.")) && words->isEnabled(),
+		      "while captions run, a click on what is sent says how to change it");
+		check(send->value() == sends, "and changes nothing");
+		if (says) {
+			const QImage seen = says->grab().toImage();
+			const bool darkPage = dock->palette().color(QPalette::Active, QPalette::Window).lightness() < 128;
+			check((seen.pixelColor(seen.width() / 2, 5).lightness() < 128) == darkPage, "in the page's own colours");
+			seen.save(outDir + "/" + scenarioName + "-send-why.png");
+			says->close();
+		}
+		send->setEnabled(true);
+		settle();
+	}
+	// The row off: a click on a line, or its button, turns it on.
+	ui::Switch *onOff = nullptr;
+	for (ui::Switch *s : dock->findChildren<ui::Switch *>())
+		if (plain(s->accessibleName()) == plain(inLanguage("Viewer link")))
+			onOff = s;
+	check(onOff, "the viewer link has its switch");
+	// The broadcast's line with none chosen, its button and its QR code: the
+	// keys go to the list to choose one from, in view.
+	if (lines->state(Line::Broadcast).is == State::Off) {
+		QComboBox *list = nullptr;
+		for (auto *box : dock->findChildren<QComboBox *>())
+			if (box->isVisible() && plain(box->currentText()) == plain(inLanguage("No broadcast (save only)")))
+				list = box;
+		check(list, "the broadcasts' list is there");
+		QScrollArea *page = nullptr;
+		for (QWidget *w = lines; w && !page; w = w->parentWidget())
+			page = qobject_cast<QScrollArea *>(w);
+		resizeTo(widths.first(), 500); // too low for both at once
+		for (int i = 0; list && page && i < 3; i++) {
+			page->verticalScrollBar()->setValue(page->verticalScrollBar()->maximum());
+			lines->setFocus();
+			settle();
+			if (i == 0) {
+				const QPointF at(40, 14);
+				QMouseEvent down(QEvent::MouseButtonPress, at, lines->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+				QMouseEvent up(QEvent::MouseButtonRelease, at, lines->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+				QCoreApplication::sendEvent(lines, &down);
+				QCoreApplication::sendEvent(lines, &up);
+			} else if (i == 1) {
+				for (auto *button : lines->findChildren<ui::GlyphButton *>(QString(), Qt::FindDirectChildrenOnly))
+					if (button->y() == 0)
+						button->click();
+			} else {
+				qrButton->click();
+			}
+			settle();
+			const QRect box(list->mapTo(page->viewport(), QPoint(0, 0)), list->size());
+			check(dock->window()->focusWidget() == list && page->viewport()->rect().contains(box),
+			      QStringLiteral("no broadcast: %1 leads to the list of them").arg(i == 0 ? "its line" : i == 1 ? "its button" : "its QR code"));
+			if (i == 0)
+				picture("to-broadcasts");
+		}
+		resizeTo(widths.last(), tall);
+	}
+	if (!onOff || onOff->isChecked())
+		return;
+	for (const int i : {1, 2}) {
+		const auto still = places();
+		if (i == 1) {
+			const QPointF at(40, 28 * i + 14);
+			QMouseEvent down(QEvent::MouseButtonPress, at, lines->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+			QMouseEvent up(QEvent::MouseButtonRelease, at, lines->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+			QCoreApplication::sendEvent(lines, &down);
+			QCoreApplication::sendEvent(lines, &up);
+		} else {
+			for (auto *button : lines->findChildren<ui::GlyphButton *>(QString(), Qt::FindDirectChildrenOnly))
+				if (button->y() == 28 * i)
+					button->click();
+		}
+		settle();
+		check(onOff->isChecked(), i == 1 ? "a click on the transcript's line turns the viewer link on" : "and one on the video's button");
+		check(moved(still, places()).isEmpty(), "and moves nothing", moved(still, places()).mid(0, 4).join("; "));
+		if (i == 1) {
+			check(bubble(), "and says when the address comes");
+		} else {
+			// Only the sound is sent here: to the choice that sends both.
+			auto *lead = qobject_cast<QPushButton *>(dock->window()->focusWidget());
+			check(lead && plain(lead->text()) == plain(inLanguage("Audio + video")) && !lead->isChecked(),
+			      "and with audio only leads to Audio + video, which stays to be chosen");
+			for (auto *button : lines->findChildren<ui::GlyphButton *>(QString(), Qt::FindDirectChildrenOnly))
+				if (button->y() == 28 * i) {
+					lines->setFocus();
+					button->click();
+				}
+			check(lead && dock->window()->focusWidget() == lead, "with the row on already too");
+		}
+		if (QWidget *says = bubble())
+			says->close();
+		onOff->click();
+		settle();
+	}
+}
+
+// Captions have stopped: Last transcript is there with the finished stream's
+// two addresses to be made, and a plus makes both and copies the one pressed.
+static void lastTranscript(const QString &id, const QList<int> &widths, int tall)
+{
+	using Lines = ui::LinkLines;
+	using Line = Lines::Line;
+	auto *session = dock->findChild<Session *>();
+	check(session, "the dock has its session");
+	if (!session)
+		return;
+	emit session->ended(id);
+	settle();
+	Lines *lines = nullptr;
+	for (Lines *l : dock->findChildren<Lines *>())
+		if (l->isVisible() && l->state(Line::Transcript).canMake)
+			lines = l;
+	check(lines, "Last transcript has its addresses, to be made");
+	if (!lines)
+		return;
+	for (int w : widths) {
+		resizeTo(w, tall);
+		QStringList wide;
+		cutInCards(dock, &wide);
+		const QStringList cut = cutInCards(lines->parentWidget()->parentWidget()); // this card's own
+		check(wide.isEmpty(), QStringLiteral("at %1 px: Last transcript is no wider than the dock").arg(w), wide.join("; "));
+		check(cut.isEmpty(), QStringLiteral("at %1 px: Last transcript's words are whole").arg(w), cut.join("; "));
+		lines->parentWidget()->parentWidget()->grab().save(outDir + "/" + scenarioName + QStringLiteral("-%1-last.png").arg(w));
+	}
+	const auto before = places();
+	QGuiApplication::clipboard()->clear();
+	// The second of the two: the video's.
+	QList<ui::GlyphButton *> plus;
+	for (auto *button : lines->findChildren<ui::GlyphButton *>())
+		if (button->glyph() == ui::GlyphButton::Glyph::Plus)
+			plus << button;
+	check(plus.size() == 2, "each of its lines has a plus", QString::number(plus.size()));
+	if (plus.size() != 2)
+		return;
+	plus.at(1)->click();
+	check(lines->state(Line::Video).is == Lines::State::Making && lines->state(Line::Transcript).is == Lines::State::Making, "a plus makes both");
+	QElapsedTimer t;
+	t.start();
+	while (lines->state(Line::Video).is == Lines::State::Making && t.elapsed() < 10000)
+		QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+	check(lines->state(Line::Transcript).url == "https://share.vocalstack.com/makpd4kvjje4", "the transcript's address is there", lines->state(Line::Transcript).url);
+	check(lines->state(Line::Video).url == "https://video.vocalstack.com/makpd4kvjje4", "and the video's", lines->state(Line::Video).url);
+	check(QGuiApplication::clipboard()->text() == "https://video.vocalstack.com/makpd4kvjje4", "the one pressed is copied", QGuiApplication::clipboard()->text());
+	settle();
+	auto after = places(), was = before;
+	for (auto *part : lines->findChildren<QAbstractButton *>()) {
+		after.remove(part);
+		was.remove(part);
+	}
+	check(moved(was, after).isEmpty(), "and nothing moves", moved(was, after).mid(0, 4).join("; "));
+	for (int w : widths) {
+		resizeTo(w, tall);
+		// Its card: it stands at the page's end, out of the dock's own picture.
+		lines->parentWidget()->parentWidget()->grab().save(outDir + "/" + scenarioName + QStringLiteral("-%1-last-made.png").arg(w));
+	}
+}
+
 static void press(QWidget *w, int key)
 {
 	QKeyEvent down(QEvent::KeyPress, key, Qt::NoModifier), up(QEvent::KeyRelease, key, Qt::NoModifier);
@@ -585,20 +943,47 @@ static void spoken(const QString &starts, const QList<int> &widths, int tall)
 	picture("spoken-focus-one");
 	check(field->languageButton()->focusPolicy() & Qt::TabFocus, "Tab reaches the language's button");
 
-	// The dots by Auto detect's wait move, in a wave; and stand still where the
-	// system asks for less motion.
+	// The bars by Auto detect's wait rise when it is chosen, once, and rest; and
+	// are up at once where the system asks for less motion.
 	auto after = [field](int ms) {
 		for (QElapsedTimer t = [] { QElapsedTimer n; n.start(); return n; }(); t.elapsed() < ms;)
-			QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents | QEventLoop::AllEvents, 10);
+			QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
 		return field->grab().toImage();
 	};
-	// One, then the other: in one expression the compiler chooses which is first.
-	const QImage begins = after(0);
-	check(begins != after(300), "the dots of the wait move");
-	ui::setStill(true);
-	const QImage stands = after(200);
-	check(stands == after(300), "asked for less motion, they stand still");
+	// Each in a statement of its own: in one expression the compiler chooses
+	// which picture is taken first.
 	ui::setStill(false);
+	any->click();
+	const QImage begins = after(0), risen = after(1000), rests = after(300);
+	check(begins != risen, "chosen, the bars of the wait rise");
+	check(risen == rests, "and rest");
+	// Not chosen it says no wait: known or not, it is the same.
+	one->click();
+	const QImage other = after(0);
+	check(after(400) == other, "not chosen, nothing of it moves");
+	field->setWaits(false);
+	const QImage otherKnown = after(0);
+	field->setWaits(true);
+	check(other == otherKnown && other == after(0), "and it says no wait");
+	ui::setStill(true);
+	any->click();
+	const QImage stands = after(0);
+	check(stands == risen, "asked for less motion, they are up at once");
+	// While captions run and the language is known there is no wait to say; its
+	// place stays.
+	const auto withWait = places();
+	const int high = field->height();
+	field->setWaits(false);
+	settle();
+	const QImage known = after(0);
+	check(known != risen && field->height() == high && moved(withWait, places()).isEmpty(), "the language known, the wait goes and nothing moves");
+	picture("spoken-known");
+	field->setWaits(true);
+	const QImage again = after(0);
+	check(again == risen, "and comes back as it was");
+	ui::setStill(false);
+	one->click();
+	settle();
 
 	// The pictures of flags, as on Windows and Linux.
 	ui::setFlagPictures(true);
@@ -754,6 +1139,10 @@ static int run(const QJsonObject &all, const QJsonObject &scenario)
 		if (l->isVisible())
 			check(l->pictured(), QStringLiteral("\"%1\" has its picture").arg(l->name()->text()));
 
+	if (scenario.value("addresses").toBool())
+		addresses(widths, tall);
+	if (scenario.contains("ended"))
+		lastTranscript(scenario.value("ended").toString(), widths, tall);
 	flick(scenario.value("switches").toArray(), widths, tall);
 
 	if (scenario.contains("spoken")) {

@@ -60,6 +60,7 @@
     "closed-captions-cannot-show",
     "translated-with-viewer-link",
     "broadcast-chosen",
+    "last-transcript",
     "more-options",
     "broadcast-editor",
     "support",
@@ -105,6 +106,7 @@
         "Add to scene",
         "My preview"
       ],
+      "addresses": true,
       "startRow": {
         "start": "Start captions",
         "states": [
@@ -145,7 +147,8 @@
         ]
       },
       "switches": [
-        "Closed captions"
+        "Closed captions",
+        "Viewer link"
       ],
       "spoken": "OBS's"
     },
@@ -405,8 +408,7 @@
         "Closed captions",
         "Viewer link",
         "On video",
-        "Translate: English",
-        "Translate: Spanish, French, Japanese"
+        "Translate: English"
       ],
       "saysNot": [
         "Translate to",
@@ -470,12 +472,50 @@
         "Add to scene",
         "My preview"
       ],
+      "addresses": true,
       "startRow": {
         "start": "Start captions"
       },
       "switches": [
         "Closed captions"
       ]
+    },
+    {
+      "name": "last-transcript",
+      "//": "Captions have stopped: the finished stream's two addresses, made by a line's plus.",
+      "settings": {
+        "apiKey": "set",
+        "account": "Sam Rivera",
+        "viaConnect": true,
+        "workspaceId": "w_fake",
+        "workspaceName": "Test Workspace",
+        "dockShown": true,
+        "followObs": false,
+        "sendVideo": true,
+        "transcriptionId": "t1"
+      },
+      "api": {
+        "routes": {
+          "GET /v1/transcriptions/t1/share-links": {
+            "status": 200,
+            "body": {
+              "links": []
+            }
+          },
+          "POST /v1/transcriptions/t1/share-links": {
+            "status": 200,
+            "body": {
+              "code": "makpd4kvjje4",
+              "label": "OBS player",
+              "url": "https://share.vocalstack.com/makpd4kvjje4"
+            }
+          }
+        }
+      },
+      "says": [
+        "Start captions"
+      ],
+      "ended": "t1"
     },
     {
       "name": "more-options",

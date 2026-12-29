@@ -59,11 +59,6 @@ bool cc_can_default(const QString &code);
 // among them too: one row never changes another. Refused, unchanged, when
 // CC can't show it.
 CcChoice cc_set(const CcChoice &c, const QString &code);
-// The link's picker: the link's languages are `codes`, in that order. The
-// CC button is left as it is. Off and a code twice are left out, and As
-// spoken only stays when it was on the link already.
-CcChoice link_set(const CcChoice &c, const QStringList &codes);
-
 struct CaptionPlan {
 	// Whether CC is sent, and in which language (the default).
 	bool cc = false;
@@ -135,49 +130,6 @@ CcNote cc_note(const CcChoice &choice, const CaptionPlan &plan, bool dropping, b
 // asks for. The dock says it before OBS streams too (in place of
 // NotStreaming), so the line is as high then as while it streams.
 CcNote cc_how(StreamService service);
-
-// How viewers get the languages on a link: this stream's own link (the
-// player, or captions to read with audio only), made when transcribing
-// starts and new each stream; or a broadcast's, the same every stream.
-// Which one follows the BROADCAST panel: its chosen broadcast's, or with
-// none this stream's own.
-struct LinkPick {
-	enum Kind { StreamLink, Broadcast };
-	Kind kind = StreamLink;
-	// The broadcast's id, with Broadcast.
-	QString broadcastId;
-	bool operator==(const LinkPick &o) const { return kind == o.kind && broadcastId == o.broadcastId; }
-	bool operator!=(const LinkPick &o) const { return !(*this == o); }
-};
-
-// The settings a pick lands in: playerLink (this stream's link made at
-// Start) and the dock's chosen broadcast ("" for none).
-struct LinkSettings {
-	bool playerLink = false;
-	QString broadcastId;
-	bool operator==(const LinkSettings &o) const { return playerLink == o.playerLink && broadcastId == o.broadcastId; }
-};
-
-// The pick as things stand: the broadcast chosen in the dock, else this
-// stream's link (what the link's languages arm when nothing was chosen
-// before).
-LinkPick link_pick_from(const LinkSettings &s);
-
-// `pick` saved, when anything goes on a link (`onLink`); else the
-// settings stay as they are. This stream's link: made at Start, and no
-// broadcast (a broadcast's link would be the one shared). A broadcast:
-// chosen, and no stream link of its own.
-LinkSettings apply_link_pick(const LinkSettings &now, bool onLink, const LinkPick &pick);
-
-// The Viewer link row as things stand: nothing (no language chosen for a
-// link: `onLink` false), languages chosen and this stream's link not asked
-// for (the row's switch off), this stream's link, or the broadcast's.
-// `onLink` is whether languages are chosen for the link, and nothing else:
-// not closed captions' language, nor the one spoken or heard. So the row's
-// switch changes only when the person flicks it, picks its languages, or
-// chooses a broadcast.
-enum class LinkState { Nothing, Unchosen, StreamLink, Broadcast };
-LinkState link_state(bool onLink, const LinkSettings &s);
 
 // The label the plugin gives the share link it makes, so the same
 // session's next check finds it again.

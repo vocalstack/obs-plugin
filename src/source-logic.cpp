@@ -156,9 +156,10 @@ bool show_captions_in_scene(obs_source_t *scene)
 	return show_in_scene(scene, CAPTIONS_ID);
 }
 
-bool hide_captions_in_scene(obs_source_t *scene, std::vector<SceneItemRef> *hidden)
+static bool hide_in_scene(obs_source_t *scene, const char *id, std::vector<SceneItemRef> *hidden)
 {
 	SceneWalk w;
+	w.id = id;
 	w.all = true;
 	walk_scene(obs_scene_from_source(scene), &w);
 	for (const ItemPath &path : w.paths) {
@@ -171,6 +172,11 @@ bool hide_captions_in_scene(obs_source_t *scene, std::vector<SceneItemRef> *hidd
 		obs_sceneitem_set_visible(item, false);
 	}
 	return w.found;
+}
+
+bool hide_captions_in_scene(obs_source_t *scene, std::vector<SceneItemRef> *hidden)
+{
+	return hide_in_scene(scene, CAPTIONS_ID, hidden);
 }
 
 int show_caption_items_in_scene(obs_source_t *scene, const std::vector<SceneItemRef> &items)
@@ -200,6 +206,11 @@ bool scene_shows_link(obs_source_t *scene)
 bool show_link_in_scene(obs_source_t *scene)
 {
 	return show_in_scene(scene, LINK_ID);
+}
+
+bool hide_link_in_scene(obs_source_t *scene)
+{
+	return hide_in_scene(scene, LINK_ID, nullptr);
 }
 
 void migrate_speaker_labels(obs_data_t *s)

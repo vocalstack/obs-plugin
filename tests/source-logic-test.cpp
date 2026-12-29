@@ -214,6 +214,9 @@ int main()
 		obs_sceneitem_set_visible(linkItem, false);
 		check("link hidden", scene_shows_link(qrSrc), false);
 		check("show: the hidden link", show_link_in_scene(qrSrc) && scene_shows_link(qrSrc), true);
+		check("hide: the link", hide_link_in_scene(qrSrc) && !scene_shows_link(qrSrc), true);
+		check("hide, no link shown", hide_link_in_scene(qrSrc), false);
+		check("  and shown again", show_link_in_scene(qrSrc) && scene_shows_link(qrSrc), true);
 		obs_sceneitem_remove(linkItem);
 		check("show, no link in the scene", show_link_in_scene(qrSrc), false);
 		obs_sceneitem_remove(capItem);

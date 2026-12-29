@@ -23,8 +23,9 @@ Read more about the [VocalStack live transcription plugin for OBS Studio](https:
   Hotkeys: *VocalStack: Start captions*, *VocalStack: Stop captions* and *VocalStack: Start/Stop captions*.
   Each session asks for the longest length your plan allows.
 - **Output**: the dock's Output panel lists the places captions go, one row each with a switch: **On
-  video**, **Closed captions** and **Viewer link**. Under its name each has **Translate**: *Off* sends the
-  captions as spoken, or pick a language (several for the viewer link). While a row is off its options are
+  video**, **Closed captions** and **Viewer link**. Under the name of the first two is
+  **Translate**: *Off* sends the captions as spoken, or pick a language. The viewer link needs none:
+  viewers pick their own on its page. While a row is off its options are
   greyed out in their place, so a switch never moves anything. Each row is set by itself: turning one on
   or off, or changing its language, never changes another.
 - **Live transcript**: the running transcript in large type, in a dock of its own, *VocalStack Transcript*
@@ -36,7 +37,7 @@ Read more about the [VocalStack live transcription plugin for OBS Studio](https:
   saved, with a button that opens the page in VocalStack where you add credit.
 - The plugin sends one of OBS's audio tracks (or audio and video) to VocalStack over its own connection,
   apart from OBS's own stream. Transcripts are saved in your VocalStack account; the dock opens them in
-  VocalStack, copies a transcript link, and copies the broadcast's link.
+  VocalStack, and makes and copies the links it is read and its video is watched at.
 - **Updates install themselves**: when a newer release is out and no captions run, the plugin installs it
   (macOS: the same signed package, into your Library; Linux: the .deb, after the desktop's password
   prompt; Windows: the zip, copied in when OBS quits) and asks for an OBS restart. On macOS and Linux a
@@ -68,12 +69,14 @@ Read more about the [VocalStack live transcription plugin for OBS Studio](https:
   caption in a language they can't show is left out and the next one they can show goes out as usual.
   Turned off and on again, they carry the language they had.
 - **Viewer link**: a page viewers open from a link or QR code, on any phone or browser, where each picks
-  one of up to ten languages. Turning it on asks for its languages; a language can be closed captions'
-  and on the link too. Which link it is follows the Broadcast panel: a chosen broadcast's link, the same
-  every stream, or with *No broadcast* a link of its own for each stream, made when captions start. The
-  row's **Copy** and **↗** copy and open the link once there is one. For a broadcast's link the dock shows how
-  many have it open while captions run (*12 on the link now*), and **Add QR code to scene** puts its QR
-  code in your scene (**Add QR code to Program** in Studio mode, where it shows at once).
+  their own language. Turning it on asks for nothing. Which link it is follows the Broadcast panel: a chosen broadcast's link, the same
+  every stream, or with *No broadcast* links of its own for each stream, made when captions start. The
+  addresses are always in the row: **Broadcast** (`live.vocalstack.com/…`), and this stream's
+  **Transcript** (`share.vocalstack.com/…`) and **Video** (`video.vocalstack.com/…`, where the video is sent
+  too). A click on an address opens it, the clipboard beside it copies it. With a broadcast chosen, a **+**
+  makes the stream's own two while captions run; they open for anyone who has them, a private broadcast's
+  too. For a broadcast's link the dock shows how many have it open, and the button beside that count puts its
+  QR code in your scene (in Studio mode in the Program scene, where it shows at once).
 - **Audio track** (the dock's Input panel, under Audio → Change): send one of OBS's six audio tracks, such
   as a microphone-only track, so game audio and music stay out of the transcript.
 - **Scene sources**: *VocalStack Captions* (live captions in any language, styled as you like, with speaker

@@ -121,14 +121,6 @@ int main()
 	check("CC set: Polish (some letters dropped) taken", cc_set(choice(off), "pl") == choice("pl"));
 
 	// The link's picker: CC left as it is.
-	check("link set: in the order given", link_set(choice("de"), {"ja", "fr"}) == choice("de", {"ja", "fr"}));
-	check("link set: none", link_set(choice("de", {"ja"}), {}) == choice("de"));
-	check("link set: CC off stays off", link_set(choice(off), {"fr"}) == choice(off, {"fr"}));
-	check("link set: CC's language may be on the link too", link_set(choice("de", {"fr"}), {"de", "ja"}) == choice("de", {"de", "ja"}));
-	check("link set: Off and twice left out", link_set(choice(off), {off, "fr", "fr"}) == choice(off, {"fr"}));
-	check("link set: As spoken can't be added", link_set(choice("de"), {""}) == choice("de"));
-	check("link set: As spoken already there stays",
-	      link_set(choice("de", {"", "ja"}), {"", "ja"}) == choice("de", {"", "ja"}));
 
 	// The address, from the share link.
 	const QJsonObject link{{"code", "k3j9x2"}, {"url", "https://share.vocalstack.com/k3j9x2"}, {"label", "OBS player"}};
@@ -154,26 +146,6 @@ int main()
 	      share_links_in(QJsonDocument(QJsonObject{{"shareLinks", links}})).size() == 3);
 	check("share links: under data", share_links_in(QJsonDocument(QJsonObject{{"data", links}})).size() == 3);
 	check("share links: none", share_links_in(QJsonDocument(QJsonObject{{"error", "x"}})).isEmpty());
-
-	// How viewers get the languages on a link.
-	const LinkSettings none, armed{true, QString()}, bcast{false, "b1"}, both{true, "b1"};
-	check("pick: nothing chosen opens on this stream's link", link_pick_from(none).kind == LinkPick::StreamLink);
-	check("pick: a broadcast in the dock opens on it",
-	      link_pick_from(bcast) == LinkPick{LinkPick::Broadcast, "b1"});
-	check("pick: a broadcast wins over a stream link", link_pick_from(both).kind == LinkPick::Broadcast);
-	check("apply: nothing on a link changes nothing",
-	      apply_link_pick(bcast, false, LinkPick{}) == bcast && apply_link_pick(none, false, LinkPick{}) == none);
-	check("apply: this stream's link arms it and leaves the broadcast",
-	      apply_link_pick(bcast, true, LinkPick{}) == armed);
-	check("apply: a broadcast chosen, no stream link",
-	      apply_link_pick(armed, true, LinkPick{LinkPick::Broadcast, "b2"}) == LinkSettings{false, "b2"});
-	check("apply: a broadcast with no id changes nothing",
-	      apply_link_pick(armed, true, LinkPick{LinkPick::Broadcast, QString()}) == armed);
-	check("state: nothing on a link", link_state(false, both) == LinkState::Nothing);
-	check("state: not chosen (older settings)", link_state(true, none) == LinkState::Unchosen);
-	check("state: this stream's link", link_state(true, armed) == LinkState::StreamLink);
-	check("state: the broadcast", link_state(true, bcast) == LinkState::Broadcast);
-	check("state: a broadcast wins", link_state(true, both) == LinkState::Broadcast);
 
 	// The line under Closed captions.
 	auto note = [&](const CcChoice &c, const QString &spoken, bool dropping, bool streaming) {

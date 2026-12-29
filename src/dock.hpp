@@ -13,6 +13,7 @@
 #include "support.hpp"
 #include "track-meter.hpp"
 #include "settings.hpp"
+#include "stream-link.hpp"
 
 #include <QElapsedTimer>
 #include <QVariantAnimation>
@@ -20,6 +21,7 @@
 #include <QImage>
 #include <QJsonObject>
 #include <QPointer>
+#include <QTimer>
 #include <QWidget>
 
 class Api;
@@ -40,7 +42,6 @@ class RecordingSubtitles;
 class StartPanel;
 struct CaptionPlan;
 struct CcChoice;
-struct LinkPick;
 class StreamCaptions;
 class TranscriptPanel;
 class Updater;
@@ -54,12 +55,12 @@ class FitButton;
 class IconButton;
 class LanguageChip;
 class LinkLine;
+class LinkAudience;
 class NoteMark;
 class OptionsLine;
 class ReloadingCombo;
 class Segmented;
 class SpokenChoice;
-class StreamLinkOffer;
 class Switch;
 class WorkspaceButton;
 class WorkspaceMark;
@@ -177,8 +178,7 @@ private:
 	void loadBroadcasts(bool choose = false);
 	void fillBroadcasts();
 	void showBroadcastLink();
-	void copyBroadcastLink();
-	void copyTranscriptLink();
+	bool broadcastsMissing() const;
 	void openTranscription();
 	// The last transcription's title, summary and chapters, for a YouTube
 	// description.
@@ -300,17 +300,10 @@ private:
 	void lookAfterEnd(bool lastTry);
 	ui::Segmented *sendSwitch;
 	QPushButton *editBroadcastButton;
-	QToolButton *copyBroadcastButton, *broadcastAction;
 	QWidget *spokenBlock, *sendBlock, *audioBlock, *inputBlock;
 	ui::ReloadingCombo *audioTrackBox;
 	// Closed captions' Translate: the language they carry in OBS's stream.
 	ui::LanguageChip *streamLangBox;
-	// The viewer link's Translate: its languages. What a viewer link is, is
-	// said on hover.
-	ui::LanguageChip *linkBox;
-	// Which link it is follows the BROADCAST panel: the chosen broadcast's,
-	// or with none this stream's own (src/caption-plan.hpp LinkPick).
-	void applyLinkPick(const LinkPick &pick, bool onLink);
 	QLabel *liveSummary;
 	// The main page's scrolling part, and the Last transcript panel's
 	// buttons in it, in the words their width has room for (fitTranscript).
@@ -323,11 +316,11 @@ private:
 	// Start: what Last transcript is shown for, never one from before.
 	QString justEnded;
 	QWidget *transcriptHead;
-	ui::ElidedLabel *broadcastLink;
 	// Pinned at the bottom: how it starts (by hand or with OBS), Start or
 	// where it is, and Stop; under that row, the dock's notes.
 	StartPanel *startPanel;
-	QPushButton *openButton, *copyLinkButton, *youtubeButton;
+	QPushButton *openButton, *youtubeButton;
+	ui::LinkLines *lastLinks = nullptr; // the finished stream's two addresses
 	QLabel *idleStatus;
 	MetadataPanel *metadataPanel = nullptr;
 	int broadcastsAsk = 0; // the broadcast list asked for last
@@ -342,6 +335,8 @@ private:
 	ui::ElidedLabel *heardLabel;
 	QVariantAnimation *heardFlash;
 	HeardLanguages heard;
+	// A line in another language that no second one followed.
+	QTimer heardSettles;
 	// Captions: in the video (a VocalStack Captions source in the program
 	// scene), the viewer's CC button.
 	QLabel *viewersVideo, *viewersCc;
@@ -352,19 +347,15 @@ private:
 	// OBS has finished loading: its streaming service is there to be read
 	// (showCcNote names it).
 	bool obsLoaded = false;
-	// The CC button's language and the link's (src/caption-plan.hpp): what
-	// they come to, their pickers and chips, and everything that follows
-	// from them.
+	// The CC button's language (src/caption-plan.hpp): what it comes to, its
+	// picker and chip, and everything that follows from it.
 	CcChoice ccChoice() const;
 	CcChoice ccChoiceOn(const CcChoice &off) const;
 	CaptionPlan captionPlan() const;
 	void openCcPicker();
 	ui::LanguagePickerSetup ccPickerSetup() const;
 	QPointer<QDialog> ccPicker;
-	void openLinkPicker();
-	ui::LanguagePickerSetup linkPickerSetup() const;
-	QPointer<QDialog> linkPicker;
-	void saveCcChoice(const CcChoice &c, bool forLink = false);
+	void saveCcChoice(const CcChoice &c);
 	// The spoken language's picker, for the dock's choice or the broadcast
 	// editor's (`spokenPickerFor`).
 	void openSpokenPicker(ui::SpokenChoice *choice, const std::function<void(const QString &)> &done);
@@ -373,29 +364,37 @@ private:
 	ui::LanguagePickerSetup spokenPickerSetup() const;
 	QPointer<QDialog> spokenPicker;
 	ui::SpokenChoice *spokenPickerFor = nullptr;
-	bool linkWanted(const CaptionPlan &plan) const;
 	void createStreamLink();
 	void showCcChoice();
 	void applyCcLanguages();
 	QString languageName(const QString &code) const;
-	// At the end of the Viewer link row's options, Copy and ↗ for the link
-	// (`shownLink`; empty: none yet): the broadcast's when one is chosen,
-	// else the live transcription's, made at Start; or the mark that says it
-	// could not be made. Under them, with a broadcast's link
-	// (src/stream-link.hpp): how many have it open (-1: not known), and
-	// whether its QR code (VocalStack Broadcast Link) is in the scene.
-	ui::OptionsLine *linkOptions = nullptr;
-	ui::NoteMark *linkMark = nullptr;
-	QToolButton *linkCopy = nullptr, *linkOpen = nullptr;
-	QString shownLink;
-	ui::StreamLinkOffer *linkOffer = nullptr;
+	// Under the viewer link's name, the addresses viewers open, always there:
+	// the chosen broadcast's, and this stream's transcript and video
+	// (src/stream-link.hpp). On the broadcast's line, how many have it open
+	// (-1: not known), and whether its QR code (VocalStack Broadcast Link) is
+	// in the scene.
+	ui::LinkLines *linkLines = nullptr;
+	ui::LinkAudience *linkAudience = nullptr;
 	int linkViewers = -1;
 	bool linkInProgram = false;
 	QLabel *viewersLinkName;
 	ui::LinkLine *viewersLink;
-	// The link made for the transcription `linkFor`; being made; why not.
-	QString linkUrl, linkFor, linkError;
+	// The share link of the transcription `linkFor`: where its transcript is
+	// read and its video watched (one link, two addresses); being made; why
+	// not. And the line to copy once it is there, where a line's plus asked.
+	QString linkUrl, linkVideoUrl, linkFor, linkError;
 	bool linkMaking = false;
+	QPointer<ui::LinkLines> linkCopyIn;
+	ui::LinkLines::Line linkCopyLine = ui::LinkLines::Line::Transcript;
+	// Whether the transcription `videoFor` was sent with its video.
+	QString videoFor;
+	bool videoSent = false;
+	bool sendsVideo(const QString &transcriptionId) const;
+	void showSessionLinks(ui::LinkLines *lines, bool on, bool canMake);
+	void focusBroadcasts();
+	void leadTo(QWidget *control);
+	void wantLink(ui::LinkLines::Line line);
+	void askForLink(ui::LinkLines *lines, ui::LinkLines::Line line);
 	QString broadcastUrl() const;
 	void showStreamLink();
 	void makeStreamLink(const QString &transcriptionId);

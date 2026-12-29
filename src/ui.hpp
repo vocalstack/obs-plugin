@@ -93,7 +93,7 @@ void fitLink(QToolButton *link, const QStringList &forms, QWidget *within);
 // hairlines. Once per combo box; again is harmless.
 void polishFields(QWidget *root);
 // A line icon in `ink`, `px` square: a pencil ("edit"), a plus ("add"), a
-// gear ("gear"), two arrows passing ("switch"), an arrow out of a box
+// gear ("gear"), two arrows passing ("switch"), one going round ("retry"), an arrow out of a box
 // ("open") or out of a door ("signout").
 QIcon lineIcon(const QString &kind, const QColor &ink, int px, qreal dpr);
 // The same icon for a row of a styleMenu menu in `w`'s theme: muted as it
@@ -133,6 +133,11 @@ public:
 	void addOption(const QString &label, const QVariant &value, const QString &tip = QString());
 	QVariant value() const;
 	void setValue(const QVariant &value);
+	// That option's button; null for none.
+	QWidget *option(const QVariant &value) const;
+	// Said in a bubble when an option is clicked while the choice is greyed
+	// out, and on hover then.
+	void setWhyDisabled(const QString &text) { whyDisabled = text; }
 	// As narrow as its widest option alone.
 	QSize minimumSizeHint() const override;
 
@@ -141,10 +146,13 @@ signals:
 
 protected:
 	void resizeEvent(QResizeEvent *event) override;
+	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
 	void fit();
 	QButtonGroup *group;
+	QString whyDisabled;
+	QPointer<QWidget> bubble;
 };
 
 // A note on a tinted background: tone "info", "warn" or "error"; ✕ when
@@ -236,6 +244,10 @@ protected:
 private:
 	bool hovered = false;
 };
+
+// `html` in a bubble over the page, under `at` (in `of`'s own coordinates),
+// until a click elsewhere or Esc; `followed` gets a link clicked in it.
+QWidget *say_beside(QWidget *of, const QRect &at, const QString &html, const std::function<void(const QString &)> &followed = {});
 
 // A mark at the end of a row's options, when there is something to say about
 // the row: a ring with an i, or in the warning colour a disc with an

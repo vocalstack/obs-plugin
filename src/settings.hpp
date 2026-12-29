@@ -100,13 +100,13 @@ struct Settings {
 	// for As spoken), kept while it is off: turned on again, they carry it
 	// again.
 	QString streamCaptionWas;
-	// The viewer link's languages, in the order chosen, kept apart from
-	// closed captions' (a language may be both). A file from before they
+	// The languages earlier versions had chosen for the viewer link (viewers
+	// choose theirs on its page), kept for them and used for nothing, apart
+	// from closed captions'. A file from before they
 	// were kept apart has them among streamCaptionLanguages.
 	QStringList linkLanguages;
 	// Make this stream's viewer link (the transcription's share link) at
-	// each Start, while languages are chosen for the link and no broadcast
-	// is chosen: the Viewer link row's switch.
+	// each Start while no broadcast is chosen: the Viewer link row's switch.
 	bool playerLink = false;
 	// Subtitle files beside each OBS recording: "off", "srt" or "srt+vtt";
 	// and a translated file too, in this language (empty: none).

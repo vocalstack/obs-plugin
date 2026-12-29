@@ -66,6 +66,7 @@
 #include <QStackedWidget>
 #include <QTimer>
 #include <QToolButton>
+#include <QToolTip>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QWidgetAction>
@@ -172,6 +173,9 @@ static const char *LOADING = "__loading__";
 // The stream captions list's first item.
 // The list is asked for again when it opens, at most this often.
 static const qint64 BROADCASTS_FRESH_MS = 10000;
+// On Auto detect, a line in another language that no second one follows: after
+// this long the language counts as known.
+static const int HEARD_SETTLES_MS = 6000;
 
 // A link inside rich text, in the theme's brand colour (set again when the
 // theme changes).
@@ -398,7 +402,7 @@ static startview::Phase start_phase(Session::State s)
 // the dock: its pick has nowhere to go.
 Dock::~Dock()
 {
-	for (QDialog *picker : {spokenPicker.data(), translatePicker.data(), ccPicker.data(), linkPicker.data()})
+	for (QDialog *picker : {spokenPicker.data(), translatePicker.data(), ccPicker.data()})
 		if (picker)
 			delete picker;
 }
@@ -679,18 +683,16 @@ void Dock::changeEvent(QEvent *event)
 		applyTheme();
 }
 
-// Open transcript ↗ and Copy transcript link side by side where each half
-// has room for the longer of the two in full (and for ✓ Link copied, so
-// neither jumps), else one over the other.
+// Open transcript ↗ and Copy for YouTube side by side where each half has
+// room for the shorter words of both, else one over the other.
 void Dock::fitTranscript()
 {
 	if (!transcriptActions)
 		return;
-	// Its hint is by its longest form, whatever it says now.
-	const int chrome = copyLinkButton->sizeHint().width() - ui::wordsWidth(copyLinkButton, tr("Copy transcript link"));
-	const int widest = qMax(qMax(openButton->sizeHint().width(), copyLinkButton->sizeHint().width()),
-				ui::wordsWidth(copyLinkButton, tr("✓ Link copied")) + chrome);
-	const QMargins around = transcriptButtons->contentsMargins();
+	int widest = 0;
+	for (const auto &[button, words] : {qMakePair(openButton, tr("Open ↗")), qMakePair(youtubeButton, tr("For YouTube"))})
+		widest = qMax(widest, ui::chromeWidth(button) + ui::wordsWidth(button, words));
+	const QMargins around = transcriptActions->layout()->contentsMargins();
 	const int room = transcriptActions->width() - around.left() - around.right();
 	const QBoxLayout::Direction way = room >= 2 * widest + transcriptButtons->spacing() ? QBoxLayout::LeftToRight
 											     : QBoxLayout::TopToBottom;
@@ -937,8 +939,8 @@ QWidget *Dock::buildSignedIn()
 	v->setContentsMargins(0, 0, 4, 0);
 	v->setSpacing(0);
 
-	// BROADCAST: a panel like INPUT and OUTPUT, holding the list, edit,
-	// the link viewers open, the script and the stream's metadata.
+	// BROADCAST: a panel like INPUT and OUTPUT, holding the list, edit, the
+	// script and the stream's metadata. (Its address is the viewer link's.)
 	QVBoxLayout *bpv = nullptr;
 	QFrame *broadcastPanel = section_panel(tr("Broadcast"), bpv);
 	v->addWidget(broadcastPanel);
@@ -981,32 +983,17 @@ QWidget *Dock::buildSignedIn()
 	editBroadcastButton->setCursor(Qt::PointingHandCursor);
 	editBroadcastButton->setProperty("role", "edit");
 	connect(editBroadcastButton, &QPushButton::clicked, this, [this]() {
+		if (broadcastsMissing()) {
+			broadcastsFailed = false;
+			showBroadcastLink();
+			loadBroadcasts();
+			return;
+		}
 		openBroadcastEditor(broadcastObjects.contains(settings.broadcastId) ? settings.broadcastId : QString());
 	});
 	row->addWidget(broadcastBox, 1);
 	row->addWidget(editBroadcastButton);
 	bv->addLayout(row);
-	auto *linkRow = new QHBoxLayout;
-	linkRow->setSpacing(4);
-	broadcastLink = new ui::ElidedLabel;
-	broadcastLink->setProperty("role", "muted");
-	copyBroadcastButton = ui::linkButton(tr("Copy"));
-	copyBroadcastButton->setToolTip(tr("Copy the broadcast's link, for viewers"));
-	connect(copyBroadcastButton, &QToolButton::clicked, this, &Dock::copyBroadcastLink);
-	// Retry a failed load, or make the first broadcast.
-	broadcastAction = ui::linkButton(QString());
-	broadcastAction->hide();
-	connect(broadcastAction, &QToolButton::clicked, this, [this]() {
-		if (broadcastsFailed)
-			loadBroadcasts();
-		else
-			openBroadcastEditor(QString());
-	});
-	linkRow->addWidget(broadcastLink);
-	linkRow->addWidget(copyBroadcastButton);
-	linkRow->addWidget(broadcastAction);
-	linkRow->addStretch(1);
-	bv->addLayout(linkRow);
 	// While live, in place of the fields that cannot change.
 	liveSummary = ui::muted();
 	liveSummary->setWordWrap(true);
@@ -1112,8 +1099,18 @@ QWidget *Dock::buildSignedIn()
 			heardLabel->setStyleSheet(QStringLiteral("color: %1;").arg(v.value<QColor>().name(QColor::HexArgb)));
 		});
 		connect(heardFlash, &QVariantAnimation::finished, this, [this]() { heardLabel->setStyleSheet(QString()); });
+		heardSettles.setSingleShot(true);
+		heardSettles.setInterval(HEARD_SETTLES_MS);
+		connect(&heardSettles, &QTimer::timeout, this, [this]() {
+			heard.settle();
+			showHeard();
+		});
 		connect(session, &Session::heardLanguage, this, [this](const QString &code) {
 			const bool changed = heard.add(code);
+			if (heard.detecting())
+				heardSettles.start();
+			else
+				heardSettles.stop();
 			showHeard(); // the tooltip's counts too
 			// On Auto detect, closed captions as spoken may be hearing a
 			// language they can't show: their note says so. What is sent
@@ -1135,10 +1132,13 @@ QWidget *Dock::buildSignedIn()
 	sendSwitch->addOption(tr("Audio only"), false);
 	sendSwitch->addOption(tr("Audio + video"), true, tr("Also keeps your video with the transcript in VocalStack"));
 	sendSwitch->setValue(settings.sendVideo);
+	// Greyed out while captions run.
+	sendSwitch->setWhyDisabled(tr("To change this, stop captions first, then start them again."));
 	connect(sendSwitch, &ui::Segmented::changed, this, [this](const QVariant &value) {
 		settings.sendVideo = value.toBool();
 		settings.save();
 		updateLiveSummary();
+		showStreamLink(); // no video, no video link
 	});
 	sendBlock = ui::field(iv, tr("Send"), sendSwitch);
 	sendBlock->layout()->setContentsMargins(0, PANEL_FIELD_GAP, 0, 0);
@@ -1202,17 +1202,13 @@ QWidget *Dock::buildSignedIn()
 	iv->addWidget(audioWidget);
 	audioBlock = audioWidget;
 
-	// Closed captions' and the viewer link's Translate (showCcChoice and
-	// showStreamLink say what each reads): the language closed captions
-	// carry in OBS's own stream, and the languages on the viewer link, as
-	// many as wanted. Each opens its picker; both can change while live.
+	// Closed captions' Translate (showCcChoice says what it reads): the
+	// language they carry in OBS's own stream. It opens its picker, and
+	// can change while live.
 	streamLangBox = new ui::LanguageChip;
 	streamLangBox->setToolTip(tr("Sent in your stream as 608 closed captions. Viewers choose size and colours in "
 				     "their player."));
 	streamLangBox->setOpener([this]() { openCcPicker(); });
-	linkBox = new ui::LanguageChip;
-	linkBox->setToolTip(tr("A page viewers open from a link or QR code, on any phone or browser. No app."));
-	linkBox->setOpener([this]() { openLinkPicker(); });
 	connect(streamCaptions, &StreamCaptions::droppingChanged, this, &Dock::showCcNote);
 
 	// OUTPUT: the places captions go, one row each, in a panel of its own.
@@ -1318,56 +1314,46 @@ QWidget *Dock::buildSignedIn()
 		rowOptions(ccBox)->addWidget(line);
 		cv->addWidget(ccBox);
 	}
-	// Viewer link: a page viewers open from a link or QR code. Which link
-	// it is follows the BROADCAST panel alone: the chosen broadcast's, or
-	// with none this stream's own. Under it: Translate, its languages, and
-	// at the right end of that line Copy and ↗, greyed out until there is a
-	// link; where this stream's could not be made, a mark that says why in
-	// their place. Under that, with a chosen broadcast only, who has it open
-	// and its QR code (ui::StreamLinkOffer). What a viewer link is, on hover
-	// (and in the guide).
+	// Viewer link: the pages viewers open from a link or QR code, and pick
+	// their own language on: there is none to choose here. Under it the
+	// addresses, always there (ui::LinkLines): the broadcast's, with who
+	// has it open and its QR code (ui::LinkAudience), and this stream's
+	// transcript and video. What a viewer link is, on hover (and in the
+	// guide).
 	linkSwitch = new ui::Switch;
 	connect(linkSwitch, &ui::Switch::toggled, this, &Dock::setViewerLink);
 	{
 		ui::NameLine *line = rowLine(tr("Viewer link"), ui::CaptionKind::ViewerLink, linkSwitch);
-		line->name()->setToolTip(linkBox->toolTip());
+		line->name()->setToolTip(tr("A page viewers open from a link or QR code, on any phone or browser. No app."));
 		cv->addSpacing(8);
 		cv->addWidget(line);
 	}
-	linkOffer = new ui::StreamLinkOffer;
-	linkOffer->hide();
-	linkMark = new ui::NoteMark;
-	connect(linkMark, &ui::NoteMark::linkActivated, this, [this]() { makeStreamLink(settings.transcriptionId); });
-	linkCopy = ui::linkButton(tr("Copy"));
-	connect(linkCopy, &QToolButton::clicked, this, [this]() {
-		QGuiApplication::clipboard()->setText(shownLink);
-		ui::flash(linkCopy, QStringLiteral("✓")); // no wider than its word: the line stays as it is
-	});
-	linkOpen = ui::linkButton(QStringLiteral("↗"), nullptr, "muted");
-	linkOpen->setAccessibleName(tr("Open ↗"));
-	connect(linkOpen, &QToolButton::clicked, this, [this]() { QDesktopServices::openUrl(QUrl(shownLink)); });
-	{
-		auto *line = new ui::OptionsLine(linkBox);
-		for (QWidget *w : std::initializer_list<QWidget *>{linkMark, linkCopy, linkOpen})
-			line->add(w);
-		linkOptions = line;
-		QVBoxLayout *options = rowOptions(linkRowBox);
-		options->addWidget(line);
-		options->addWidget(linkOffer);
-		cv->addWidget(linkRowBox);
-	}
-	// The link's QR code, as the VocalStack Broadcast Link source in this scene.
-	connect(linkOffer, &ui::StreamLinkOffer::addQr, this, [this]() {
+	linkAudience = new ui::LinkAudience;
+	linkLines = new ui::LinkLines({ui::LinkLines::Line::Broadcast, ui::LinkLines::Line::Transcript, ui::LinkLines::Line::Video});
+	connect(linkLines, &ui::LinkLines::make, this, [this](ui::LinkLines::Line line) { askForLink(linkLines, line); });
+	connect(linkLines, &ui::LinkLines::wanted, this, &Dock::wantLink);
+	linkLines->setAudience(linkAudience);
+	rowOptions(linkRowBox)->addWidget(linkLines);
+	// Greyed line by line while the row is off, and never deaf: a click on
+	// one turns the row on (wantLink).
+	linkRowBox->setEnabled(true);
+	cv->addWidget(linkRowBox);
+	// The link's QR code, as the VocalStack Broadcast Link source in this
+	// scene; taken off, it is hidden where it is and comes back there.
+	connect(linkAudience, &ui::LinkAudience::addQr, this, [this]() {
 		if (!add_link_to_scene())
-			linkOffer->sayNoScene();
+			linkAudience->sayNoScene();
+		checkCaptionScenes();
+	});
+	connect(linkAudience, &ui::LinkAudience::wantsBroadcast, this, &Dock::focusBroadcasts);
+	connect(linkAudience, &ui::LinkAudience::removeQr, this, [this]() {
+		hide_link_in_program_scene();
 		checkCaptionScenes();
 	});
 	connect(session, &Session::live, this, [this](const QString &id) {
-		if (id != linkFor) {
-			linkUrl.clear();
-			linkError.clear();
-		}
-		if (settings.playerLink && linkWanted(captionPlan()) && broadcastUrl().isEmpty())
+		videoFor = id;
+		videoSent = settings.sendVideo;
+		if (settings.playerLink && broadcastUrl().isEmpty())
 			makeStreamLink(id);
 		else
 			showStreamLink();
@@ -1659,7 +1645,7 @@ QWidget *Dock::buildSignedIn()
 	}
 	transcriptHead = new QWidget;
 	auto *th = new QHBoxLayout(transcriptHead);
-	th->setContentsMargins(0, 0, 0, 0);
+	th->setContentsMargins(0, 0, 5, 0); // its ✕ over the lines' clipboards
 	th->addWidget(transcriptEyebrow, 1, Qt::AlignVCenter);
 	auto *closeTranscript = new QToolButton;
 	closeTranscript->setText(QStringLiteral("✕"));
@@ -1674,39 +1660,32 @@ QWidget *Dock::buildSignedIn()
 	});
 	th->addWidget(closeTranscript, 0, Qt::AlignVCenter);
 	tv->addWidget(transcriptHead);
-	// Its buttons: each says its words in full or fewer as it is wide
-	// (ui::FitButton), and the first two stand side by side or one over
-	// the other (fitTranscript), so they never make the page wider than
-	// the dock.
+	// The addresses it is read and watched at, and its two buttons: each says
+	// its words in full or fewer as it is wide (ui::FitButton), and they stand
+	// side by side or one over the other (fitTranscript), so they never make
+	// the page wider than the dock.
+	lastLinks = new ui::LinkLines({ui::LinkLines::Line::Transcript, ui::LinkLines::Line::Video});
+	connect(lastLinks, &ui::LinkLines::make, this, [this](ui::LinkLines::Line line) { askForLink(lastLinks, line); });
 	transcriptActions = new QWidget;
 	auto *actions = new QVBoxLayout(transcriptActions);
 	actions->setContentsMargins(0, 0, 0, 0);
 	actions->setSpacing(8);
+	actions->addWidget(lastLinks);
 	transcriptButtons = new QBoxLayout(QBoxLayout::LeftToRight);
 	transcriptButtons->setSpacing(6);
 	openButton = new ui::FitButton({tr("Open transcript ↗"), tr("Open ↗")});
 	openButton->setProperty("role", "secondary");
 	connect(openButton, &QPushButton::clicked, this, &Dock::openTranscription);
-	// The last form of each is one word: two words of a language whose words
-	// are long are wider than the narrowest dock.
-	copyLinkButton = new ui::FitButton({tr("Copy transcript link"), tr("Copy link"), tr("Copy")});
-	copyLinkButton->setProperty("role", "secondary");
-	copyLinkButton->setToolTip(tr("Copy a link anyone can read the transcript with"));
-	connect(copyLinkButton, &QPushButton::clicked, this, &Dock::copyTranscriptLink);
-	transcriptButtons->addWidget(openButton, 1);
-	transcriptButtons->addWidget(copyLinkButton, 1);
-	// The buttons as wide as the title above them, not the ✕'s inset.
-	transcriptButtons->setContentsMargins(0, 0, 4, 0);
-	actions->addLayout(transcriptButtons);
 	youtubeButton = new ui::FitButton({tr("Copy for YouTube"), tr("For YouTube"), QStringLiteral("YouTube")});
 	youtubeButton->setProperty("role", "secondary");
 	youtubeButton->setToolTip(tr("Copy the title, summary and chapters, for a video's description. Chapter times "
 				     "count from the start of the session."));
 	connect(youtubeButton, &QPushButton::clicked, this, &Dock::copyForYouTube);
-	auto *ytRow = new QHBoxLayout;
-	ytRow->setContentsMargins(0, 0, 4, 0);
-	ytRow->addWidget(youtubeButton);
-	actions->addLayout(ytRow);
+	transcriptButtons->addWidget(openButton, 1);
+	transcriptButtons->addWidget(youtubeButton, 1);
+	actions->addLayout(transcriptButtons);
+	// As wide as the title above them, not the ✕'s inset.
+	actions->setContentsMargins(0, 0, 4, 0);
 	transcriptActions->installEventFilter(this);
 	tv->addWidget(transcriptActions);
 	v->addWidget(transcriptBlock);
@@ -2328,6 +2307,9 @@ void Dock::showNotices(const QStringList &warnings, const QStringList &errors)
 // so far; nothing otherwise.
 void Dock::showHeard()
 {
+	// Auto detect's "Needs a moment to start": gone while captions run and
+	// the language is known, back while another one is being detected.
+	spokenChoice->setWaits(session->state() == Session::State::Idle || !settings.spokenLanguage.isEmpty() || heard.detecting());
 	const bool live = session->state() == Session::State::Live || session->state() == Session::State::Starting;
 	if (!live || !settings.spokenLanguage.isEmpty()) {
 		heardLabel->setFullText(QString());
@@ -2372,6 +2354,14 @@ void Dock::onState(Session::State s)
 		dismissedNotices.clear();
 		lastDurationS = -1;
 		justEnded.clear();
+		// The last stream's links are not this one's.
+		linkFor.clear();
+		linkUrl.clear();
+		linkVideoUrl.clear();
+		linkError.clear();
+		linkMaking = false;
+		linkCopyIn = nullptr;
+		videoFor.clear(); // none until it runs
 		liveStatus->setText(tr("Connecting…"));
 		heard.clear();
 		set_level(liveStatus, "warn");
@@ -2495,8 +2485,8 @@ void Dock::showOnVideo()
 	using A = OnVideoView::Action;
 	const bool onAir = obs_frontend_streaming_active() || obs_frontend_recording_active();
 	// Add QR code goes where the captions go: its words say so too.
-	if (linkOffer)
-		linkOffer->setProgram(in.studio, onAir);
+	if (linkAudience)
+		linkAudience->setProgram(in.studio, onAir);
 	{
 		// Set here, not by the person: no toggled() for it.
 		const QSignalBlocker quiet(onVideoSwitch);
@@ -2567,8 +2557,7 @@ void Dock::placeCaptionsAtFirstStart()
 	first.placed = settings.captionsPlaced;
 	first.sourceExists = captions_source_exists();
 	first.closedCaptions = !ccChoice().off();
-	// The row's switch, not languages chosen for a link that is off.
-	first.viewerLink = settings.playerLink && linkWanted(captionPlan());
+	first.viewerLink = settings.playerLink;
 	first.broadcast = !settings.broadcastId.isEmpty();
 	if (first.sourceExists) {
 		markCaptionsPlaced();
@@ -2880,99 +2869,35 @@ ui::LanguagePickerSetup Dock::ccPickerSetup() const
 	return setup;
 }
 
-// The viewer link's picker: every language, as many as wanted, ticked;
-// Done applies them, live too, and closed captions stay as they are.
-void Dock::openLinkPicker()
-{
-	if (translationLanguages.isEmpty())
-		loadLists();
-	QPointer<Dock> self(this);
-	linkPicker = ui::showMultiLanguagePicker(this, static_cast<QWidget *>(obs_frontend_get_main_window()),
-						 linkPickerSetup(), [self](const QStringList &codes) {
-							 if (self)
-								 self->saveCcChoice(link_set(self->ccChoice(), codes), true);
-						 });
-	focus_back_on_close(linkPicker, linkBox);
-}
-
-ui::LanguagePickerSetup Dock::linkPickerSetup() const
-{
-	ui::LanguagePickerSetup setup;
-	setup.title = tr("Languages on the viewer link");
-	setup.multi = true;
-	for (const auto &[name, code] : translationLanguages)
-		setup.languages << ui::LanguagePickerOption{name, code, languageFlags.value(code)};
-	setup.chosen = ccChoice().extras;
-	return setup;
-}
-
-// Closed captions' language or the viewer link's saved and sent. The
-// viewer link's own languages (`forLink`) turn its row on too, when any are
-// chosen: this stream's link, with no broadcast chosen. Closed captions'
-// never do: each row is turned on by itself.
-void Dock::saveCcChoice(const CcChoice &c, bool forLink)
+// Closed captions' language saved and sent. It turns no other row on or off.
+void Dock::saveCcChoice(const CcChoice &c)
 {
 	settings.streamCaptions = !c.none();
 	settings.streamCaptionDefault = c.ccDefault;
 	settings.streamCaptionLanguages = cc_languages(c);
 	settings.linkLanguages = c.extras;
-	// Its languages all taken off in its own picker: this stream's link is
-	// off, until its row is turned on again.
-	if (forLink && c.extras.isEmpty())
-		settings.playerLink = false;
 	applyCcLanguages();
-	if (forLink)
-		applyLinkPick(link_pick_from(LinkSettings{settings.playerLink, settings.broadcastId}),
-			      linkWanted(captionPlan()));
 }
 
-// The viewer link's switch, flicked. Off: no link at Start (its languages
-// stay chosen for when it is turned on again). On: this stream's link, made
-// at Start or now while live, when languages are chosen for it; with none
-// its languages are picked first, and picking them turns it on. A chosen
-// broadcast's link is there while the broadcast is chosen. Nothing but
-// this, its languages' picker and the BROADCAST list turns the row on or
-// off.
+// The viewer link's switch, flicked: this stream's link, made at each Start,
+// or now while live. Viewers choose their language on its page, so there is
+// nothing to choose first. A chosen broadcast's link is there while the
+// broadcast is chosen. Nothing but this, the offer under closed captions
+// (createStreamLink) and the BROADCAST list turns the row on or off.
 void Dock::setViewerLink(bool on)
 {
 	if (!settings.broadcastId.isEmpty()) {
 		showStreamLink();
 		return;
 	}
-	if (!on) {
-		settings.playerLink = false;
-		settings.save();
-		showStreamLink();
-		return;
-	}
-	if (linkWanted(captionPlan())) {
-		applyLinkPick(LinkPick{}, true);
-	} else {
-		showStreamLink(); // off still, until languages are picked
-		openLinkPicker();
-	}
-}
-
-// How viewers get the languages on a link: `pick` (the link the BROADCAST
-// panel means: its chosen broadcast's, or this stream's own) saved when
-// anything goes on one (`onLink`), and this stream's link made now when
-// live.
-void Dock::applyLinkPick(const LinkPick &pick, bool onLink)
-{
-	const LinkSettings now{settings.playerLink, settings.broadcastId};
-	const LinkSettings next = apply_link_pick(now, onLink, pick);
-	const bool idle = session->state() == Session::State::Idle;
-	if (next.playerLink != now.playerLink) {
-		settings.playerLink = next.playerLink;
-		settings.save();
-	}
-	// The broadcast as the BROADCAST list chooses it, live too (the
-	// transcription moves to it, or leaves it for this stream's link).
-	if (next.broadcastId != now.broadcastId)
-		chooseBroadcast(next.broadcastId);
-	if (settings.playerLink && onLink && !idle && broadcastUrl().isEmpty() && !settings.transcriptionId.isEmpty() &&
-	    linkUrl.isEmpty())
-		makeStreamLink(settings.transcriptionId);
+	settings.playerLink = on;
+	settings.save();
+	// Running (videoFor: not one still starting, whose link Session::live
+	// makes), with no link of its own yet.
+	const QString id = settings.transcriptionId;
+	const bool running = session->state() != Session::State::Idle && !id.isEmpty() && videoFor == id;
+	if (on && running && (linkFor != id || linkUrl.isEmpty()))
+		makeStreamLink(id);
 	else
 		showStreamLink();
 }
@@ -3103,14 +3028,10 @@ void Dock::showCcNote()
 					      : plan.cantShow.isEmpty() ? choice.ccDefault
 									: plan.cantShow.first());
 	QStringList dropped;
-	// A viewer link shows every letter: offered until the link is on with
-	// the language on it.
+	// A viewer link shows every letter: offered until it is on.
 	const bool linkOn = !settings.broadcastId.isEmpty() || settings.playerLink;
-	bool offerLink = !linkOn;
-	for (const QString &code : plan.dropsLetters) {
+	for (const QString &code : plan.dropsLetters)
 		dropped << languageName(code);
-		offerLink = offerLink || !choice.extras.contains(code);
-	}
 	switch (note) {
 	case CcNote::CantShow:
 		text = tr("Closed captions can't show %1. Use On video or the viewer link.")
@@ -3122,7 +3043,7 @@ void Dock::showCcNote()
 	case CcNote::DropsLetters:
 		text = tr("Closed captions drop some %1 letters.")
 			       .arg(dropped.join(QStringLiteral(", ")).toHtmlEscaped());
-		if (offerLink)
+		if (!linkOn)
 			text += QStringLiteral(" <a href=\"link\" style=\"color:%1; text-decoration:none;\">%2</a>")
 					.arg(ui::Theme::of(this).brand, tr("Show them all with a viewer link"));
 		break;
@@ -3151,73 +3072,71 @@ QString Dock::broadcastUrl() const
 	return broadcastObjects.value(settings.broadcastId).value("shareUrl").toString();
 }
 
-// Whether languages are chosen for the viewer link: with this stream's link
-// asked for, or a broadcast chosen, what its row being on goes by. Closed
-// captions' language, the one spoken and the one heard never count.
-bool Dock::linkWanted(const CaptionPlan &plan) const
-{
-	return !plan.extras.isEmpty();
-}
-
 // "Show them all with a viewer link", under closed captions that drop some
-// of their language's letters: that language chosen for the viewer link
-// too, and its row on (this stream's link made now while live, else when
-// captions start; a chosen broadcast's is there already).
+// of their language's letters: the viewer link's row turned on.
 void Dock::createStreamLink()
 {
-	const CcChoice c = ccChoice();
-	QStringList codes = c.extras;
-	for (const QString &code : captionPlan().dropsLetters)
-		if (!codes.contains(code))
-			codes << code;
-	saveCcChoice(link_set(c, codes), true);
+	setViewerLink(true);
 }
 
-// The Viewer link row and the link in the hidden live card, as things
-// stand. Copy and ↗ work once there is a link: the chosen broadcast's at any
-// time, this stream's own once it is made; where it could not be made, the
-// mark in their place says why. Their room is theirs either way.
+bool Dock::sendsVideo(const QString &id) const
+{
+	return !id.isEmpty() && id == videoFor ? videoSent : settings.sendVideo;
+}
+
+// This stream's two addresses, or with captions stopped the finished one's
+// (in Last transcript), as things stand. `on`: they are wanted; `canMake`: a
+// plus makes them.
+void Dock::showSessionLinks(ui::LinkLines *lines, bool on, bool canMake)
+{
+	using Line = ui::LinkLines::Line;
+	using State = ui::LinkLines::State;
+	const bool last = lines == lastLinks;
+	const bool idle = session->state() == Session::State::Idle;
+	// The Viewer link row is the stream's that runs, Last transcript's the
+	// one's that ended.
+	const bool mine = last ? idle : !idle && videoFor == settings.transcriptionId;
+	const QString id = mine ? settings.transcriptionId : QString();
+	const bool asked = !id.isEmpty() && linkFor == id;
+	State read, watch;
+	if (!on) {
+		read.is = watch.is = State::Off;
+	} else if (asked && !linkUrl.isEmpty()) {
+		read.is = watch.is = State::There;
+		read.url = linkUrl;
+		watch.url = linkVideoUrl;
+	} else if (asked && linkMaking) {
+		read.is = watch.is = State::Making;
+	} else if (asked && !linkError.isEmpty()) {
+		read.is = State::Failed; // one failure, said once
+		read.why = ui::linkFailure(linkError);
+	} else {
+		read.canMake = watch.canMake = canMake && !id.isEmpty();
+		if (id.isEmpty() && !last)
+			read.why = watch.why = canMake ? tr("Start captions, then press + here to make this link.")
+						       : tr("This link is made when you start captions.");
+	}
+	if (on && !sendsVideo(id)) {
+		watch = State();
+		// Before a start it can still be chosen: a click leads there.
+		watch.is = idle && !last ? State::Off : State::None;
+		watch.why = last ? tr("Audio only") : tr("To get a video link, choose Audio + video before you start captions.");
+	}
+	lines->setState(Line::Transcript, read);
+	lines->setState(Line::Video, watch);
+}
+
+// The Viewer link row and the link in the hidden live card, as things stand:
+// the chosen broadcast's address at any time, this stream's own two once
+// they are made.
 void Dock::showStreamLink()
 {
-	const CaptionPlan plan = captionPlan();
 	const bool live = session->state() != Session::State::Idle;
 	const QString broadcast = broadcastUrl();
-	const bool wanted = linkWanted(plan);
-	const LinkState state = link_state(wanted, LinkSettings{settings.playerLink, settings.broadcastId});
-	ui::StreamLinkOffer::State st;
-	// A chosen broadcast's link is there with no language picked for it
-	// too: viewers pick any on its page.
-	const bool ofBroadcast = state == LinkState::Broadcast || !broadcast.isEmpty();
-	const bool made = live && !linkUrl.isEmpty() && linkFor == settings.transcriptionId;
-	QString url;
-	bool failed = false;
-	if (ofBroadcast) {
-		url = broadcast;
-		// Who has it open (while captions run), and its QR code for the
-		// scene: the Broadcast Link source shows a broadcast's link only.
-		st.viewers = linkViewers;
-		st.qr = linkInProgram ? ui::StreamLinkOffer::Qr::InScene : ui::StreamLinkOffer::Qr::Add;
-	} else if (state == LinkState::StreamLink && made) {
-		url = linkUrl;
-	} else if (state == LinkState::StreamLink && live && !linkError.isEmpty()) {
-		failed = true;
-	}
-	linkOffer->setState(st);
-	shownLink = url;
-	linkMark->setNote(failed ? ui::linkFailure(this, linkError) : QString(), true);
-	const QString address = url.isEmpty() ? QString() : QLatin1Char('\n') + url;
-	linkCopy->setToolTip(tr("Copy the viewer link") + address);
-	linkOpen->setToolTip(tr("Open the viewer link in your browser") + address);
-	for (QToolButton *button : {linkCopy, linkOpen}) {
-		button->setEnabled(!url.isEmpty());
-		button->setVisible(!failed);
-	}
-	linkOptions->setEndRoom(ui::chromeWidth(linkCopy) + ui::wordsWidth(linkCopy, tr("Copy")) + 6 +
-				linkOpen->sizeHint().width());
 	// The row's switch: on with a chosen broadcast's link (there while the
 	// broadcast is chosen: its switch stays), or this stream's own.
 	const bool ofChosen = !settings.broadcastId.isEmpty();
-	const bool on = ofChosen || state == LinkState::StreamLink;
+	const bool on = ofChosen || settings.playerLink;
 	{
 		// Set here, not by the person: no toggled() for it.
 		const QSignalBlocker quiet(linkSwitch);
@@ -3225,28 +3144,33 @@ void Dock::showStreamLink()
 	}
 	linkSwitch->setEnabled(!ofChosen);
 	linkSwitch->setToolTip(ofChosen ? tr("Your broadcast's link. To turn it off, choose No broadcast.") : QString());
-	linkRowBox->setEnabled(on);
-	linkOffer->setVisible(ofChosen && st.shows());
 
-	// The viewer link's Translate: the languages meant for it, Off with
-	// none (a broadcast's link is there all the same).
-	const QStringList codes = plan.extras;
-	ui::LanguageChip::Sentence pill;
-	pill.hug = true;
-	pill.badge = false;
-	pill.lead = tr("Translate");
-	QStringList names;
-	for (const QString &code : codes) {
-		const QString name = languageName(code);
-		pill.several << qMakePair(languageFlags.value(code.isEmpty() ? settings.spokenLanguage : code), name);
-		names << name;
+	// Who has the broadcast's link open (while captions run), and its QR code
+	// for the scene: the Broadcast Link source shows a broadcast's link only.
+	using Qr = ui::LinkAudience::Qr;
+	linkAudience->setViewers(live && !broadcast.isEmpty() ? linkViewers : -1);
+	// One in the scene can be taken out whatever is chosen.
+	linkAudience->setQr(linkInProgram ? Qr::InScene : broadcast.isEmpty() ? Qr::None : Qr::Add);
+	ui::LinkLines::State page;
+	if (!ofChosen) {
+		page.is = ui::LinkLines::State::Off;
+		page.why = tr("A broadcast gives your captions one link that never changes.");
+	} else if (!broadcast.isEmpty()) {
+		page.is = ui::LinkLines::State::There;
+		page.url = broadcast;
+		page.locked = broadcastObjects.value(settings.broadcastId).value("access").toString() == "private";
 	}
-	pill.name = names.isEmpty() ? tr("Off") : names.first();
-	linkBox->setSentence(pill);
-	linkBox->setAccessibleName(tr("Translate: %1").arg(names.isEmpty() ? pill.name : names.join(QStringLiteral(", "))));
-	linkBox->setAccessibleDescription(tr("Viewer link"));
+	linkLines->setHost(ui::LinkLines::Line::Broadcast, shareHost);
+	linkLines->setState(ui::LinkLines::Line::Broadcast, page);
+	// With a broadcast, this stream's own are made only when asked for: they
+	// open for anyone, as a private broadcast does not.
+	showSessionLinks(linkLines, on, ofChosen);
+	if (lastLinks)
+		showSessionLinks(lastLinks, true, true);
 
-	const QString cardUrl = broadcast.isEmpty() ? (wanted ? url : QString()) : broadcast;
+	const bool made = live && !linkUrl.isEmpty() && linkFor == settings.transcriptionId;
+	const QString own = !made || !settings.playerLink ? QString() : sendsVideo(linkFor) ? linkVideoUrl : linkUrl;
+	const QString cardUrl = broadcast.isEmpty() ? own : broadcast;
 	const bool inCard = live && !cardUrl.isEmpty();
 	viewersLinkName->setText(inCard ? tr("✓  Viewer link: viewers pick a language") : tr("–  No viewer link"));
 	viewersLink->setUrl(inCard ? cardUrl : QString());
@@ -3254,8 +3178,59 @@ void Dock::showStreamLink()
 	showCcNote();
 }
 
-// The live transcription's link with every language: the one made for it
-// before when there is one (a Start that took over), else a new one.
+// The BROADCAST list brought into view, with the keys on it (its outline
+// says so).
+void Dock::focusBroadcasts()
+{
+	leadTo(broadcastBox);
+}
+
+// A control brought into view, with the keys on it.
+void Dock::leadTo(QWidget *control)
+{
+	mainPage->ensureWidgetVisible(control, 0, 60);
+	control->setFocus(Qt::OtherFocusReason);
+}
+
+// A line clicked that is off. The broadcast's: a broadcast is to be chosen.
+// This stream's own: the row turned on, and the click answered as if it had
+// been: the address copied, now or once it is made, or why there is none yet.
+// The video's while only the sound is to be sent: Audio + video, to choose it.
+void Dock::wantLink(ui::LinkLines::Line line)
+{
+	if (line == ui::LinkLines::Line::Broadcast) {
+		focusBroadcasts();
+		return;
+	}
+	setViewerLink(true);
+	using State = ui::LinkLines::State;
+	const State now = linkLines->state(line);
+	if (now.is == State::Off) {
+		if (QWidget *withVideo = sendSwitch->option(true))
+			leadTo(withVideo);
+	} else if (now.is == State::There) {
+		linkLines->copy(line);
+	} else if (now.is == State::Making) {
+		linkCopyIn = linkLines;
+		linkCopyLine = line;
+	} else {
+		linkLines->say(line);
+	}
+}
+
+// A line's plus, or Try again: makes this stream's link, and copies the
+// address of the line whose plus it was.
+void Dock::askForLink(ui::LinkLines *lines, ui::LinkLines::Line line)
+{
+	if (lines->state(line).canMake) {
+		linkCopyIn = lines;
+		linkCopyLine = line;
+	}
+	makeStreamLink(settings.transcriptionId);
+}
+
+// A transcription's link, with every language: the one made for it before
+// when there is one (a Start that took over), else a new one.
 void Dock::makeStreamLink(const QString &id)
 {
 	if (id.isEmpty() || (linkMaking && linkFor == id)) {
@@ -3267,16 +3242,21 @@ void Dock::makeStreamLink(const QString &id)
 	linkMaking = true;
 	linkFor = id;
 	linkUrl.clear();
+	linkVideoUrl.clear();
 	linkError.clear();
 	showStreamLink();
-	const bool video = settings.sendVideo;
-	auto done = [this, id, video](const QJsonObject &link, const QString &error) {
+	auto done = [this, id](const QJsonObject &link, const QString &error) {
 		if (linkFor != id)
 			return;
 		linkMaking = false;
-		linkUrl = share_link_url(link, video);
+		linkUrl = share_link_url(link, false);
+		linkVideoUrl = share_link_url(link, true);
 		linkError = linkUrl.isEmpty() ? (error.isEmpty() ? tr("no link came back") : error) : QString();
 		showStreamLink();
+		if (linkCopyIn && !linkUrl.isEmpty()) {
+			linkCopyIn->copy(linkCopyLine);
+			linkCopyIn = nullptr;
+		}
 	};
 	api->get("/v1/transcriptions/" + id + "/share-links",
 		 [this, id, done](int, const QJsonDocument &doc, const QString &) {
@@ -3516,62 +3496,34 @@ void Dock::updateLinks()
 				    (!idle || justEnded == settings.transcriptionId));
 	transcriptHead->setVisible(idle);
 	youtubeButton->setVisible(idle);
+	lastLinks->setVisible(idle); // while captions run, they are in the Viewer link row
+	showSessionLinks(lastLinks, true, true);
 	transcriptEyebrow->setText(lastDurationS >= 0 ? tr("Last transcript · %1").arg(duration_text(lastDurationS))
 						      : tr("Last transcript"));
 	const bool chosen = broadcastObjects.contains(settings.broadcastId);
-	// A round icon button, as tall as the list beside it: a pencil, or a
-	// plus while there is no broadcast to edit.
+	// A round icon button, as tall as the list beside it: a pencil, a plus
+	// while there is no broadcast to edit, or a turning arrow where the list
+	// could not be loaded.
+	const bool missing = broadcastsMissing();
 	{
 		const ui::Theme t = ui::Theme::of(this);
 		const QStringList rgb = t.fgRgb.split(',');
 		QColor ink(rgb.value(0).toInt(), rgb.value(1).toInt(), rgb.value(2).toInt(), 210);
 		editBroadcastButton->setText(QString());
 		editBroadcastButton->setIcon(
-			ui::lineIcon(chosen ? "edit" : "add", ink, 18, editBroadcastButton->devicePixelRatioF()));
+			ui::lineIcon(missing ? "retry" : chosen ? "edit" : "add", ink, 18, editBroadcastButton->devicePixelRatioF()));
 		editBroadcastButton->setIconSize(QSize(18, 18));
-		editBroadcastButton->setAccessibleName(chosen ? tr("Edit broadcast") : tr("New broadcast"));
+		editBroadcastButton->setAccessibleName(missing ? tr("Retry") : chosen ? tr("Edit broadcast") : tr("New broadcast"));
 	}
-	editBroadcastButton->setToolTip(chosen ? tr("Edit this broadcast: name, link, visibility, language, speakers")
-					       : tr("Make a broadcast: a link viewers open"));
-	copyBroadcastButton->setEnabled(chosen);
+	editBroadcastButton->setToolTip(missing  ? tr("Retry")
+					: chosen ? tr("Edit this broadcast: name, link, visibility, language, speakers")
+						 : tr("Make a broadcast: a link viewers open"));
 }
 
 void Dock::openTranscription()
 {
 	if (!settings.transcriptionId.isEmpty())
 		QDesktopServices::openUrl(QUrl(api->appBase() + "/transcriptions/" + settings.transcriptionId));
-}
-
-void Dock::copyBroadcastLink()
-{
-	const QString url = broadcastObjects.value(settings.broadcastId).value("shareUrl").toString();
-	if (url.isEmpty())
-		return;
-	QGuiApplication::clipboard()->setText(url);
-	ui::flash(copyBroadcastButton, tr("✓ Copied"));
-}
-
-// A link to read the transcript at, made once per click (each is its own
-// link, revocable in VocalStack).
-void Dock::copyTranscriptLink()
-{
-	if (settings.transcriptionId.isEmpty())
-		return;
-	copyLinkButton->setEnabled(false);
-	QJsonObject body{{"label", tr("OBS")}};
-	api->post("/v1/transcriptions/" + settings.transcriptionId + "/share-links", body,
-		  [this](int, const QJsonDocument &doc, const QString &error) {
-			  copyLinkButton->setEnabled(true);
-			  const QString url = doc.object().value("url").toString();
-			  if (!error.isEmpty() || url.isEmpty()) {
-				  onStatus(tr("Couldn't make a transcript link: %1")
-						   .arg(error.isEmpty() ? tr("no link came back") : error),
-					   Session::Level::Error);
-				  return;
-			  }
-			  QGuiApplication::clipboard()->setText(url);
-			  ui::flash(copyLinkButton, tr("✓ Link copied"));
-		  });
 }
 
 // The title, summary and chapters of the last transcription, as a video
@@ -3582,11 +3534,20 @@ void Dock::copyForYouTube()
 	if (id.isEmpty())
 		return;
 	youtubeButton->setEnabled(false);
-	api->get("/v1/transcriptions/" + id + "/summary", [this, id](int, const QJsonDocument &sdoc, const QString &) {
+	// On the button for a moment, where it has room for the words; else
+	// under it, and what is short of them on the button.
+	auto say = [this](const QString &words, const QString &brief) {
+		const bool fits = ui::chromeWidth(youtubeButton) + ui::wordsWidth(youtubeButton, words) <= youtubeButton->width();
+		if (fits || !brief.isEmpty())
+			ui::flash(youtubeButton, fits ? words : brief, 2500);
+		if (!fits)
+			QToolTip::showText(youtubeButton->mapToGlobal(QPoint(0, youtubeButton->height() - 12)), words, youtubeButton, QRect(), 2500);
+	};
+	api->get("/v1/transcriptions/" + id + "/summary", [this, id, say](int, const QJsonDocument &sdoc, const QString &) {
 		const QJsonObject summary = sdoc.object();
 		const bool ready = summary.value("state").toString() == "ready";
 		api->get("/v1/transcriptions/" + id + "/transcript",
-			 [this, summary, ready](int, const QJsonDocument &doc, const QString &error) {
+			 [this, summary, ready, say](int, const QJsonDocument &doc, const QString &error) {
 				 youtubeButton->setEnabled(true);
 				 if (!error.isEmpty()) {
 					 onStatus(tr("Couldn't read the transcript: %1").arg(error), Session::Level::Error);
@@ -3596,13 +3557,12 @@ void Dock::copyForYouTube()
 								   ready ? summary.value("summary").toString() : QString(),
 								   transcript_cues(doc.object(), QString()));
 				 if (text.isEmpty()) {
-					 ui::flash(youtubeButton, tr("Nothing to copy yet"), 2500);
+					 say(tr("Nothing to copy yet"), QString());
 					 return;
 				 }
 				 QGuiApplication::clipboard()->setText(text);
 				 const QString state = summary.value("state").toString();
-				 ui::flash(youtubeButton,
-					   state == "pending" ? tr("✓ Copied · summary not ready yet") : tr("✓ Copied"), 2500);
+				 say(state == "pending" ? tr("✓ Copied · summary not ready yet") : tr("✓ Copied"), tr("✓ Copied"));
 			 });
 	});
 }
@@ -4599,8 +4559,6 @@ void Dock::loadLists()
 			ui::refreshLanguagePicker(translatePicker, translatePickerSetup());
 		if (ccPicker)
 			ui::refreshLanguagePicker(ccPicker, ccPickerSetup());
-		if (linkPicker)
-			ui::refreshLanguagePicker(linkPicker, linkPickerSetup());
 		updateLiveSummary();
 		// A last language that came before the list: now it can be checked.
 		if (lastLanguagePending) {
@@ -4822,45 +4780,30 @@ void Dock::fillBroadcasts()
 	broadcastBox->setCurrentIndex(qMax(0, broadcastBox->findData(settings.broadcastId)));
 }
 
-// Under the list: the chosen broadcast's link (and Copy), or why there is
-// none, with what to do about it.
+// Whether there is no list of broadcasts to choose from, for want of an
+// answer. (A list loaded before stays as it is, and is asked for again as it
+// is opened.)
+bool Dock::broadcastsMissing() const
+{
+	return broadcastsFailed && broadcastBox->findData(QString::fromLatin1(LOADING)) >= 0;
+}
+
+// The chosen broadcast's link, for the scene and the Viewer link row; and in
+// the list, that it is loading or could not be loaded.
 void Dock::showBroadcastLink()
 {
-	{
-		const QJsonObject b = broadcastObjects.value(settings.broadcastId);
-		SceneHub::instance()->setBroadcast(b.value("shareUrl").toString(), b.value("access").toString() == "private");
+	const QJsonObject b = broadcastObjects.value(settings.broadcastId);
+	SceneHub::instance()->setBroadcast(b.value("shareUrl").toString(), b.value("access").toString() == "private");
+	const bool missing = broadcastsMissing();
+	if (const int at = broadcastBox->findData(QString::fromLatin1(LOADING)); at >= 0)
+		broadcastBox->setItemText(at, missing ? tr("Couldn't load broadcasts") : tr("Loading…"));
+	const QString level = missing ? QStringLiteral("error") : QString();
+	if (broadcastBox->property("level").toString() != level) {
+		broadcastBox->setProperty("level", level);
+		ui::repolish(broadcastBox);
 	}
 	showStreamLink(); // a broadcast's link is the one to offer
-	auto say = [this](const QString &text, const char *level, const QString &action) {
-		broadcastLink->setFullText(text);
-		set_level(broadcastLink, level);
-		copyBroadcastButton->hide();
-		broadcastAction->setText(action);
-		broadcastAction->setVisible(!action.isEmpty());
-	};
-	if (broadcastsFailed) {
-		say(tr("Couldn't load broadcasts"), "error", tr("Retry"));
-		return;
-	}
-	if (broadcastBox->findData(QString::fromLatin1(LOADING)) >= 0) {
-		say(tr("Loading…"), "", QString());
-		return;
-	}
-	if (broadcastOrder.isEmpty()) {
-		say(tr("Viewers need a link to follow along."), "", tr("Create one"));
-		return;
-	}
-	const QJsonObject b = broadcastObjects.value(settings.broadcastId);
-	const QString url = b.value("shareUrl").toString();
-	if (b.isEmpty() || url.isEmpty()) {
-		say(tr("The transcript is saved; no one follows it live."), "", QString());
-		return;
-	}
-	const QString bare = QString(url).remove(QRegularExpression("^https?://"));
-	broadcastLink->setFullText(b.value("access").toString() == "private" ? tr("Private · %1").arg(bare) : bare);
-	set_level(broadcastLink, "");
-	broadcastAction->hide();
-	copyBroadcastButton->show();
+	updateLinks();
 }
 
 void Dock::chooseBroadcast(const QString &id)

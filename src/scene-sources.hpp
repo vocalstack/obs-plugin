@@ -96,6 +96,9 @@ bool open_captions_properties();
 // collection's own reused, else a new one. False when there is no scene.
 bool link_in_program_scene();
 bool add_link_to_scene();
+// That card hidden where it is, in studio mode off the program output at once;
+// add_link_to_scene shows it there again. False when the scene showed none.
+bool hide_link_in_program_scene();
 // The language of each VocalStack Captions source in the scene collection
 // ("" as spoken) and whether anything set it; every one of them set to
 // `lang`, live too; those never set given `lang`.
