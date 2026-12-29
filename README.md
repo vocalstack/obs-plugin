@@ -63,7 +63,8 @@ Read more about the [VocalStack live transcription plugin for OBS Studio](https:
   set Closed captions to Embedded 608/708 in the stream settings. The stream only, not recordings;
   CEA-608 only carries Latin letters, so languages in other scripts can't be chosen, and a mark at the end
   of the row says when closed captions can't show the language spoken or drop some of its letters (or that
-  YouTube needs that setting). With Auto detect, a
+  YouTube needs that setting). A letter closed captions don't have goes out as the nearest one they do: Polish
+  ń as n, Danish æ as ae. With Auto detect, a
   caption in a language they can't show is left out and the next one they can show goes out as usual.
   Turned off and on again, they carry the language they had.
 - **Viewer link**: a page viewers open from a link or QR code, on any phone or browser, where each picks

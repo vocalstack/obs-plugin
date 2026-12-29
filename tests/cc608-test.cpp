@@ -2,6 +2,7 @@
 // libcaption encoder. Run with tests/run.sh.
 #include "../src/cc608.hpp"
 
+#include <QList>
 #include <QString>
 #include <cstdint>
 #include <cstdio>
@@ -125,6 +126,56 @@ int main()
 	check("English with figures is readable", !cc608_unreadable(QStringLiteral("The score is 3:2 after 45 minutes.")));
 	check("a few foreign letters among English are readable",
 	      !cc608_unreadable(QString::fromUtf8("He said привет and then left the room.")));
+
+	// What is sent: every character is one CC has, or OBS cuts the row there.
+	struct Sent {
+		const char *code, *text, *sent;
+	} sent[] = {{"pl", "Dzień dobry, jak się masz w Łodzi?", "Dzien dobry, jak sie masz w Lodzi?"},
+		    {"cs", "Dobrý večer, vítejte, příliš žluťoučký kůň", "Dobry vecer, vítejte, prílis zlutoucky kun"},
+		    {"sk", "Ďateľ, ľad, ŕ", "Datel, lad, r"},
+		    {"tr", "Günaydın arkadaşlar, İğdır", "Günaydin arkadaslar, Igdir"},
+		    {"ro", "Șapte țări, ştiu", "Sapte tari, stiu"},
+		    {"hu", "Árvíztűrő tükörfúrógép", "Árvízturo tükörfúrógép"},
+		    {"vi", "Tiếng Việt, mọi người đều", "Tiêng Viêt, moi nguòi dêu"},
+		    {"is", "Þetta er það, góðan daginn, æ", "Thetta er thad, gódan daginn, ae"},
+		    {"lt", "Ąžuolas ėjo", "Azuolas ejo"},
+		    {"lv", "Ģimene, ķēde", "Gimene, kede"},
+		    {"et", "Šokolaad, žürii", "Sokolaad, zürii"},
+		    {"hr", "Čaša, đak, ćevapi, žega", "Casa, dak, cevapi, zega"},
+		    {"az", "Hər şey yaxşıdır", "Her sey yaxsidir"},
+		    {"da", "Det er lige begyndt, vær med", "Det er lige begyndt, vaer med"},
+		    {"no", "Blåbær", "Blåbaer"},
+		    {"ca", "Una col·lecció", "Una col.lecció"},
+		    {"cy", "Dŵr a tŷ", "Dwr a ty"},
+		    {"fr", "Merci, ma sœur arrive", "Merci, ma soeur arrive"},
+		    {"en", "See you later… and – 20 €", "See you later... and - 20 EUR"},
+		    {"es", "¿Qué pasó? Mañana", "¿Qué pasó? Mañana"},
+		    {"de", "„Schöne Grüße“", "\"Schöne Grüße“"},
+		    {"mixed", "He said привет and left 👋 now", "He said  and left  now"}};
+	for (const Sent &s : sent) {
+		char what[80];
+		std::snprintf(what, sizeof what, "%s: letters CC lacks go as the nearest it has", s.code);
+		const QString got = cc608_text(QString::fromUtf8(s.text));
+		check(what, got == QString::fromUtf8(s.sent) && cc608_dropped_share(got) == 0.0);
+		if (got != QString::fromUtf8(s.sent))
+			std::printf("     %s\n", got.toUtf8().constData());
+	}
+	int unsendable = 0, changedOnes = 0;
+	for (char32_t cp = 0x20; cp < 0xFFFE; cp++) {
+		if (cp >= 0xD800 && cp < 0xE000)
+			continue;
+		const QString one = QString::fromUcs4(&cp, 1);
+		const QString got = cc608_text(one);
+		for (char32_t c : got.toUcs4())
+			unsendable += _eia608_from_utf8(QString::fromUcs4(&c, 1).toUtf8().constData()) == 0;
+		changedOnes += cc608_encodable(cp) && got != one;
+	}
+	check("nothing sent is a character libcaption has none for", unsendable == 0);
+	check("a character CC has is sent as it is", changedOnes == 0);
+	int lost = 0;
+	for (char32_t cp = 0x00C0; cp < 0x0180; cp++)
+		lost += cc608_text(QString::fromUcs4(&cp, 1)).isEmpty();
+	check("every European Latin letter arrives as something", lost == 0);
 
 	// The live check: most of the last few captions dropped.
 	CcDropWatch w;

@@ -1,5 +1,6 @@
 #include "cc608.hpp"
 
+#include <QList>
 #include <QSet>
 #include <QStringList>
 
@@ -49,6 +50,93 @@ bool cc608_unreadable(const QString &text)
 			dropped++;
 	}
 	return dropped * 2 > letters;
+}
+
+// Characters whose nearest form Unicode's decomposition does not give.
+static QString nearest(char32_t c)
+{
+	switch (c) {
+	case 0x0141: return QStringLiteral("L");  // Ł
+	case 0x0142: return QStringLiteral("l");  // ł
+	case 0x0110: case 0x00D0: return QStringLiteral("D"); // Đ Ð
+	case 0x0111: case 0x00F0: return QStringLiteral("d"); // đ ð
+	case 0x00DE: return QStringLiteral("Th"); // Þ
+	case 0x00FE: return QStringLiteral("th"); // þ
+	case 0x00C6: return QStringLiteral("AE"); // Æ
+	case 0x00E6: return QStringLiteral("ae"); // æ
+	case 0x0152: return QStringLiteral("OE"); // Œ
+	case 0x0153: return QStringLiteral("oe"); // œ
+	case 0x0131: return QStringLiteral("i");  // ı
+	case 0x018F: return QStringLiteral("E");  // Ə
+	case 0x0259: return QStringLiteral("e");  // ə
+	case 0x0126: return QStringLiteral("H");  // Ħ
+	case 0x0127: return QStringLiteral("h");  // ħ
+	case 0x014A: return QStringLiteral("Ng"); // Ŋ
+	case 0x014B: return QStringLiteral("ng"); // ŋ
+	case 0x00D7: return QStringLiteral("x");  // ×
+	case 0x0138: return QStringLiteral("k");  // ĸ
+	case 0x0166: return QStringLiteral("T");  // Ŧ
+	case 0x0167: return QStringLiteral("t");  // ŧ
+	case 0x1E9E: return QStringLiteral("SS"); // ẞ
+	case 0x00B7: case 0x2219: case 0x22C5: return QStringLiteral("."); // the dot of col·lecció
+	case 0x2010: case 0x2011: case 0x2012: case 0x2013: case 0x2212: return QStringLiteral("-");
+	case 0x2015: return QString(QChar(0x2014));
+	case 0x201A: case 0x2039: case 0x203A: case 0x2032: return QStringLiteral("'");
+	case 0x201E: case 0x201F: case 0x2033: return QStringLiteral("\"");
+	case 0x02BC: return QString(QChar(0x2019));
+	case 0x20AC: return QStringLiteral("EUR"); // €
+	default: return QString();
+	}
+}
+
+QString cc608_text(const QString &text)
+{
+	QString out;
+	const auto add = [&out](char32_t c) { out += QString::fromUcs4(&c, 1); };
+	for (char32_t c : text.normalized(QString::NormalizationForm_C).toUcs4()) {
+		if (cc608_encodable(c)) {
+			add(c);
+			continue;
+		}
+		if (QChar::isSpace(c)) {
+			out += QLatin1Char(' ');
+			continue;
+		}
+		const QString near = nearest(c);
+		if (!near.isEmpty()) {
+			out += near;
+			continue;
+		}
+		// The letter under its marks, with the one mark CC has it with
+		// (ộ is ô, ế is ê, ş is s).
+		const QList<uint> parts = QString::fromUcs4(&c, 1).normalized(QString::NormalizationForm_KD).toUcs4();
+		QString plain;
+		bool all = !parts.isEmpty();
+		for (int i = 0; i < parts.size() && all; i++) {
+			const char32_t p = parts[i];
+			if (QChar::isMark(p))
+				continue;
+			char32_t best = p;
+			for (int j = i + 1; j < parts.size() && QChar::isMark(parts[j]); j++) {
+				const char32_t pair[2] = {p, parts[j]};
+				const QList<uint> one =
+					QString::fromUcs4(pair, 2).normalized(QString::NormalizationForm_C).toUcs4();
+				if (one.size() == 1 && cc608_encodable(one[0])) {
+					best = one[0];
+					break;
+				}
+			}
+			if (cc608_encodable(best))
+				plain += QString::fromUcs4(&best, 1);
+			else if (!nearest(best).isEmpty())
+				plain += nearest(best);
+			else
+				all = false;
+		}
+		if (all)
+			out += plain;
+	}
+	return out;
 }
 
 CcSupport cc_support(const QString &code)

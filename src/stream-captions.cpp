@@ -38,6 +38,7 @@ void StreamCaptions::configure(bool on, const QString &language)
 	enabled = on;
 	lang = language;
 	pending.clear();
+	carried.clear();
 	looked.clear();
 	lastSpeaker.clear();
 	if (watch.dropping()) {
@@ -51,6 +52,7 @@ void StreamCaptions::configure(bool on, const QString &language)
 	} else {
 		tick.stop();
 		if (!sent.trimmed().isEmpty()) {
+			carried.clear();
 			pending = QStringLiteral(" ");
 			flush(); // clears what viewers see
 		}
@@ -104,6 +106,7 @@ void StreamCaptions::onCaption(const QString &language, const QString &speaker, 
 	if (!enabled || language != lang)
 		return;
 	if (text.isEmpty()) {
+		carried.clear();
 		pending = QStringLiteral(" "); // a blank caption takes the last one off screen
 		lastSpeaker.clear();
 		return;
@@ -112,6 +115,7 @@ void StreamCaptions::onCaption(const QString &language, const QString &speaker, 
 	if (!speaker.isEmpty())
 		lastSpeaker = speaker;
 	pending = fit(speaker, text, changed);
+	carried = fit(speaker, cc608_text(text), changed);
 }
 
 void StreamCaptions::flush()
@@ -125,7 +129,7 @@ void StreamCaptions::flush()
 	// A caption in a script CC has no letters for would reach viewers as
 	// its digits and punctuation alone: a blank goes instead, which takes
 	// the last caption off their screen.
-	const QString shown = cc608_unreadable(pending) ? QStringLiteral(" ") : pending;
+	const QString shown = carried.isEmpty() || cc608_unreadable(pending) ? QStringLiteral(" ") : carried;
 	if (shown != sent) {
 		obs_output_output_caption_text2(out, shown.toUtf8().constData(), SHOW_S);
 		sent = shown;

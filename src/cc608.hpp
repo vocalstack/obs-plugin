@@ -18,6 +18,13 @@ double cc608_dropped_share(const QString &text);
 // not sent. A caption with no letters at all is readable.
 bool cc608_unreadable(const QString &text);
 
+// The caption as CC can carry it: a letter CC has none for becomes the
+// nearest one it has (ń n, ł l, ộ ô, æ ae, … ...), and what has no near one
+// is left out. OBS cuts a caption row at the first character it can't send,
+// so the rest of the row would be lost: "Dzień dobry" reached viewers as
+// "Dzie".
+QString cc608_text(const QString &text);
+
 // How well a language (a code such as "pl" or "pt-BR") comes through CC:
 // fully; with some letters dropped; or not at all (a script CC has no
 // letters for). A code not in the table may drop letters.
