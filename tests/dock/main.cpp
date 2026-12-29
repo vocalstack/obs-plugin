@@ -531,6 +531,10 @@ static void addresses(const QList<int> &widths, int tall)
 		off = w;
 	if (off)
 		off->setEnabled(true);
+	// How narrow the dock goes depends on the system's font.
+	int narrowest = INT_MAX;
+	for (int w : widths)
+		narrowest = qMin(narrowest, w);
 	ui::setStill(true);
 	for (int w : widths) {
 		resizeTo(w, tall);
@@ -561,7 +565,7 @@ static void addresses(const QList<int> &widths, int tall)
 				// In the narrowest dock the broadcast's address, beside its QR
 				// code, may be cut to its end: whole on hover and when copied.
 				const QString tail = QString(words->text()).remove(QStringLiteral("…"));
-				if (w < 240 && said.contains("sunday-stream") && tail.size() >= 6 && QString(code).endsWith(tail))
+				if (w == narrowest && said.contains("sunday-stream") && tail.size() >= 6 && QString(code).endsWith(tail))
 					; // its end is there
 				else if (!words->text().endsWith(code) || (!*code && words->text().contains(QStringLiteral("…"))))
 					wrong << "cut: " + words->text();
