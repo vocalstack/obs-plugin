@@ -115,6 +115,9 @@ def test_fake(work):
         b = json.loads(spanish.recv_text(5))
         check("the socket as spoken gets the words, past the ready cursor", a["type"] == "transcript.committed" and a["segment"]["text"] == "hello there" and a["cursor"] > first["lastSeq"] and "translations" not in a["segment"])
         check("the socket in Spanish gets the translation", b["segment"]["translations"] == {"es": "hola"})
+        http(base, "/_test/caption", body={"text": "buenos días", "language": "es", "translations": {"es": "buenos días"}})
+        own = json.loads(spanish.recv_text(5))["segment"]
+        check("a line said in the socket's own language comes with no translation", "translations" not in own and own["text"] == "buenos días" and own["language"] == "es")
         spanish.send_text(json.dumps({"type": "subscribe.update", "lang": "fr"}))
         check("a socket's language follows subscribe.update", bool(wait(lambda: any(s["lang"] == "fr" for s in http(base, "/_test/state")[1]["sockets"]))))
 

@@ -59,6 +59,24 @@ static QJsonObject committed(qint64 seq, const QString &text, int speaker = -1, 
 	return QJsonObject{{"type", "transcript.committed"}, {"segment", segment}};
 }
 
+// The same row, said in `language`.
+static QJsonObject said_in(const QString &language, QJsonObject frame)
+{
+	const QString row = frame.contains("sentence") ? QStringLiteral("sentence") : QStringLiteral("segment");
+	QJsonObject o = frame.value(row).toObject();
+	o.insert("language", language);
+	frame.insert(row, o);
+	return frame;
+}
+
+static QJsonObject sentence(const QJsonArray &seqs, const QString &text, const QJsonObject &translations = {})
+{
+	QJsonObject s{{"seqs", seqs}, {"text", text}, {"status", "closed"}};
+	if (!translations.isEmpty())
+		s.insert("translations", translations);
+	return QJsonObject{{"type", "transcript.sentence"}, {"sentence", s}};
+}
+
 static QJsonObject amended(qint64 seq, const QString &text)
 {
 	return QJsonObject{{"type", "transcript.amended"}, {"seq", seq}, {"text", text}};
@@ -110,9 +128,50 @@ int main(int argc, char **argv)
 	correctSentence.is("a sentence takes its rows' place", {"show |one", "show |two", "show |one two"});
 	labelled.is("a speaker with a name", {"show Ana|helo"});
 
+	// Captions in the language spoken: VocalStack translates no line into its
+	// own language, so each is shown as it was said, at once.
+	const QString pl = QStringLiteral("pl");
+	Heard own(pl), ownLate(pl), ownRegion(QStringLiteral("pt-BR")), regionOwn(QStringLiteral("pt")), mixed(pl), waits(pl),
+		unknown(pl);
+	own.track.onFrame(said_in(pl, committed(1, "Czy to działa?")));
+	own.is("spoken in the caption language: shown at once", {"show |Czy to działa?"});
+	own.track.onFrame(said_in(pl, sentence({1}, "Czy to coś działa?")));
+	own.track.onFrame(amended(1, "Czy to coś działa? Halo?"));
+	own.track.onFrame(corrected(1, "Halo?"));
+	own.is("  its sentence, an amend and a correction too",
+	       {"show |Czy to działa?", "show |Czy to coś działa?", "show |Czy to coś działa? Halo?", "show |Halo?"});
+	own.track.onFrame(retracted(1));
+	check("  and taken back", own.said.value(own.said.size() - 1) == QLatin1String("clear"));
+	ownLate.track.onFrame(said_in(pl, committed(1, "Halo")));
+	ownRegion.track.onFrame(said_in("pt", committed(1, "Olá")));
+	ownRegion.is("a regional variant of the language spoken", {"show |Olá"});
+	regionOwn.track.onFrame(said_in("pt_PT", committed(1, "Olá")));
+	regionOwn.is("  and the other way round", {"show |Olá"});
+
+	// Another language still waits for its translation, never shown as said.
+	waits.track.onFrame(said_in("en", committed(1, "hello")));
+	waits.track.onFrame(said_in("en", sentence({1}, "Hello.")));
+	waits.track.onFrame(amended(1, "Hello!"));
+	waits.is("spoken in another language: waits", {});
+	waits.track.onFrame(said_in("en", sentence({1}, "Hello!", QJsonObject{{"pl", "Cześć!"}})));
+	waits.track.onFrame(amended(1, "Hello?"));
+	waits.is("  until its translation comes", {"show |Cześć!"});
+	unknown.track.onFrame(committed(1, "hm"));
+	unknown.is("a line whose language is not known waits too", {});
+
+	// Both languages in one stream, each line by its own.
+	mixed.track.onFrame(said_in("en", committed(1, "one", -1, QJsonObject{{"pl", "jeden"}})));
+	mixed.track.onFrame(said_in(pl, committed(2, "dwa")));
+	mixed.track.onFrame(said_in("en", committed(3, "three")));
+	mixed.track.onFrame(
+		QJsonObject{{"type", "transcript.translated"}, {"seq", 3}, {"translations", QJsonObject{{"pl", "trzy"}}}});
+	mixed.track.onFrame(amended(3, "three!"));
+	mixed.is("two languages spoken: each line by its own", {"show |jeden", "show |dwa", "show |trzy"});
+
 	// The silence: every track clears, once, with nothing else said.
 	Heard *all[] = {&amendLate, &amendInTime, &correctLate, &correctSentence, &retractLate,
-			&nextCaption, &translated,  &heldLate,	  &labelled,	    &lateTranslation};
+			&nextCaption, &translated,  &heldLate,	  &labelled,	    &lateTranslation,
+			&ownLate};
 	QElapsedTimer waited;
 	waited.start();
 	auto silent = [&all]() {
@@ -146,6 +205,10 @@ int main(int argc, char **argv)
 	labelled.track.onFrame(amended(1, "hello"));
 	CaptionTrack::setLabelMode(QStringLiteral("off"));
 	labelled.is("written again, by the same speaker", {"show Ana|helo", "silence", "rewritten Ana|hello"});
+
+	ownLate.track.onFrame(amended(1, "Halo?"));
+	ownLate.is("spoken in the caption language, amended after the silence",
+		   {"show |Halo", "silence", "rewritten |Halo?"});
 
 	// Taken back: once, and nothing after.
 	retractLate.track.onFrame(retracted(1));

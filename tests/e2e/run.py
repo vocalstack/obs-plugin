@@ -6,7 +6,8 @@ Each scenario is one start of OBS with a settings file of its own, as the dock
 would have left it, and does what somebody at the dock does:
 
   english            signed in, VocalStack Captions in the scene, closed
-                     captions in English: the caption is on the video (in OBS
+                     captions and those on the video in English, the language
+                     spoken: the caption is on the video (in OBS
                      and in the stream as it left OBS), the stream's closed
                      captions (CEA-608) say the same words, and after Stop the
                      caption is gone
@@ -493,9 +494,10 @@ class Stage:
 
         wait_until(report, "the plugin is signed in from its settings: it read the account with its key", signed_in, 30)
 
-    def make_scene(self, captions):
+    def make_scene(self, captions, lang=""):
         """A plain backdrop and something speaking; with `captions`, the
-        VocalStack Captions source too, as Sources > + adds it."""
+        VocalStack Captions source too, as Sources > + adds it, in `lang`
+        ("" as spoken)."""
         obs = self.obs
         obs.call("CreateScene", sceneName=SCENE)
         obs.call("SetCurrentProgramScene", sceneName=SCENE)
@@ -508,7 +510,7 @@ class Stage:
                 inputName=CAPTIONS_INPUT,
                 inputKind="vocalstack_captions",
                 inputSettings={
-                    "lang": "",
+                    "lang": lang,
                     "width": CAPTIONS_WIDTH,
                     "lines": 2,
                     "font": {"face": self.args.font, "size": CAPTIONS_FONT_PX, "flags": 1},
@@ -709,11 +711,17 @@ SIGNED_IN = {
 }
 
 
-def english(stage):
+def in_the_language_spoken(stage):
+    # The captions on the video set to English too, not As spoken: English is
+    # spoken, so no line has a translation, and each shows all the same.
+    english(stage, "en")
+
+
+def english(stage, lang=""):
     report, camera = stage.report, stage.camera
-    stage.make_scene(captions=True)
+    stage.make_scene(captions=True, lang=lang)
     stage.start_stream()
-    stage.start_captions({"": 2, "en": 1})
+    stage.start_captions({"": 1 if lang else 2, "en": 1})
 
     # a. A line is heard: it shows on the video.
     stage.say(FIRST)
@@ -959,7 +967,7 @@ SCENARIOS = [
         "title": "captions on the video and in the stream's closed captions, gone after Stop",
         # Signed in, closed captions in English, Start by hand.
         "settings": dict(SIGNED_IN, followObs=False, spokenLanguage="en", streamCaptions=True, streamCaptionDefault="en", streamCaptionLanguages=[{"code": "en"}]),
-        "run": english,
+        "run": in_the_language_spoken,
         "after": english_after,
     },
     {

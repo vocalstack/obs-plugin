@@ -14,9 +14,11 @@ CaptionTrack::CaptionTrack(QObject *parent) : QObject(parent)
 		// shows it longer (rewritten).
 		const QList<qint64> seqs = shownSeqs;
 		const int speaker = shownSpeaker;
+		const bool said = shownSaid;
 		forget();
 		leftSeqs = seqs;
 		leftSpeaker = speaker;
+		leftSaid = said;
 		emit caption(QString(), QString(), false, true);
 	});
 }
@@ -35,8 +37,10 @@ void CaptionTrack::forget()
 	hold.stop();
 	shownSeqs.clear();
 	shownSpeaker = -1;
+	shownSaid = false;
 	leftSeqs.clear();
 	leftSpeaker = -1;
+	leftSaid = false;
 }
 
 void CaptionTrack::clear()
@@ -45,16 +49,27 @@ void CaptionTrack::clear()
 	emit caption(QString(), QString(), false, false);
 }
 
-// The words to show from a row: its translation in the caption language
-// when one is chosen and has come, else what was said.
+// "pt" of "pt-BR" and "pt_BR": VocalStack translates no line into the
+// language it was said in, a regional variant of it included.
+static QString family(const QString &code)
+{
+	return code.section('-', 0, 0).section('_', 0, 0).trimmed().toLower();
+}
+
+// Whether a row is captioned with the words said: captions as spoken, or a
+// row said in the caption language already, whose translation never comes.
+static bool as_said(const QJsonObject &row, const QString &lang)
+{
+	return lang.isEmpty() || family(row.value("language").toString()) == family(lang);
+}
+
+// The words to show from a row: what was said, or its translation in the
+// caption language; empty while that has not come.
 static QString shown(const QJsonObject &row, const QString &lang)
 {
-	if (!lang.isEmpty()) {
-		const QString t = row.value("translations").toObject().value(lang).toString();
-		if (!t.isEmpty())
-			return t;
-	}
-	return row.value("text").toString();
+	if (as_said(row, lang))
+		return row.value("text").toString();
+	return row.value("translations").toObject().value(lang).toString();
 }
 
 static QList<qint64> seqs_of(const QJsonValue &v)
@@ -90,14 +105,16 @@ QString CaptionTrack::speakerLabel(int speaker) const
 	return s.name.isEmpty() ? tr("Speaker %1").arg(s.number) : s.name;
 }
 
-void CaptionTrack::show(const QString &words, const QList<qint64> &seqs, int speaker)
+void CaptionTrack::show(const QString &words, const QList<qint64> &seqs, int speaker, bool said)
 {
 	if (words.isEmpty())
 		return;
 	shownSeqs = seqs;
 	shownSpeaker = speaker;
+	shownSaid = said;
 	leftSeqs.clear();
 	leftSpeaker = -1;
+	leftSaid = false;
 	const QString label = speakerLabel(speaker);
 	emit caption(label, words, !label.isEmpty() && !speakers.value(speaker).name.isEmpty(), false);
 	hold.start();
@@ -123,12 +140,11 @@ void CaptionTrack::onFrame(const QJsonObject &f)
 		// Shown the moment it is heard, as the dashboard does; the sentence
 		// it belongs to takes its place when it comes. A translated caption
 		// waits for its translation.
-		if (lang.isEmpty() || seg.value("translations").toObject().contains(lang))
-			show(shown(seg, lang), {lastSeq}, speaker_of(seg));
+		show(shown(seg, lang), {lastSeq}, speaker_of(seg), as_said(seg, lang));
 	} else if (type == "transcript.translated" && !lang.isEmpty()) {
 		const qint64 seq = f.value("seq").toInteger(-1);
 		if (!sentences && seq == lastSeq)
-			show(f.value("translations").toObject().value(lang).toString(), {seq}, shownSpeaker);
+			show(f.value("translations").toObject().value(lang).toString(), {seq}, shownSpeaker, false);
 	} else if (type == "transcript.sentence") {
 		// Sent again as the sentence grows and when its translation comes.
 		sentences = true;
@@ -138,26 +154,26 @@ void CaptionTrack::onFrame(const QJsonObject &f)
 		const QList<qint64> seqs = seqs_of(sentence.value("seqs"));
 		// The caption follows the sentence that holds the newest row; an
 		// older one, finished late, does not pull the caption back.
-		if (seqs.contains(lastSeq) && (lang.isEmpty() || sentence.value("translations").toObject().contains(lang)))
-			show(shown(sentence, lang), seqs, speaker_of(sentence));
+		if (seqs.contains(lastSeq))
+			show(shown(sentence, lang), seqs, speaker_of(sentence), as_said(sentence, lang));
 	} else if (type == "transcript.amended") {
 		// The row on screen, written again. A translated caption waits for
 		// the amend's own translation (transcript.translated, same seq).
 		const qint64 seq = f.value("seq").toInteger(-1);
-		if (lang.isEmpty() && shownSeqs == QList<qint64>{seq})
+		if (shownSaid && shownSeqs == QList<qint64>{seq})
 			show(f.value("text").toString(), {seq},
-			     f.value("speaker").isDouble() ? f.value("speaker").toInt() : shownSpeaker);
-		else if (lang.isEmpty() && leftSeqs == QList<qint64>{seq})
+			     f.value("speaker").isDouble() ? f.value("speaker").toInt() : shownSpeaker, true);
+		else if (leftSaid && leftSeqs == QList<qint64>{seq})
 			rewrite(f.value("text").toString(),
 				f.value("speaker").isDouble() ? f.value("speaker").toInt() : leftSpeaker);
 	} else if (type == "transcript.corrected") {
 		// Somebody corrected a line in the dashboard.
 		const qint64 seq = f.value("seq").toInteger(-1);
-		if (lang.isEmpty() && shownSeqs.contains(seq)) {
+		if (shownSaid && shownSeqs.contains(seq)) {
 			const QString sentenceText = f.value("sentenceText").toString();
 			show(shownSeqs.size() > 1 && !sentenceText.isEmpty() ? sentenceText : f.value("text").toString(),
-			     shownSeqs, shownSpeaker);
-		} else if (lang.isEmpty() && leftSeqs.contains(seq)) {
+			     shownSeqs, shownSpeaker, true);
+		} else if (leftSaid && leftSeqs.contains(seq)) {
 			const QString sentenceText = f.value("sentenceText").toString();
 			rewrite(leftSeqs.size() > 1 && !sentenceText.isEmpty() ? sentenceText : f.value("text").toString(),
 				leftSpeaker);

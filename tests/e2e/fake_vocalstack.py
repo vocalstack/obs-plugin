@@ -231,10 +231,11 @@ class Fake:
             }
             if "speaker" in body:
                 segment["speaker"] = body["speaker"]
-            if lang:
-                # A socket in a language gets the line in it: the translation
-                # given, or the words themselves when it is the language spoken.
-                segment["translations"] = {lang: translations.get(lang, text)}
+            # A socket in a language gets the translation given. As at
+            # VocalStack, a line said in that language (or a regional variant
+            # of it) has none: only its own words and `language`.
+            if lang in translations and lang.split("-")[0] != spoken.split("-")[0]:
+                segment["translations"] = {lang: translations[lang]}
             return {"type": "transcript.committed", "cursor": seq, "segment": segment}
 
         sent = self.send_to("subscribe", t["id"], frame)

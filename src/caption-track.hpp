@@ -19,7 +19,8 @@ public:
 	explicit CaptionTrack(QObject *parent = nullptr);
 
 	// The language captions are in: empty, as spoken; else a translation
-	// target ("es"), whose caption waits for its translation.
+	// target ("es"), whose caption waits for its translation, except of a
+	// line said in that language already: shown as spoken.
 	void setLanguage(const QString &language) { lang = language; }
 	QString language() const { return lang; }
 	// A new transcription, or a socket opened afresh: nothing is shown.
@@ -46,7 +47,8 @@ signals:
 	void rewritten(const QString &speaker, const QString &text, bool named);
 
 private:
-	void show(const QString &words, const QList<qint64> &seqs, int speaker);
+	// `said`: the words are those spoken, not a translation.
+	void show(const QString &words, const QList<qint64> &seqs, int speaker, bool said);
 	void rewrite(const QString &words, int speaker);
 	void forget();
 	QString speakerLabel(int speaker) const;
@@ -57,10 +59,14 @@ private:
 	// The rows the caption on screen was made from, and who spoke them.
 	QList<qint64> shownSeqs;
 	int shownSpeaker = -1;
+	// Whether it is the words said: what is written again (amended,
+	// corrected) is then shown at once.
+	bool shownSaid = false;
 	// The same for the caption the silence cleared, until the next caption
 	// or clear: `rewritten` is about it.
 	QList<qint64> leftSeqs;
 	int leftSpeaker = -1;
+	bool leftSaid = false;
 	// The transcription sends sentences: the caption is made from them
 	// only, not also from the rows they are made of.
 	bool sentences = false;
